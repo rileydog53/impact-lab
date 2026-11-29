@@ -65,6 +65,27 @@ extension MaterialProfile {
             // K_IC 0.75 MPa√m (Wikipedia flat glass; MakeItFrom, agree), breaking strength 41 MPa (Pilkington ATS-129; MakeItFrom).
             return estimate(41e6, 0.75e6, "Soda-lime glass K_IC 0.75 MPa√m (Wikipedia, MakeItFrom; agree) and mean breaking strength 41 MPa (Pilkington ATS-129, MakeItFrom); G = K²(1−ν²)/E. See docs/laminate-material-profiles.md.",
                             "https://en.wikipedia.org/wiki/Soda%E2%80%93lime_glass")
+        case "aluminum-7075-t6":
+            return estimate(566e6, Aluminium7075Values.toughness * 1e6, "7075-T6 K_IC 25 MPa√m (T-L; ASM/MatWeb datasheet, which also lists 20 S-L and 29 L-T) and tensile strength 566 MPa; G = K²(1−ν²)/E. One toughness source. See docs/library-materials.md.",
+                            Aluminium7075Values.url)
+        case "ductile-iron-65-45-12":
+            return estimate(490e6, DuctileIronValues.toughness * 1e6, "Ductile iron 65-45-12 K_IC 23 MPa√m and tensile strength 490 MPa (MakeItFrom; one toughness source); G = K²(1−ν²)/E.",
+                            DuctileIronValues.url)
+        case "grey-iron-class30":
+            return estimate(GreyIronValues.strength * 1e6, GreyIronValues.toughness * 1e6, "Grey iron K_IC about 15 MPa√m: average of MakeItFrom 13 and Matmatch EN-GJL-200 17; tensile strength 231 MPa; G = K²(1−ν²)/E. See docs/library-materials.md.",
+                            GreyIronValues.url)
+        case "borosilicate-glass":
+            return estimate(BorosilicateValues.strength * 1e6, BorosilicateValues.toughness * 1e6, "Borosilicate K_IC about 0.785 MPa√m: NIST Corning 7740 0.77 and MakeItFrom 0.8; breaking strength 51.5 MPa (MakeItFrom range middle); G = K²(1−ν²)/E.",
+                            "https://srdata.nist.gov/CeramicDataPortal/Silicate/Glss82a")
+        case "alumina-995":
+            return estimate(AluminaValues.strength * 1e6, AluminaValues.toughness * 1e6, "99.5% alumina K_IC 4.5 MPa√m (CoorsTek 4-5 and MakeItFrom 4.5 agree; NIST 3.5) and tensile strength 264.5 MPa (CoorsTek, NIST); G = K²(1−ν²)/E.",
+                            AluminaValues.url)
+        case "silicon-carbide-sintered":
+            return estimate(SiliconCarbideValues.strength * 1e6, SiliconCarbideValues.toughness * 1e6, "Sintered SiC K_IC about 4.25 MPa√m: the two closest of Saint-Gobain 4.6, MakeItFrom 3.9 and NIST 3.1; tensile strength 230 MPa (MakeItFrom, NIST); G = K²(1−ν²)/E.",
+                            SiliconCarbideValues.url)
+        case "zirconia-3y-tzp":
+            return estimate(ZirconiaValues.strength * 1e6, ZirconiaValues.toughness * 1e6, "3Y-TZP zirconia K_IC about 12 MPa√m: average of CoorsTek 13 and MakeItFrom 11; tensile strength 450 MPa (MakeItFrom); G = K²(1−ν²)/E.",
+                            ZirconiaValues.url)
         case "copper-c11000-annealed":
             return .unavailable(reason: "Only copper-alloy values were found (94 MPa√m in one table, 73 for dispersion-strengthened copper), none for annealed C11000, and they disagree.")
         default:

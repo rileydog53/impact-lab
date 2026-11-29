@@ -489,14 +489,11 @@ struct AssemblyEditor: View {
     /// A menu of every Library material by its everyday name.
     private func libraryMenu(_ title: String, choose: @escaping (MaterialProfile) -> Void) -> some View {
         Menu(title) {
-            Section("Metals: bend for good") {
-                ForEach(MaterialProfile.library.filter { !$0.springsBackOnly }) { profile in
-                    Button(profile.plainName) { choose(profile) }
-                }
-            }
-            Section("Spring back") {
-                ForEach(MaterialProfile.library.filter(\.springsBackOnly)) { profile in
-                    Button(profile.plainName) { choose(profile) }
+            ForEach(MaterialProfile.Group.allCases, id: \.self) { group in
+                Section(group.rawValue) {
+                    ForEach(MaterialProfile.library.filter { $0.group == group }.sorted { $0.plainName < $1.plainName }) { profile in
+                        Button(profile.plainName) { choose(profile) }
+                    }
                 }
             }
         }

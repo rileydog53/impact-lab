@@ -6,10 +6,21 @@ import Foundation
 /// Sources and arithmetic: docs/laminate-material-profiles.md and docs/library-materials.md.
 extension MaterialProfile {
     /// Everything the Library offers, in display order.
-    public static let library: [MaterialProfile] = references + [titanium64, brassC260] + nonMetals
+    public static let library: [MaterialProfile] = references + [titanium64, brassC260] + everydayMetals + nonMetals
 
-    public static let nonMetals: [MaterialProfile] = [carbonFabric, sodaLimeGlass, structuralEpoxy, polycarbonate,
-                                                      pvbInterlayer, naturalRubber, oakAlongGrain]
+    /// Everyday engineering metals added 2026-11-29: they bend for good.
+    public static let everydayMetals: [MaterialProfile] = [steel1045, aluminium7075, aluminium5052, ductileIron,
+                                                           titaniumGrade2]
+
+    /// Materials that spring back and break rather than bend: glass, ceramics and grey cast iron.
+    public static let brittle: [MaterialProfile] = [sodaLimeGlass, borosilicateGlass, greyIron, alumina,
+                                                    siliconCarbide, zirconia]
+
+    /// Softer materials that spring back: plastics, rubber, wood and fibre.
+    public static let soft: [MaterialProfile] = [carbonFabric, structuralEpoxy, polycarbonate, pvbInterlayer,
+                                                 naturalRubber, oakAlongGrain]
+
+    public static let nonMetals: [MaterialProfile] = brittle + soft
 
     /// A Library profile by its own id or, for a user's edited copy, by the id it was copied from.
     public static func libraryProfile(for provenance: MaterialProvenance?) -> MaterialProfile? {
@@ -20,6 +31,29 @@ extension MaterialProfile {
 
     /// Materials with no permanent bending in this app: they spring back fully (and crack, if cracking is on).
     public var springsBackOnly: Bool { Self.springsBackIDs.contains(provenance.referenceID ?? id) }
+
+    /// The kind of material, used to group the Library and the material menus.
+    public enum Group: String, CaseIterable, Sendable {
+        case metals = "Metals: bend for good"
+        case brittle = "Glass, ceramics, grey iron: crack, don't bend"
+        case soft = "Plastics, rubber, wood, fibre: spring back"
+
+        /// A short heading for narrow lists.
+        public var shortTitle: String {
+            switch self {
+            case .metals: "Metals"
+            case .brittle: "Glass, ceramics, grey iron"
+            case .soft: "Plastics, rubber, wood, fibre"
+            }
+        }
+    }
+
+    public var group: Group {
+        let key = provenance.referenceID ?? id
+        if Self.brittle.contains(where: { $0.id == key }) { return .brittle }
+        if Self.soft.contains(where: { $0.id == key }) { return .soft }
+        return .metals
+    }
 
     /// The everyday name shown first in the app; the technical grade stays in the source details.
     public var plainName: String {
@@ -41,6 +75,7 @@ extension MaterialProfile {
         "aluminum-6061-t6": "Aluminium (6061-T6)",
         "copper-c11000-annealed": "Copper (soft, annealed)",
     ]
+    // The materials added on 2026-11-25 and 2026-11-29 already carry everyday names.
 
     static let springsBackIDs: Set<String> = Set(nonMetals.map(\.id))
 
@@ -83,6 +118,70 @@ extension MaterialProfile {
         young: BrassValues.young, density: BrassValues.density, poisson: BrassValues.poisson,
         source: BrassValues.sourceName, url: BrassValues.url, evidence: BrassValues.evidence,
         flow: BrassValues.flow)
+
+    // MARK: Everyday engineering metals (2026-11-29). Values: docs/library-materials.md, sections 7-11.
+
+    public static let steel1045 = metal("steel-1045-hot-rolled", "Steel (medium carbon, 1045)",
+        family: "Medium-carbon steel (machine parts, shafts)", condition: "Hot rolled, room temperature",
+        young: Steel1045Values.young, density: Steel1045Values.density, poisson: Steel1045Values.poisson,
+        source: Steel1045Values.sourceName, url: Steel1045Values.url, evidence: Steel1045Values.evidence,
+        flow: Steel1045Values.flow)
+
+    public static let aluminium7075 = metal("aluminum-7075-t6", "Aluminium (strong, 7075-T6)",
+        family: "High-strength aluminium-zinc alloy (aircraft, bike parts)", condition: "T6 heat treated, room temperature",
+        young: Aluminium7075Values.young, density: Aluminium7075Values.density, poisson: Aluminium7075Values.poisson,
+        source: Aluminium7075Values.sourceName, url: Aluminium7075Values.url, evidence: Aluminium7075Values.evidence,
+        flow: Aluminium7075Values.flow)
+
+    public static let aluminium5052 = metal("aluminum-5052-h32", "Aluminium sheet (5052-H32)",
+        family: "Aluminium-magnesium sheet alloy (boxes, boat parts)", condition: "H32 half hard, room temperature",
+        young: Aluminium5052Values.young, density: Aluminium5052Values.density, poisson: Aluminium5052Values.poisson,
+        source: Aluminium5052Values.sourceName, url: Aluminium5052Values.url, evidence: Aluminium5052Values.evidence,
+        flow: Aluminium5052Values.flow)
+
+    public static let ductileIron = metal("ductile-iron-65-45-12", "Cast iron, ductile (65-45-12)",
+        family: "Ductile (nodular) cast iron (pipes, crankshafts)", condition: "As cast, room temperature",
+        young: DuctileIronValues.young, density: DuctileIronValues.density, poisson: DuctileIronValues.poisson,
+        source: DuctileIronValues.sourceName, url: DuctileIronValues.url, evidence: DuctileIronValues.evidence,
+        flow: DuctileIronValues.flow)
+
+    public static let titaniumGrade2 = metal("titanium-grade2-annealed", "Titanium, pure (Grade 2)",
+        family: "Commercially pure titanium", condition: "Annealed, room temperature",
+        young: TitaniumGrade2Values.young, density: TitaniumGrade2Values.density, poisson: TitaniumGrade2Values.poisson,
+        source: TitaniumGrade2Values.sourceName, url: TitaniumGrade2Values.url, evidence: TitaniumGrade2Values.evidence,
+        flow: TitaniumGrade2Values.flow)
+
+    // MARK: Glass, ceramics and grey iron (2026-11-29). Values: docs/library-materials.md, sections 12-16.
+
+    public static let greyIron = elastic("grey-iron-class30", "Cast iron, grey (class 30)",
+        family: "Grey cast iron (engine blocks, brake discs, pans)", condition: "As cast, room temperature",
+        young: GreyIronValues.young, density: GreyIronValues.density, poisson: GreyIronValues.poisson,
+        strength: GreyIronValues.strength,
+        source: GreyIronValues.sourceName, url: GreyIronValues.url, evidence: GreyIronValues.evidence)
+
+    public static let borosilicateGlass = elastic("borosilicate-glass", "Lab glass (borosilicate)",
+        family: "Borosilicate glass (Borofloat 33, Pyrex 3.3)", condition: "Annealed, room temperature",
+        young: BorosilicateValues.young, density: BorosilicateValues.density, poisson: BorosilicateValues.poisson,
+        strength: BorosilicateValues.strength,
+        source: BorosilicateValues.sourceName, url: BorosilicateValues.url, evidence: BorosilicateValues.evidence)
+
+    public static let alumina = elastic("alumina-995", "Ceramic, alumina (99.5%)",
+        family: "Aluminium oxide technical ceramic", condition: "Sintered, room temperature",
+        young: AluminaValues.young, density: AluminaValues.density, poisson: AluminaValues.poisson,
+        strength: AluminaValues.strength,
+        source: AluminaValues.sourceName, url: AluminaValues.url, evidence: AluminaValues.evidence)
+
+    public static let siliconCarbide = elastic("silicon-carbide-sintered", "Ceramic, silicon carbide",
+        family: "Pressureless sintered silicon carbide", condition: "Sintered, room temperature",
+        young: SiliconCarbideValues.young, density: SiliconCarbideValues.density, poisson: SiliconCarbideValues.poisson,
+        strength: SiliconCarbideValues.strength,
+        source: SiliconCarbideValues.sourceName, url: SiliconCarbideValues.url, evidence: SiliconCarbideValues.evidence)
+
+    public static let zirconia = elastic("zirconia-3y-tzp", "Ceramic, zirconia (tough)",
+        family: "Yttria-stabilised zirconia (3Y-TZP)", condition: "Sintered, room temperature",
+        young: ZirconiaValues.young, density: ZirconiaValues.density, poisson: ZirconiaValues.poisson,
+        strength: ZirconiaValues.strength,
+        source: ZirconiaValues.sourceName, url: ZirconiaValues.url, evidence: ZirconiaValues.evidence)
 
     // MARK: Non-metals. Glass, PVB and carbon fabric: docs/laminate-material-profiles.md (already used by the presets).
 

@@ -31,6 +31,21 @@ func libraryAndForecastCheck() throws {
         require(strength == 41e6 && abs(energy - expected) < 1e-9 * expected, "Glass crack numbers follow G = K²(1−ν²)/E")
     } else { require(false, "Glass has a sourced crack estimate") }
 
+    // 1b. Everyday engineering materials (2026-11-29): the right group, and every brittle one can crack from sources.
+    require(library.count == 23, "The Library has 23 materials (\(library.count))")
+    for profile in MaterialProfile.everydayMetals {
+        require(profile.group == .metals && !profile.springsBackOnly, "\(profile.id) is a metal that bends for good")
+    }
+    for profile in MaterialProfile.brittle {
+        require(profile.group == .brittle && profile.springsBackOnly, "\(profile.id) springs back and cracks")
+        if case let .available(strength, energy, _) = profile.fractureEstimate {
+            require(strength == profile.listedStrength, "\(profile.id) cracks at its listed strength")
+            print(String(format: "    %@ cracks at %.4g MPa, crack resistance %.4g J/m²", profile.plainName, strength / 1e6, energy))
+        } else { require(false, "\(profile.id) has a sourced crack estimate") }
+    }
+    require(Set(MaterialProfile.Group.allCases.flatMap { group in library.filter { $0.group == group }.map(\.id) }).count
+            == library.count, "Every Library material is in exactly one group")
+
     // 2. A typed custom crack setting equals the old fraction-of-stiffness default, so it replays identically.
     let custom = AssemblyPart.customStartingFracture(young: 1e6)
     require(custom.resolvedStrength(young: 1e6) == MaterialFractureSettings().resolvedStrength(young: 1e6)

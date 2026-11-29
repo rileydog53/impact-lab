@@ -20,6 +20,16 @@ enum MaterialNaming {
         "polycarbonate": ["Polycarbonate"],
         "natural-rubber": ["Rubber"],
         "oak-along-grain": ["Oak wood", "Oak", "Wood"],
+        "steel-1045-hot-rolled": ["Steel"],
+        "aluminum-7075-t6": ["Aluminium", "Aluminum"],
+        "aluminum-5052-h32": ["Aluminium", "Aluminum"],
+        "ductile-iron-65-45-12": ["Cast iron", "Iron"],
+        "titanium-grade2-annealed": ["Titanium"],
+        "grey-iron-class30": ["Cast iron", "Iron"],
+        "borosilicate-glass": ["Borosilicate glass", "Lab glass", "Glass"],
+        "alumina-995": ["Alumina", "Ceramic"],
+        "silicon-carbide-sintered": ["Silicon carbide", "Ceramic"],
+        "zirconia-3y-tzp": ["Zirconia", "Ceramic"],
     ]
 
     /// The short word used for a material in a name.
