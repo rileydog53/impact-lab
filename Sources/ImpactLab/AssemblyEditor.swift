@@ -28,18 +28,18 @@ struct AssemblyEditor: View {
                 HStack {
                     Text("Inspector").font(.headline)
                     Text("build \(BuildInfo.label)").font(.caption2.monospaced()).foregroundStyle(.secondary)
-                        .help("The build of Impact Lab you are using. Quote it when reporting a problem. Also under Help > Credits and Licences.")
+                        .hoverHelp("The build of Impact Lab you are using. Quote it when reporting a problem. Also under Help > Credits and Licences.")
                     Spacer()
                     Button("Undo", systemImage: "arrow.uturn.backward") { experiment.undo() }
                         .labelStyle(.iconOnly)
                         .keyboardShortcut("z", modifiers: .command)
                         .disabled(!experiment.canEdit || experiment.undoAction == nil)
-                        .help(experiment.undoAction.map { "Undo \($0)" } ?? "Undo the last assembly edit")
+                        .hoverHelp(experiment.undoAction.map { "Undo \($0)" } ?? "Undo the last assembly edit")
                     Button("Redo", systemImage: "arrow.uturn.forward") { experiment.redo() }
                         .labelStyle(.iconOnly)
                         .keyboardShortcut("z", modifiers: [.command, .shift])
                         .disabled(!experiment.canEdit || experiment.redoAction == nil)
-                        .help(experiment.redoAction.map { "Redo \($0)" } ?? "Redo the last undone assembly edit")
+                        .hoverHelp(experiment.redoAction.map { "Redo \($0)" } ?? "Redo the last undone assembly edit")
                 }
                 .controlSize(.small)
                 if !experiment.canEdit {
@@ -89,7 +89,7 @@ struct AssemblyEditor: View {
                     .fixedSize()
                     .disabled(!experiment.canEdit || experiment.scene.parts.count < 2
                               || experiment.scene.connections.count >= AssemblyScene.maximumConnections)
-                    .help("Connect two bodies with a spring or a breakable link")
+                    .hoverHelp("Connect two bodies with a spring or a breakable link")
                 }
                 Divider()
                 if experiment.selectedParts.count > 1 {
@@ -140,7 +140,7 @@ struct AssemblyEditor: View {
                 }
                 .menuStyle(.borderlessButton).fixedSize()
                 .disabled(!experiment.canEdit || experiment.scene.parts.count >= AssemblyScene.maximumParts)
-                .help("Draw any outline, insert an editable outline shape, or insert one of the structured shapes. More than \(AssemblyScene.advisoryParts) bodies is allowed; the run-cost estimate shows what it costs.")
+                .hoverHelp("Draw any outline, insert an editable outline shape, or insert one of the structured shapes. More than \(AssemblyScene.advisoryParts) bodies is allowed; the run-cost estimate shows what it costs.")
             }
             ForEach(experiment.displayIndices, id: \.self) { index in
                 let part = experiment.scene.parts[index]
@@ -155,7 +155,7 @@ struct AssemblyEditor: View {
                     selected: experiment.selectedParts.contains(part.id)) {
                     experiment.select(part.id, adding: multiSelect || (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false))
                 }
-                .help((part.refinement == nil ? part.name : "\(part.name) uses its own mesh (\(part.refinement!.label)) instead of the assembly mesh.")
+                .hoverHelp((part.refinement == nil ? part.name : "\(part.name) uses its own mesh (\(part.refinement!.label)) instead of the assembly mesh.")
                       + "\n" + { if case let .unavailable(reason) = part.fractureStatus { return "Fracture not available: " + reason }
                                   return part.fracture == nil ? "Material fracture is off. Turn it on under Material." : "Material fracture is on." }())
             }
@@ -164,7 +164,7 @@ struct AssemblyEditor: View {
                     color: assemblyInk, selected: Set(group.members) == experiment.selectedParts) {
                     experiment.selectGroup(group)
                 }
-                .help(group.members.map(name).joined(separator: ", "))
+                .hoverHelp(group.members.map(name).joined(separator: ", "))
             }
             ForEach(experiment.scene.sceneAdvisories, id: \.self) { advisory in
                 Label(advisory, systemImage: "info.circle").font(.caption).foregroundStyle(assemblyAmber)
@@ -173,7 +173,7 @@ struct AssemblyEditor: View {
             HStack {
                 if !experiment.scene.parts.isEmpty {
                     Toggle("Multi-select", isOn: $multiSelect).toggleStyle(.checkbox)
-                        .help("Add or remove bodies from the selection. You can also Shift-click bodies on the canvas.")
+                        .hoverHelp("Add or remove bodies from the selection. You can also Shift-click bodies on the canvas.")
                     Spacer()
                     Menu("Arrange", systemImage: "square.3.layers.3d") {
                         Button("Duplicate Selection") { experiment.duplicateSelection() }
@@ -204,10 +204,10 @@ struct AssemblyEditor: View {
                     }
                     .fixedSize()
                     .disabled(!experiment.canEdit || experiment.selectedParts.isEmpty)
-                    .help("Duplicate, group, delete, or reorder selected bodies. Copies carry internal links. With two bodies selected, Cut removes the second body's material from the first (highlighted) one, and Join merges them; both results are outline bodies.")
+                    .hoverHelp("Duplicate, group, delete, or reorder selected bodies. Copies carry internal links. With two bodies selected, Cut removes the second body's material from the first (highlighted) one, and Join merges them; both results are outline bodies.")
                 }
                 Button("Limits", systemImage: "ruler") { showWorkshopLimits.toggle() }
-                    .help("Which numbers the app will not accept (hard limits), and which notes are only advice")
+                    .hoverHelp("Which numbers the app will not accept (hard limits), and which notes are only advice")
                     .popover(isPresented: $showWorkshopLimits, arrowEdge: .leading) { workshopLimits }
             }.controlSize(.small)
         }
@@ -258,7 +258,7 @@ struct AssemblyEditor: View {
                 Text("Alignment reference · \(body.name)").font(.caption)
             }
             numeric("Spacing gap (mm)", value: layoutGap, range: 0.0005...0.25, scale: 1000) { layoutGap = $0 }
-                .help("Clearance between body extents when spacing horizontally or vertically")
+                .hoverHelp("Clearance between body extents when spacing horizontally or vertically")
             Menu("Align or Space Bodies") {
                 ForEach(WorkshopAlignment.allCases, id: \.self) { alignment in
                     Button(alignment.rawValue) { experiment.alignSelection(alignment, gap: layoutGap) }
@@ -321,7 +321,7 @@ struct AssemblyEditor: View {
                 }
                 .labelStyle(.iconOnly)
                 .disabled(!experiment.canEdit)
-                .help("Remove this body and its connections")
+                .hoverHelp("Remove this body and its connections")
             }
             Text("\(part.shape.rawValue) · \(materialDescription(part)) · \(part.fractureStatus.tag)")
                 .font(.caption).foregroundStyle(.secondary)
@@ -338,7 +338,7 @@ struct AssemblyEditor: View {
                     }
                     GridRow {
                         bodyNumber("Rotation (°)", part, \.angle, -360...360)
-                            .help("Counterclockwise angle from the assembly X axis")
+                            .hoverHelp("Counterclockwise angle from the assembly X axis")
                         if part.shape == .enclosure {
                             bodyNumber("Wall thickness (mm)", part, \.wall, 0.005...max(0.005, 0.4 * min(part.size.x, part.size.y)), scale: 1000)
                         }
@@ -364,7 +364,7 @@ struct AssemblyEditor: View {
                 let direction = atan2(part.velocity.y, part.velocity.x) * 180 / .pi
                 Text(speed > 0 ? "\(speed, specifier: "%.3g") m/s at \(direction, specifier: "%.0f")° · energy \(0.5 * mass * speed * speed, specifier: "%.3g") J per m of depth" : "Starts at rest")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .help("Mass \(String(format: "%.3g", mass)) kg per metre of depth. Momentum (\(String(format: "%.3g", mass * part.velocity.x)), \(String(format: "%.3g", mass * part.velocity.y))) N·s/m. The angle is measured counter-clockwise from rightward. Speeds are limited to 150 m/s because the app has no heating; see the ⓘ.")
+                    .hoverHelp("Mass \(String(format: "%.3g", mass)) kg per metre of depth. Momentum (\(String(format: "%.3g", mass * part.velocity.x)), \(String(format: "%.3g", mass * part.velocity.y))) N·s/m. The angle is measured counter-clockwise from rightward. Speeds are limited to 150 m/s because the app has no heating; see the ⓘ.")
             }
             supportEditor(part)
             DisclosureGroup("Mesh", isExpanded: $meshSettings) {
@@ -375,7 +375,7 @@ struct AssemblyEditor: View {
                     ForEach(AssemblyScene.Resolution.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
                 }
                     .disabled(!experiment.canEdit)
-                    .help("Override the triangle size for this body")
+                    .hoverHelp("Override the triangle size for this body")
                     .settingInfo("Body mesh")
                 Text(part.refinement == nil
                      ? "Follows the assembly mesh (\(experiment.scene.resolution.label)) set in Simulation settings."
@@ -428,7 +428,7 @@ struct AssemblyEditor: View {
                             }
                         }
                         .disabled(!experiment.canEdit)
-                        .help("Keeps every number shown here and lets you change any of them. The app then calls it your version of this material, with the original source still shown.")
+                        .hoverHelp("Keeps every number shown here and lets you change any of them. The app then calls it your version of this material, with the original source still shown.")
                     } else {
                         if part.support == .fixed {
                             Text("A fixed support never bends, so it springs back only.")
@@ -690,7 +690,7 @@ struct AssemblyEditor: View {
                     }
                 }
                 .disabled(!experiment.canEdit)
-                .help("Which way the triangles inside the block lean. Cracks can only run along triangle edges.")
+                .hoverHelp("Which way the triangles inside the block lean. Cracks can only run along triangle edges.")
                 .settingInfo("Triangle pattern inside")
             }
             let resolution = part.refinement ?? experiment.scene.resolution
@@ -804,7 +804,7 @@ struct AssemblyEditor: View {
             if newValue.isFinite { set(newValue / 1000) }
         }), format: .number.precision(.fractionLength(0...3)))
         .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit().frame(width: 78)
-        .help("\(label) in mm, body frame. Press Return to apply.")
+        .hoverHelp("\(label) in mm, body frame. Press Return to apply.")
     }
 
     private func movePoint(_ part: AssemblyPart, ring: Int, index: Int, x: Double? = nil, y: Double? = nil) {
@@ -1108,7 +1108,7 @@ struct AssemblyEditor: View {
             Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 7) {
                 GridRow {
                     linkNumber(link.kind == .spring ? "Stiffness k (kN/m²)" : "Stiffness (kN/m²)", link, \.stiffness, 500...250_000, scale: 0.001)
-                        .help("Force per unit of stretch, per metre of depth (2-D plane strain). Doubling it doubles the force at the same stretch.")
+                        .hoverHelp("Force per unit of stretch, per metre of depth (2-D plane strain). Doubling it doubles the force at the same stretch.")
                     if link.kind == .cohesive {
                         linkNumber("Failure extension (mm)", link, \.criticalExtension, 0.0005...0.04, scale: 1000)
                     }
@@ -1127,7 +1127,7 @@ struct AssemblyEditor: View {
                         numeric("Preload (mm, + stretched)", value: link.preload ?? 0, range: AssemblyConnection.preloadRange, scale: 1000) { value in
                             experiment.updateConnection(link.id, action: "Set Preload") { $0.preload = value == 0 ? nil : value }
                         }
-                        .help("Positive: the spring starts stretched and pulls the bodies together. Negative: it starts compressed and pushes them apart. 0: unloaded.")
+                        .hoverHelp("Positive: the spring starts stretched and pulls the bodies together. Negative: it starts compressed and pushes them apart. 0: unloaded.")
                     }
                 }
             }
@@ -1360,7 +1360,7 @@ struct AssemblyNumberField: View {
             }), format: .number.precision(.fractionLength(0...3)))
             .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit()
             .disabled(!enabled)
-            .help("Accepts \(Self.show(range.lowerBound * scale)) to \(Self.show(range.upperBound * scale)). Press Return to apply.")
+            .hoverHelp("Accepts \(Self.show(range.lowerBound * scale)) to \(Self.show(range.upperBound * scale)). Press Return to apply.")
             if let note, noteValue == value {
                 Label(note, systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(assemblyAmber).fixedSize(horizontal: false, vertical: true)
@@ -1380,7 +1380,7 @@ private struct AssemblyBodyName: View {
             .textFieldStyle(.roundedBorder)
             .focused($focused)
             .disabled(!experiment.canEdit)
-            .help("Press Return to rename the body")
+            .hoverHelp("Press Return to rename the body")
             .onAppear { draft = part.name }
             .onChange(of: part.name) { draft = part.name }
             .onChange(of: focused) { if !focused { commit() } }

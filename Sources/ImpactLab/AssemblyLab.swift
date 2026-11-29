@@ -166,7 +166,7 @@ struct AssemblyLab: View {
         if estimate.seconds > RuntimeWarnings.thresholds.show {
             Text("Estimated \(RunCostEstimate.duration(estimate.seconds)), roughly ×2 either way")
                 .foregroundStyle(estimate.seconds > RuntimeWarnings.thresholds.confirm ? assemblyAmber : .secondary)
-                .help(experiment.simulation.timestep.explanation + " " + estimate.laneNote + " " + estimate.uncertainty)
+                .hoverHelp(experiment.simulation.timestep.explanation + " " + estimate.laneNote + " " + estimate.uncertainty)
         }
     }
 
@@ -198,7 +198,7 @@ struct AssemblyLab: View {
             Button("End Scenario", systemImage: "xmark") {
                 scenarioToken = nil
                 scenario = nil
-            }.labelStyle(.iconOnly).help("Stop tracking this scenario. The current assembly stays loaded.")
+            }.labelStyle(.iconOnly).hoverHelp("Stop tracking this scenario. The current assembly stays loaded.")
         }
         .controlSize(.small)
         .padding(.horizontal, 10).padding(.vertical, 6)
@@ -339,7 +339,7 @@ struct AssemblyLab: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(experiment.title).font(.system(size: 24, weight: .semibold)).lineLimit(1)
-                    .help(experiment.fileURL?.path ?? experiment.title)
+                    .hoverHelp(experiment.fileURL?.path ?? experiment.title)
                 HStack(spacing: 8) {
                     Text(experiment.canEdit ? "Edit assembly" : "Inspect run")
                         .foregroundStyle(assemblyMint)
@@ -399,7 +399,7 @@ struct AssemblyLab: View {
                 .keyboardShortcut("o", modifiers: .command)
             Button("Saved Experiments", systemImage: "clock.arrow.circlepath") { savedExperiments = true }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
-                .help("Every experiment you opened or saved recently, and every saved experiment Spotlight finds on this Mac")
+                .hoverHelp("Every experiment you opened or saved recently, and every saved experiment Spotlight finds on this Mac")
             Button("Save", systemImage: "square.and.arrow.down") { save() }
                 .keyboardShortcut("s", modifiers: .command)
             Menu {
@@ -449,7 +449,7 @@ struct AssemblyLab: View {
             }.fixedSize().disabled(experiment.replay?.timeline.isEmpty != false)
             if experiment.clip != nil {
                 Button("Whole Run", systemImage: "arrow.uturn.backward") { experiment.exitClip() }
-                    .help("Return to the whole recorded run at this moment")
+                    .hoverHelp("Return to the whole recorded run at this moment")
             } else {
                 Menu("Slow Down Here") {
                     ForEach(slowSpans, id: \.self) { span in
@@ -457,7 +457,7 @@ struct AssemblyLab: View {
                     }
                 }
                 .fixedSize().disabled(!experiment.canSlowDown)
-                .help("Recalculate a short stretch around the shown moment from a saved checkpoint, keeping far more solver steps, and play it slowly. Every frame is calculated; nothing is interpolated.")
+                .hoverHelp("Recalculate a short stretch around the shown moment from a saved checkpoint, keeping far more solver steps, and play it slowly. Every frame is calculated; nothing is interpolated.")
             }
             Button("Copy Summary", systemImage: "doc.on.clipboard") {
                 guard let replay = experiment.replay else { return }
@@ -465,7 +465,7 @@ struct AssemblyLab: View {
                 NSPasteboard.general.setString(replay.textSummary(scene: experiment.scene, frameIndex: experiment.frameIndex), forType: .string)
             }
             .labelStyle(.iconOnly)
-            .help("Copy a text summary of this run at the frame shown, to paste into chat")
+            .hoverHelp("Copy a text summary of this run at the frame shown, to paste into chat")
             .disabled(experiment.replay == nil || experiment.clip != nil)
         }
         .controlSize(.small)
@@ -491,13 +491,13 @@ struct AssemblyLab: View {
                      + " · \(clip.frames.count) frames")
                 if clip.isExact {
                     Text("Matches the original run at all \(clip.shared) shared frames").foregroundStyle(assemblyMint)
-                        .help("Frames this clip shares with the whole run were compared bit for bit.")
+                        .hoverHelp("Frames this clip shares with the whole run were compared bit for bit.")
                 } else if clip.shared == 0 {
                     Text("No shared frames to compare with the original run").foregroundStyle(.secondary)
                 } else {
                     Text("Differs from the original run at \(clip.shared - clip.reproduced) of \(clip.shared) shared frames")
                         .foregroundStyle(assemblyAmber)
-                        .help("The recalculation did not reproduce the original run exactly. Treat this clip with caution and report it.")
+                        .hoverHelp("The recalculation did not reproduce the original run exactly. Treat this clip with caution and report it.")
                 }
             } else if let note = experiment.slowNote {
                 Text(note).foregroundStyle(.secondary)
@@ -520,11 +520,11 @@ struct AssemblyLab: View {
                 Picker("Replay speed", selection: Binding(get: { experiment.playbackSpeed }, set: { experiment.playbackSpeed = $0 })) {
                     ForEach([0.25, 0.5, 1, 2, 4], id: \.self) { Text("\($0.formatted())×").tag($0) }
                 }.labelsHidden().fixedSize()
-                .help("At 1×, replay takes five seconds to show the recorded interval.")
+                .hoverHelp("At 1×, replay takes five seconds to show the recorded interval.")
                 if experiment.canRun { Button("Resume Calculation", action: requestCalculate) }
                 Button("Edit a Copy", systemImage: "square.and.pencil", action: experiment.editCopy)
                     .disabled(experiment.samples.count < 2)
-                    .help("Keep this result as the comparison reference and return to editing a copy of its setup. Nothing is lost.")
+                    .hoverHelp("Keep this result as the comparison reference and return to editing a copy of its setup. Nothing is lost.")
             } else {
                 Button("Calculate", systemImage: "play.fill", action: requestCalculate)
                     .buttonStyle(.borderedProminent)
@@ -535,7 +535,7 @@ struct AssemblyLab: View {
             Button("Reset Run", systemImage: "arrow.counterclockwise", action: experiment.reset)
                 .labelStyle(.iconOnly)
                 .disabled(experiment.canEdit || experiment.solving)
-                .help("Return to the authored assembly and clear this run. Completed runs stay in the run history.")
+                .hoverHelp("Return to the authored assembly and clear this run. Completed runs stay in the run history.")
             Spacer()
             Button("Measurements", systemImage: "chart.xyaxis.line") { experiment.pause(); measurements = true }
                 .disabled(experiment.frames.count < 2 || experiment.solving)
@@ -548,13 +548,13 @@ struct AssemblyLab: View {
                 if experiment.history.isEmpty { Text("Completed runs appear here.") }
             }
             .fixedSize()
-            .help("Completed runs this session (up to \(AssemblyExperiment.historyLimit)). Choose one to compare against.")
+            .hoverHelp("Completed runs this session (up to \(AssemblyExperiment.historyLimit)). Choose one to compare against.")
             Button("Compare") { experiment.pause(); compare = true }
                 .disabled(experiment.reference == nil || experiment.samples.count < 2 || experiment.solving)
-                .help(experiment.reference.map { "Compare against \($0.label.isEmpty ? "the pinned run" : $0.label)" } ?? "Pin a run or use Edit a Copy first")
+                .hoverHelp(experiment.reference.map { "Compare against \($0.label.isEmpty ? "the pinned run" : $0.label)" } ?? "Pin a run or use Edit a Copy first")
             Button("Refine", systemImage: "square.grid.3x3", action: experiment.refine)
                 .labelStyle(.iconOnly)
-                .help("Pin this run and refine bodies that use the assembly mesh")
+                .hoverHelp("Pin this run and refine bodies that use the assembly mesh")
                 .disabled(!experiment.canRefine || experiment.solving)
         }
         .font(.callout).controlSize(.small)
@@ -571,7 +571,7 @@ struct AssemblyLab: View {
                         Text("10 mm").tag(0.010)
                     }
                     .fixedSize()
-                    .help("Snap dragged body centers to a world-coordinate grid")
+                    .hoverHelp("Snap dragged body centers to a world-coordinate grid")
                 } else if experiment.frame != nil {
                     Picker("Result field", selection: $field) {
                         ForEach(AssemblyField.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -582,13 +582,13 @@ struct AssemblyLab: View {
                     Menu("Overlays") {
                         Toggle("Initial geometry", isOn: $showInitial)
                         Toggle("Body velocity", isOn: $showVelocity)
-                            .help("Arrows indicate center-of-mass velocity direction. Length uses a compressed display scale.")
+                            .hoverHelp("Arrows indicate center-of-mass velocity direction. Length uses a compressed display scale.")
                     }.fixedSize()
                 }
                 Toggle("Smooth", isOn: $smoothFields).toggleStyle(.checkbox)
-                    .help("On: interpolated display of the calculated field (superconvergent patch recovery of per-element values). Off: raw per-element colors. The calculation is identical either way.")
+                    .hoverHelp("On: interpolated display of the calculated field (superconvergent patch recovery of per-element values). Off: raw per-element colors. The calculation is identical either way.")
                 Toggle("Show mesh", isOn: $showMesh).toggleStyle(.checkbox)
-                    .help("Draw the actual simulation mesh. Amber outlines indicate thin reference triangles.")
+                    .hoverHelp("Draw the actual simulation mesh. Amber outlines indicate thin reference triangles.")
                 Menu("Export", systemImage: "square.and.arrow.up") {
                     Button("Results for ParaView (.pvd + .vtu)…") {
                         exportMessage = ResultsExportActions.exportParaView(frames: experiment.frames, suggestedName: experiment.title)
@@ -597,7 +597,7 @@ struct AssemblyLab: View {
                         exportMessage = ResultsExportActions.savePNG(frame: experiment.frame, field: field, limit: fieldLimit, title: experiment.title)
                     }
                 }.fixedSize().disabled(experiment.frames.isEmpty)
-                .help("Write the calculated results to files. Values are exactly what the solver recorded.")
+                .hoverHelp("Write the calculated results to files. Values are exactly what the solver recorded.")
                 .alert("Export", isPresented: Binding(get: { exportMessage != nil }, set: { if !$0 { exportMessage = nil } })) {
                     Button("OK") { exportMessage = nil }
                 } message: { Text(exportMessage ?? "") }
@@ -607,7 +607,7 @@ struct AssemblyLab: View {
                         showMeshReport = true
                     }
                     .disabled(experiment.scene.parts.isEmpty)
-                    .help("Check triangle counts and shape quality for the starting assembly")
+                    .hoverHelp("Check triangle counts and shape quality for the starting assembly")
                     if experiment.linkPlacement != nil {
                         Button("Cancel Link", role: .cancel) { experiment.linkPlacement = nil }
                             .keyboardShortcut(.cancelAction)
@@ -656,17 +656,17 @@ struct AssemblyLab: View {
             else { AssemblyFieldLegend(field: field, limit: fieldLimit) }
             Text(AssemblyField.layerLabel(smooth: smoothFields)).bold()
                 .foregroundStyle(smoothFields ? assemblyAmber : assemblyMint)
-                .help(smoothFields ? "Element values from the solver, interpolated for a continuous look. The smoothing adds no solver resolution."
+                .hoverHelp(smoothFields ? "Element values from the solver, interpolated for a continuous look. The smoothing adds no solver resolution."
                                    : "Element values exactly as the solver recorded them.")
             Text(field.provenance).foregroundStyle(.secondary)
             if field != .separation, frame.bodies.contains(where: { field.values($0).isEmpty }) {
                 Text(field == .plastic || field == .plasticWork ? "Elastic bodies have no plastic history, so they keep their own color."
                                        : "Bodies with no \(field.rawValue.lowercased()) data keep their own color.")
                     .foregroundStyle(.secondary)
-                    .help("A body that stays elastic records zero plastic strain, so the plastic-strain scale does not apply to it.")
+                    .hoverHelp("A body that stays elastic records zero plastic strain, so the plastic-strain scale does not apply to it.")
             }
             Button("Field definition", systemImage: "info.circle") { definition = true }
-                .labelStyle(.iconOnly).help(field.definition)
+                .labelStyle(.iconOnly).hoverHelp(field.definition)
                 .popover(isPresented: $definition) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(field.rawValue).font(.headline)
@@ -688,7 +688,7 @@ struct AssemblyLab: View {
             }
             Text("\(experiment.scene.parts[index].name) · \(reading)")
                 .font(.caption.monospacedDigit()).lineLimit(1)
-                .help("Click a triangle in the viewer to follow its recorded element value.")
+                .hoverHelp("Click a triangle in the viewer to follow its recorded element value.")
         }
         let active = frame.contacts.filter { $0.force > 0 }
         let contactLabel = active.max(by: { $0.force < $1.force }).map {
@@ -696,7 +696,7 @@ struct AssemblyLab: View {
             return "Active contact · \(title) · \($0.force.formatted(.number.precision(.significantDigits(1...4)))) N/m"
         } ?? "No active contact in this frame"
         Text(contactLabel).font(.caption.monospacedDigit()).lineLimit(1)
-            .help("White outlines show bodies in active contact. A dot marks the largest recorded boundary-contact contribution when available.")
+            .hoverHelp("White outlines show bodies in active contact. A dot marks the largest recorded boundary-contact contribution when available.")
         if experiment.scene.parts.contains(where: { $0.bondedLayer != nil || $0.fracture != nil }) {
             Text("Dashed gray · permanent bond    Dashed red · cohesive interface    Solid faces · failed interface")
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
