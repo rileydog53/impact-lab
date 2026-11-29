@@ -116,3 +116,152 @@ Caveat: wood is much weaker across the grain, and the 12 % figure is the average
 - S27 AHEC American white oak: https://americanhardwood.org/hi/node/21 (page layout garbled; labels inferred)
 - S28 Wood Handbook ch. 4 (via CED Engineering): https://www.cedengineering.com/userfiles/S04-019 - Wood as An Engineering Material - Mechanical Properties of Wood - US.pdf
 - S29 OSU fact sheet (not used, conflicts): https://pods.okstate.edu/fact-sheets/FAPC-162pod.pdf
+
+# Everyday engineering materials (added 2026-11-29)
+
+Joseph's list: standard engineering steel, aluminium, iron, titanium, glass and representative ceramics (composites later, assembled in the app). Same rule as above. All pages opened 2026-11-29. Metals: hardening is a straight line from yield to tensile strength at 12% plastic strain (illustrative). Brittle materials spring back and break at the tensile strength shown when cracking is on; crack resistance G = K_IC² (1 − ν²) / E. Hardened 4140 steel was left out: its numbers depend on the tempering, and the pages read did not agree on one condition.
+
+## 7. Medium-carbon steel AISI 1045, hot rolled
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 7800 kg/m3 | T1 7.8 g/cm3 (one source; A36 uses 7850) |
+| Young's modulus | 190 GPa | T1 only |
+| Poisson ratio | 0.29 | T1 only |
+| Yield | 320 MPa | T1 330; T2 45 ksi = 310. Avg = 320 (T3 minimum 300 agrees) |
+| Tensile (UTS) | 593 MPa | T1 620; T2 81.9 ksi = 565. Avg = 592.5 (T3 minimum 600 agrees) |
+| K_IC | not found | Typed starting value when cracking is on |
+
+## 8. Aluminium 7075-T6
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 2810 kg/m3 | T4 2.81; T6 Wikipedia 2.81 (T5 rounds to 3.0) |
+| Young's modulus | 71 GPa | T4 71.7; T5 70. Avg = 70.85 |
+| Poisson ratio | 0.325 | T4 0.33; T5 0.32 |
+| Yield | 491 MPa | T4 503; T5 480; T6 T6 430-480. Two closest 503 and 480: avg 491.5 |
+| Tensile (UTS) | 566 MPa | T4 572; T5 560. Avg = 566 (T6 510-540; T7 sheet 510-538) |
+| K_IC (experimental) | 25 MPa*sqrt(m) | T4: 20 S-L, 25 T-L, 29 L-T. T-L used, as for 6061. One source |
+
+## 9. Aluminium sheet 5052-H32
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 2680 kg/m3 | T9 2.68; T10 2.68 (T8 2.7 rounded) |
+| Young's modulus | 69.7 GPa | T8 68; T9 69.3; T10 70. Two closest 69.3 and 70: avg 69.65 |
+| Poisson ratio | 0.33 | T8 0.33; T9 0.33 |
+| Yield | 187 MPa | T8 180; T9 193. Avg = 186.5 (T10 minimum 130) |
+| Tensile (UTS) | 229 MPa | T8 230; T9 228. Avg = 229 (T10 210-260) |
+| K_IC | not found | |
+
+## 10. Ductile cast iron ASTM A536 65-45-12
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 7100 kg/m3 | T11 only |
+| Young's modulus | 170 GPa | T11 only |
+| Poisson ratio | 0.29 | T11 only |
+| Yield | 340 MPa | T11 typical 340; T12 minimum 45 ksi = 310 (agrees as a minimum) |
+| Tensile (UTS) | 490 MPa | T11 typical 490; T12 minimum 65 ksi = 448 |
+| K_IC (experimental) | 23 MPa*sqrt(m) | T11 only |
+
+## 11. Commercially pure titanium Grade 2, annealed
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 4510 kg/m3 | T14 4.512; T15 0.1630 lb/in3 = 4512. T13 4.5 rounded |
+| Young's modulus | 103 GPa | T14 10.3e4 MPa; T15 15.0e3 ksi = 103.4. (T13 110 dropped) |
+| Poisson ratio | 0.32 | T13 only |
+| Yield | 400 MPa | T13 360; T14 typical 335-545 (mid 440). Avg = 400. Minimum 275 (T14, T15) |
+| Tensile (UTS) | 489 MPa | T13 420; T14 typical 510-605 (mid 557.5). Avg = 488.75. Minimum 345 (T14) |
+| K_IC | not found | |
+
+Caveat: Grade 2 strength varies widely between mills; the typical ranges are wide.
+
+## 12. Grey cast iron, ASTM A48 class 30 (ISO 200, EN-GJL-200)
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 7150 kg/m3 | Conflict, no third found: T17 7.15; T16 7.5. T17 used (it matches the usual grey-iron range); flagged |
+| Young's modulus | 98.5 GPa | T16 180 (outlier); T18 Wikipedia 14 Mpsi = 96.5; T19 as cast 117; T17 88-113 (mid 100.5). Two closest 96.5 and 100.5: avg 98.5 |
+| Poisson ratio | 0.27 | T16 0.29; T19 tensile 0.19; T17 0.25-0.26 (mid 0.255). Two closest 0.29 and 0.255: avg 0.27 |
+| Tensile strength | 231 MPa | T16 240; T19 232; T17 160-300 (mid 230); T18 minimum 31 ksi = 214. Two closest 232 and 230: avg 231 |
+| K_IC (experimental) | 15 MPa*sqrt(m) | T16 13; T17 17. Avg = 15 |
+
+Caveat: grey iron is about 3-4 times stronger in compression than in tension and its stiffness falls as it is loaded; here it is a straight spring that cracks in tension.
+
+## 13. Borosilicate glass (Borofloat 33, Pyrex 3.3)
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 2230 kg/m3 | T20 2.23; T21 2.234 |
+| Young's modulus | 64 GPa | T20 64; T22 63.7; T21 61.5. Two closest 64 and 63.7 |
+| Poisson ratio | 0.195 | T20 0.2; T21 0.19 (T23 0.21) |
+| Breaking strength | 51.5 MPa | T23 bending strength 34-69, middle. One source; real strength depends on surface flaws |
+| K_IC (experimental) | 0.785 MPa*sqrt(m) | T22 0.77 (Corning 7740, double cantilever beam); T23 0.8. Avg = 0.785 |
+
+## 14. Alumina, 99.5%
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 3940 kg/m3 | T24 3.90; T26 3.984 (both 99.5%). Avg = 3942. T25 4.0 is 99% alumina |
+| Young's modulus | 370 GPa | T24 370; T25 370 (T26 416) |
+| Poisson ratio | 0.22 | T24 0.22; T25 0.22 (T26 0.231) |
+| Tensile strength | 264.5 MPa | T24 262; T26 267; T25 250. Two closest 262 and 267 |
+| K_IC (experimental) | 4.5 MPa*sqrt(m) | T24 4-5 (mid 4.5); T25 4.5 (T26 3.5) |
+
+## 15. Sintered silicon carbide (pressureless, e.g. Hexoloy SA)
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 3100 kg/m3 | T27 3.10; T28 3.1 (T29 3.16, T24 3.15) |
+| Young's modulus | 418 GPa | T27 430; T28 420; T29 415; T24 410. Two closest 420 and 415: avg 417.5 |
+| Poisson ratio | 0.175 | T27 0.14; T29 0.16; T28 0.19; T24 0.21. The pairs tie, so the mean of all four (0.175) |
+| Tensile strength | 230 MPa | T28 210; T29 250. Avg = 230 |
+| K_IC (experimental) | 4.25 MPa*sqrt(m) | T27 4.6; T28 3.9; T29 3.1. Two closest 4.6 and 3.9: avg 4.25 |
+
+## 16. Zirconia, yttria-stabilised (3Y-TZP)
+
+| Property | Value used | Arithmetic / sources |
+|---|---|---|
+| Density | 6020 kg/m3 | T30 6.02; T24 6.02 (T31 6.0) |
+| Young's modulus | 210 GPa | T30 210; T24 210 (T31 200) |
+| Poisson ratio | 0.28 | T31 0.25; T24 0.30. Avg = 0.275 |
+| Tensile strength | 450 MPa | T31 only (bending strength 970-1240 MPa, T31 and T30) |
+| K_IC (experimental) | 12 MPa*sqrt(m) | T30 13; T31 11. Avg = 12 |
+
+## Sources for sections 7-16 (all opened 2026-11-29)
+
+- T1 MakeItFrom hot-rolled 1045: https://www.makeitfrom.com/compare/Hot-Rolled-1045-Carbon-Steel/SAE-AISI-1015-G10150-Carbon-Steel
+- T2 Alro 1045 hot rolled: https://www.myalro.com/gradeinfo/Metals_Gridpt.aspx?gp=0039
+- T3 Atlas Steels 1045 data sheet: https://atlassteels.com.au/wp-content/uploads/2021/09/Medium-Tensile-Carbon-Steel-Bar-1045-Grade-Data-Sheet-10-09-21-2.pdf
+- T4 ASM/MatWeb 7075-T6 datasheet: https://quickparts.com/wp-content/uploads/2024/05/Aluminum-7075.pdf
+- T5 MakeItFrom 7075-T6: https://makeitfrom.com/material-properties/7075-T6-Aluminum
+- T6 Wikipedia 7075: https://en.wikipedia.org/wiki/7075_aluminum
+- T7 Protolabs 7075 data sheet: https://www.protolabs.com/media/2tyj14s3/2026-026-cnc-material-data-sheet_aluminum-7075-t651_t6.pdf
+- T8 MakeItFrom 5052-H32: https://makeitfrom.com/material-properties/5052-H32-Aluminum
+- T9 Wikipedia 5052: https://en.wikipedia.org/wiki/5052_aluminium_alloy
+- T10 Aalco 5052-H32: https://aalco.co.uk/datasheets/Aluminium-Alloy-5052-H32-Sheet-and-Treadplate_138.ashx
+- T11 MakeItFrom 65-45-12: https://makeitfrom.com/compare/ASTM-Grade-65-45-12-SAE-D4512-ISO-450-10-Ductile-Cast-Iron/Ductile-Nodular-Spheroidal-Cast-Iron
+- T12 Alro 65-45-12 as cast: https://www.myalro.com/gradeinfo/Metals_Gridpt.aspx?gp=0139
+- T13 MakeItFrom Grade 2 titanium: https://makeitfrom.com/material-properties/Grade-2-3.7035-R50400-Titanium
+- T14 Upmet CP Grade 2: https://www.upmet.com/sites/default/files/datasheets/cp-grade-2.pdf
+- T15 Carpenter CP Grade 2 (hosted by LBL): https://www-eng.lbl.gov/~shuman/NEXT/MATERIALS&COMPONENTS/Pressure_vessels/CP_Titanium_Grade_2.pdf
+- T16 MakeItFrom ASTM 30 grey iron: https://www.makeitfrom.com/material-properties/ASTM-Grade-30-or-200-ISO-200-EN-JL-1030-F12101-Grey-Cast-Iron
+- T17 Matmatch EN-GJL-200: https://matmatch.com/materials/minfm36366-en-1561-grade-gjl-200-cast-condition
+- T18 Wikipedia Gray iron: https://en.wikipedia.org/wiki/Gray_iron
+- T19 MES gray iron properties: https://www.mesinc.net/wp-content/uploads/2025/03/Gray-Iron-Mechanical-Properties-and-Property-Comparisons.pdf
+- T20 Schott Borofloat 33: https://www.schott.com/en-us/products/borofloat/technical-details
+- T21 Corning Pyrex SG 3.3: https://www.corning.com/media/worldwide/csm/documents/PYREX_SG3.3_PI%20Sheet.pdf
+- T22 NIST glass data, Corning 7740: https://srdata.nist.gov/CeramicDataPortal/Silicate/Glss82a
+- T23 MakeItFrom borosilicate glass: https://www.makeitfrom.com/material-properties/Borosilicate-Glass
+- T24 CoorsTek ceramic properties chart: https://coorstek.com/media/4244/ceramic-material-properties.pdf
+- T25 MakeItFrom 99% alumina: https://www.makeitfrom.com/material-properties/99-Percent-Purity-Alumina-ASTM-D2442-Type-IV-IEC-60672-Type-C-799
+- T26 NIST sintered alumina: https://srdata.nist.gov/CeramicDataPortal/Pds/Scdaos
+- T27 Saint-Gobain Hexoloy SA: https://www.ceramicsrefractories.saint-gobain.com/fr/files/3526/view
+- T28 MakeItFrom pressureless sintered SiC: https://www.makeitfrom.com/material-properties/Pressureless-Sintered-Silicon-Carbide
+- T29 NIST sintered SiC: https://srdata.nist.gov/CeramicDataPortal/Pds/Scdscs
+- T30 CoorsTek zirconia materials: https://www.coorstek.com/media/4256/zirconia-materials.pdf
+- T31 MakeItFrom Y-TZP: https://makeitfrom.com/material-properties/Yttria-Partially-Stabilized-Zirconia-TZP
+
+Note: the CoorsTek chart is a wide table; its silicon carbide and zirconia Poisson columns were read by position and are less certain.

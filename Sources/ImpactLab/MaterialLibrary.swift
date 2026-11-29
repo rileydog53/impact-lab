@@ -123,8 +123,22 @@ struct MaterialLibrary: View {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Search materials", text: $query)
                         .accessibilityIdentifier("material-search")
-                    List(filtered, selection: $selectedID) { profile in
-                        Text(profile.plainName).tag(profile.id)
+                    List(selection: $selectedID) {
+                        ForEach(MaterialProfile.Group.allCases, id: \.self) { group in
+                            let members = filtered.filter { !$0.provenance.isCustom && $0.group == group }
+                                .sorted { $0.plainName < $1.plainName }
+                            if !members.isEmpty {
+                                Section(group.shortTitle) {
+                                    ForEach(members) { Text($0.plainName).tag($0.id) }
+                                }
+                            }
+                        }
+                        let yours = filtered.filter(\.provenance.isCustom)
+                        if !yours.isEmpty {
+                            Section("Your versions") {
+                                ForEach(yours) { Text($0.plainName).tag($0.id) }
+                            }
+                        }
                     }
                     if filtered.isEmpty { Text("No matching materials").font(.caption) }
                 }.frame(width: 225)

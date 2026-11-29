@@ -76,7 +76,7 @@ Add bodies with the **+** menu in the workshop, or draw your own shape. Every ne
 
 ### Choosing a material
 
-Under **Material**, click **Choose a material** and pick one by name. The Library has metals that bend for good (steel, stainless steel, aluminium, copper, titanium, brass) and materials that spring back (carbon fibre, window glass, epoxy, polycarbonate, safety-glass plastic, rubber, oak). Each one's numbers come from published sources, listed under its **Source** link.
+Under **Material**, click **Choose a material** and pick one by name. The Library is in three groups. **Metals** bend for good: structural and medium-carbon steel, stainless steel, two aluminium alloys and aluminium sheet, copper, brass, ductile cast iron, and pure and alloyed titanium. **Glass, ceramics and grey iron** spring back and crack: window glass, lab (borosilicate) glass, grey cast iron, alumina, silicon carbide and zirconia. **Plastics, rubber, wood and fibre** spring back: carbon fibre, epoxy, polycarbonate, safety-glass plastic, rubber and oak. Very stiff ceramics make runs take longer, because stiffer material needs smaller time steps. Each one's numbers come from published sources, listed under its **Source** link.
 
 To try something that isn't in the list, click **Change these numbers** (it keeps the Library numbers as your starting point). The settings, in plain words:
 
