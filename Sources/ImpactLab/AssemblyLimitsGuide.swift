@@ -8,7 +8,7 @@ enum AssemblyLimitsGuide {
         ("Stiffness", "0.0005 to 1,200 GPa. Diamond, the stiffest real material, is about 1,050 GPa."),
         ("Weight per size", "100 to 25,000 kg/m³. Osmium, the densest metal, is about 22,600."),
         ("Squish sideways", "−0.9 to 0.48. At 0.5 the calculation cannot work; rubber is 0.48."),
-        ("Starting speed", "Up to 150 m/s in each direction. A project choice, not a calculation limit: real materials ran cleanly at 150 m/s, but this app does not model heating, which matters above roughly that speed."),
+        ("Starting speed", "Up to 1000 m/s in each direction. A project choice, not a calculation limit. Speed tests (2026-12-03) ran cleanly to about 300 m/s on metal and glass examples; above that the contact is stretched thin and some runs stop or finish with a warning. This app does not model heating, which matters above roughly 150 m/s, so everything past that is a rough picture, not numbers."),
         ("Body size", "0.5 mm to 10 m on each side."),
         ("Run length", "0.1 ms to 2,000 ms."),
         ("Bodies", "Up to \(AssemblyScene.maximumParts) in one experiment."),

@@ -212,7 +212,7 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
         }
     }
 
-    public static let velocityRange = -150.0...150.0
+    public static let velocityRange = -1000.0...1000.0
     /// The range every scene before 2026-11-24 was saved under (25 to 300 mm). Kept as a reference for the
     /// advisory notes; it no longer limits anything (Joseph's decision 2, Google Doc section 28).
     public static let sizeRange = 0.025...0.30

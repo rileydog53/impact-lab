@@ -158,7 +158,7 @@ func mpmComparison(_ args: [String]) {
     if speed <= AssemblyPart.velocityRange.upperBound {
         for level in levels { rows.append(runFEM(speed: speed, resolution: level, duration: duration, elastic: elastic)) }
     } else {
-        rows.append(Outcome(label: "FEM", failure: "not run: the FEM workshop accepts at most 150 m/s"))
+        rows.append(Outcome(label: "FEM", failure: "not run: the FEM workshop accepts at most 1000 m/s"))
     }
     for spacing in spacings { rows.append(runMPM(speed: speed, spacing: spacing, duration: duration, elastic: elastic)) }
     let (copper, _) = material(elastic: elastic)

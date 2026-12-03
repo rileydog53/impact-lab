@@ -106,5 +106,14 @@ func libraryAndForecastCheck() throws {
     MaterialProfile.structuralSteel.apply(to: &metal.parts[0])
     metal.parts[1].velocity = Point(-150, 0)
     require(metal.smoothingAdvisory == nil, "Steel on steel at 150 m/s is not warned about")
+    // 5. Speed notes (2026-12-03): none at 150 m/s, a note above 150, a stronger one above 300; overlap warning above 3%.
+    require(metal.speedAdvisory == nil, "No speed note at 150 m/s")
+    metal.parts[1].velocity = Point(-200, 0)
+    require(metal.speedAdvisory?.contains("ran cleanly") == true && metal.sceneAdvisories.contains(metal.speedAdvisory!), "Note at 200 m/s")
+    metal.parts[1].velocity = Point(-800, 0)
+    require(metal.speedAdvisory?.contains("rough picture") == true && metal.speedAdvisory?.contains("800") == true, "Strong note at 800 m/s")
+    require(AssemblyPart.velocityRange.contains(-1000) && !AssemblyPart.velocityRange.contains(-1001), "Cap is 1000 m/s")
+    require(AssemblyScene.overlapAdvisory(peakRelative: 0.029) == nil && AssemblyScene.overlapAdvisory(peakRelative: 0.037)?.contains("3.7%") == true,
+            "Overlap warning only above 3%")
     print("Library and touch estimate: \(library.count) materials, all checks passed")
 }

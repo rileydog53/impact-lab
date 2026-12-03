@@ -793,7 +793,13 @@ struct AssemblyLab: View {
         let error = s.initialEnergy > 0 ? 100 * (e.total / s.initialEnergy - 1) : 0
         let maxForce = experiment.displayedLinks.map { abs($0.force) }.max() ?? 0
         let broken = experiment.displayedLinks.filter { $0.damage >= 1 }.count
-        return DisclosureGroup {
+        let overlapWarning = AssemblyScene.overlapAdvisory(peakRelative: frame?.peakRelativePenetration ?? s.peakRelativePenetration)
+        return VStack(alignment: .leading, spacing: 6) {
+        if let overlapWarning {
+            Label(overlapWarning, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(assemblyAmber)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        DisclosureGroup {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
                 GridRow {
                     metric("Elastic", e.elastic, "J/m")
@@ -846,6 +852,7 @@ struct AssemblyLab: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(assemblyPanel, in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 
     /// Overlap as a share of the local edge and as an absolute depth.
