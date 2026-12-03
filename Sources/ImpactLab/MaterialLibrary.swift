@@ -210,6 +210,7 @@ struct MaterialLibrary: View {
             }
             Text(profile.provenance.evidence)
             Link(profile.provenance.sourceName, destination: profile.provenance.source)
+            MaterialHeatSummary(heat: profile.heat)
             Text("Same in every direction, at room temperature. Speed of loading and heat do not change it here.")
                 .foregroundStyle(.secondary)
             HStack {
@@ -351,5 +352,34 @@ struct MaterialNumbers: View {
             Text("For scale: stiffness rubber 0.003 · wood 12 · aluminium 69 · steel 200 GPa; weight water 1000 · aluminium 2700 · steel 7850 kg/m³.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Heat data for a Library metal (heating plan stage H1), listed for reference only.
+struct MaterialHeatSummary: View {
+    let heat: MaterialHeat?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Heat").font(.subheadline.weight(.semibold))
+            if let heat {
+                Text("Heats up by \(number(heat.specificHeat, "%.0f")) J/kg·K (specific heat) · \(heat.specificHeat.status)")
+                    .settingInfo("Heats up by")
+                Text("Melts at \(heat.melting.number.map { String(format: "%.0f", $0 - 273.15) } ?? "?") °C · \(heat.melting.status)")
+                    .settingInfo("Melts at")
+                Text("Softens when hot (m) \(number(heat.softeningExponent, "%.2f")) · \(heat.softeningExponent.status)")
+                Text(heat.note).foregroundStyle(.secondary)
+                Link(heat.sourceName, destination: heat.source)
+                Text("Listed for reference: impacts do not heat materials in this version.").foregroundStyle(.secondary)
+            } else {
+                Text("No heating: it springs back rather than bending for good, so bending would not warm it here.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func number(_ value: MaterialHeat.Value, _ format: String) -> String {
+        value.number.map { String(format: format, $0) } ?? "not yet sourced"
     }
 }

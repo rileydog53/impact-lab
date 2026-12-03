@@ -1,0 +1,112 @@
+import Foundation
+
+/// Heat data for a Library metal (heating plan stage H1). Listed for reference only: impacts do not heat
+/// materials in this version, and nothing here changes a run. Each number and where it came from is in
+/// docs/library-materials.md, section 17.
+///
+/// Status words, shown next to each value in the Library:
+/// - "sourced": a value for this alloy, agreeing within about 5% with a second source.
+/// - "typical value": a value for the material family (for example "aluminium alloys"), or for this alloy from
+///   one source only.
+/// - "estimated": borrowed from a close relative (for example the 1006 steel constants for A36).
+/// - "not yet sourced": no value; the stage that needs it stays off for this material.
+public struct MaterialHeat: Equatable, Sendable {
+    public struct Value: Equatable, Sendable {
+        public let number: Double?
+        public let status: String
+        init(_ number: Double?, _ status: String) { self.number = number; self.status = status }
+    }
+
+    /// Specific heat, J/(kg·K). Shown as "Heats up by".
+    public let specificHeat: Value
+    /// Temperature where it starts to melt, kelvin. For alloys that melt over a range, the low end. Shown as "Melts at".
+    public let melting: Value
+    /// Johnson-Cook thermal softening exponent m (flow stress × (1 − T*^m)), for stage H3.
+    public let softeningExponent: Value
+    /// Johnson-Cook strain-rate constant C, for a later stage.
+    public let rateConstant: Value
+    /// Taylor-Quinney fraction: the share of bending work that turns into heat, for stage H2.
+    public let heatFraction: Value
+    public let sourceName: String
+    public let source: URL
+    public let note: String
+
+    /// Room temperature the Library values describe, kelvin (Banerjee 2005 uses T0 = 294 K).
+    public static let referenceTemperature = 294.0
+    /// The share of bending work assumed to become heat. Banerjee 2005 assumes 0.9; not a universal constant.
+    public static let assumedHeatFraction = Value(0.9, "estimated")
+
+    public static let statuses: Set<String> = ["sourced", "typical value", "estimated", "not yet sourced"]
+
+    package var isValid: Bool {
+        let values = [specificHeat, melting, softeningExponent, rateConstant, heatFraction]
+        return values.allSatisfy { Self.statuses.contains($0.status) && (($0.number == nil) == ($0.status == "not yet sourced")) }
+            && (100...2000).contains(specificHeat.number ?? 0) && (500...4000).contains(melting.number ?? 0)
+            && (softeningExponent.number.map { (0.1...3).contains($0) } ?? true)
+            && (rateConstant.number.map { (0...0.2).contains($0) } ?? true)
+            && (heatFraction.number.map { (0...1).contains($0) } ?? true)
+            && source.scheme == "https" && !sourceName.isEmpty && !note.isEmpty
+    }
+}
+
+extension MaterialProfile {
+    /// Heat data for this material, or nil for glass, ceramics, plastics, rubber, wood and fibre, which do not
+    /// bend for good and so would not warm up from bending in this app. A user's copy shows the original's data.
+    public var heat: MaterialHeat? {
+        springsBackOnly ? nil : Self.heatData[provenance.referenceID ?? id]
+    }
+
+    private static func celsius(_ value: Double) -> Double { value + 273.15 }
+
+    private static func heat(cp: Double, _ cpStatus: String, meltsC: Double, _ meltStatus: String,
+                             m: Double? = nil, c: Double? = nil, _ jcStatus: String = "not yet sourced",
+                             source: String, url: String, note: String) -> MaterialHeat {
+        MaterialHeat(specificHeat: .init(cp, cpStatus), melting: .init(celsius(meltsC), meltStatus),
+                     softeningExponent: .init(m, m == nil ? "not yet sourced" : jcStatus),
+                     rateConstant: .init(c, c == nil ? "not yet sourced" : jcStatus),
+                     heatFraction: MaterialHeat.assumedHeatFraction,
+                     sourceName: source, source: URL(string: url)!, note: note)
+    }
+
+    private static let toolbox = "Engineering ToolBox; MISUMI melting points"
+    private static let toolboxURL = "https://www.engineeringtoolbox.com/specific-heat-metals-d_152.html"
+    private static let steelNote = "Carbon-steel family values: specific heat 478 J/kg·K is the average of Engineering ToolBox (490) and Wikipedia (466); starts to melt at 1425 °C (Engineering ToolBox 1425-1540 °C, MISUMI 1425 °C)."
+
+    static let heatData: [String: MaterialHeat] = [
+        "structural-steel-a36": heat(cp: 478, "typical value", meltsC: 1425, "typical value",
+            m: 1.00, c: 0.022, "estimated", source: toolbox, url: toolboxURL,
+            note: steelNote + " Softening constants are Johnson and Cook's 1983 values for 1006 steel, a close mild-steel relative."),
+        "steel-1045-hot-rolled": heat(cp: 478, "typical value", meltsC: 1425, "typical value",
+            m: 1.00, c: 0.022, "estimated", source: toolbox, url: toolboxURL,
+            note: steelNote + " Softening constants borrowed from 1006 steel (Johnson and Cook 1983); 1045 has more carbon, so treat them as a rough guide."),
+        "stainless-304-annealed": heat(cp: 500, "typical value", meltsC: 1400, "typical value",
+            source: "Wikipedia SAE 304 stainless steel", url: "https://en.wikipedia.org/wiki/SAE_304_stainless_steel",
+            note: "Specific heat 500 J/kg·K and melting 1400-1450 °C from one source; Engineering ToolBox and MISUMI list generic stainless at 1510 °C. No softening constants found yet."),
+        "aluminum-6061-t6": heat(cp: 897, "sourced", meltsC: 585, "typical value",
+            source: "Wikipedia 6061 aluminium alloy; Engineering ToolBox", url: "https://en.wikipedia.org/wiki/6061_aluminium_alloy",
+            note: "Specific heat 897 J/kg·K (Wikipedia 6061; general aluminium 897-910 elsewhere). Melts at 585 °C from one source; MISUMI lists aluminium alloys at 640 °C. No 6061-T6 softening constants sourced yet."),
+        "aluminum-7075-t6": heat(cp: 900, "typical value", meltsC: 477, "typical value",
+            source: "Wikipedia 7075 aluminium alloy; Engineering ToolBox; HyperPhysics", url: "https://en.wikipedia.org/wiki/7075_aluminium_alloy",
+            note: "Specific heat is the general aluminium value (Engineering ToolBox 910, Wikipedia 897, HyperPhysics 900); Wikipedia's 7075 page gives 715, which disagrees with all three. Starts to melt at 477 °C (Wikipedia 7075), inside Engineering ToolBox's 463-671 °C range for aluminium alloys."),
+        "aluminum-5052-h32": heat(cp: 880, "sourced", meltsC: 607, "typical value",
+            source: "Wikipedia 5052 aluminium alloy; Engineering ToolBox", url: "https://en.wikipedia.org/wiki/5052_aluminium_alloy",
+            note: "Specific heat 880 J/kg·K (Wikipedia 5052; general aluminium 897-910). Melts at 607 °C from one source; MISUMI lists aluminium alloys at 640 °C."),
+        "copper-c11000-annealed": heat(cp: 385, "sourced", meltsC: 1065, "sourced",
+            m: 1.09, c: 0.025, "sourced", source: "Copper Development Association C11000; Johnson and Cook 1983",
+            url: "https://alloys.copper.org/alloy/C11000",
+            note: "Specific heat 0.092 Btu/lb·°F = 385 J/kg·K (CDA; Wikipedia 385, HyperPhysics 386). Starts to melt at 1065 °C, fully at 1083 °C (CDA; pure copper 1084-1085 °C elsewhere). Softening constants for OFHC copper from Johnson and Cook 1983, repeated by Banerjee 2005."),
+        "brass-c26000-annealed": heat(cp: 377, "sourced", meltsC: 916, "sourced",
+            m: 1.68, c: 0.009, "estimated", source: "Copper Development Association C26000; Johnson and Cook 1983",
+            url: "https://alloys.copper.org/alloy/C26000",
+            note: "Specific heat 0.09 Btu/lb·°F = 377 J/kg·K (CDA; Engineering ToolBox 377, HyperPhysics 380). Starts to melt at 916 °C, fully at 954 °C (CDA; yellow brass 905-932 °C elsewhere). Softening constants for cartridge brass from Johnson and Cook 1983, one paper, not cross-checked."),
+        "ductile-iron-65-45-12": heat(cp: 460, "typical value", meltsC: 1150, "sourced",
+            m: 0.55, c: 0.060, "estimated", source: toolbox, url: "https://www.engineeringtoolbox.com/melting-temperature-metals-d_860.html",
+            note: "Specific heat is Engineering ToolBox's general cast-iron value. Melts at 1150 °C (Engineering ToolBox 1149, MISUMI 1150). Softening constants borrowed from Armco iron (Johnson and Cook 1983)."),
+        "titanium-ti6al4v-annealed": heat(cp: 531, "typical value", meltsC: 1668, "typical value",
+            source: toolbox, url: toolboxURL,
+            note: "Pure-titanium values: specific heat 531 J/kg·K is the average of Engineering ToolBox (540) and Wikipedia (523); melting 1668 °C (MISUMI; Engineering ToolBox 1670). No Ti-6Al-4V-specific value found yet; the alloy starts to melt somewhat lower."),
+        "titanium-grade2-annealed": heat(cp: 531, "sourced", meltsC: 1668, "sourced",
+            source: toolbox, url: toolboxURL,
+            note: "Grade 2 is nearly pure titanium. Specific heat 531 J/kg·K: average of Engineering ToolBox (540) and Wikipedia (523). Melts at 1668 °C (MISUMI; Engineering ToolBox 1670). No softening constants found yet."),
+    ]
+}
