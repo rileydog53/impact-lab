@@ -85,6 +85,10 @@ Record order: fracture verification (25.5) first, then M2 (material definition s
 **Hook for the speed-cap sweep thread (running now):** its findings feed section 1 and H4. Items to take from it: (a) where runs stop being numerically clean per material; (b) peak plastic strain by speed per material, to replace the rough rho v^2 / sigma scaling used above for "10% softer from about 220-300 m/s"; (c) whether any quietly-wrong results appear that heating would change. **[Placeholder, to be filled when that thread reports: peak strain and speed table, per material.]**
 
 ## 9. Decisions for Joseph
+**DECIDED 2026-12-03 (Joseph), two decisions:** (1) Order: heating comes after fracture verification (section 25.5), as the engineering record orders it. (2) Heating and rate hardening ship together as a pair, behind one switch (new physics approved in principle; implementation not yet approved).
+**DECIDED 2026-12-03 (coordinator, technical and reversible, not Joseph):** heat share starts as the model's existing modelled dissipation (option P1), with no new heat fraction. An explicit beta (P2) stays open for later with sourced calorimetry.
+**OPEN:** the display decision (temperature shown first as an illustrative picture, and the "Plastic dissipation" relabel).
+
 1. **Order.** Do heating after the fracture-verification work the record puts first (recommended), or bring it forward because he wants it? Planning is done either way.
 2. **Heat share.** Start by treating the work the model already counts as dissipated as the heat (P1, recommended: no new made-up constant), or adopt a fixed fraction like 0.9 now (P2, changes how the model stores energy and needs a sourced fraction per metal).
 3. **Speed effects together.** Make "heat softens metal" and "faster loading strengthens metal" arrive together behind one switch (recommended: heating alone would make steel less accurate than today).
