@@ -75,7 +75,7 @@ struct SettingInfoIcon: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .help(text)
+        .hoverHelp(text)
         .popover(isPresented: $showing, arrowEdge: .leading) {
             Text(text)
                 .font(.callout)
