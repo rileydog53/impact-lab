@@ -136,7 +136,36 @@ extension AssemblyScene {
             notes.append("Note: \(parts.count) bodies. Every pair is checked for touching (\((parts.count * (parts.count - 1) / 2).formatted()) pairs), so the run gets slower quickly as bodies are added (see the time estimate). The old limit was \(Self.advisoryParts); up to \(Self.maximumParts) are accepted.")
         }
         if let smoothing = smoothingAdvisory { notes.append(smoothing) }
+        if let speed = speedAdvisory { notes.append(speed) }
         return notes
+    }
+
+    /// Speeds above which the notes below appear, in m/s. From the 2026-12-03 sweep (docs/SPEED_SWEEP_2026-12-03.md):
+    /// metal and glass-on-titanium scenes stayed clean to about 300 m/s and showed under-resolved contact above it.
+    public static let speedNoteFrom = 150.0, speedStrongNoteFrom = 300.0
+    /// Peak contact overlap, as a share of an element edge, above which a finished run gets a warning.
+    public static let overlapWarningFraction = 0.03
+
+    /// Plain-words note about the fastest speed in the scene. Reporting only; never blocks and changes no solver code.
+    public var speedAdvisory: String? {
+        let speeds = parts.map { $0.support == .fixed ? Point.zero : $0.velocity }
+        var closing = 0.0
+        for i in speeds.indices { for j in speeds.indices where j > i { closing = max(closing, simd_length(speeds[i] - speeds[j])) } }
+        for speed in speeds { closing = max(closing, simd_length(speed)) }
+        if closing > Self.speedStrongNoteFrom {
+            return String(format: "Note: bodies meet at up to %.0f m/s. That is faster than this model has been checked, so treat the result as a rough picture of what happens, not as numbers. Contact between bodies is stretched thin at this speed, and the model leaves out heating, which matters a lot here. Runs may stop with a message; that is the safe outcome.", closing)
+        }
+        if closing > Self.speedNoteFrom {
+            return String(format: "Note: bodies meet at up to %.0f m/s. This range ran cleanly on metal and glass examples, but the model leaves out heating and the way materials stiffen when hit fast, so real behaviour will differ.", closing)
+        }
+        return nil
+    }
+
+    /// After-run warning when bodies were pushed into each other further than the contact can resolve.
+    /// A run can finish with balanced energy and still be this far off, so the energy line alone does not show it.
+    public static func overlapAdvisory(peakRelative: Double) -> String? {
+        guard peakRelative > overlapWarningFraction else { return nil }
+        return String(format: "Careful: at the hardest moment the bodies overlapped by %.1f%% of a triangle edge. Above about 3%% the contact is not resolving the hit well, so treat the result as a rough picture. A slower hit or a finer mesh will make it more trustworthy.", peakRelative * 100)
     }
 
     /// Warns before a run when "Strong smoothing for hard hits" (quadratic bulk viscosity) is likely to stop it.

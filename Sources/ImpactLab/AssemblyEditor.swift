@@ -364,7 +364,7 @@ struct AssemblyEditor: View {
                 let direction = atan2(part.velocity.y, part.velocity.x) * 180 / .pi
                 Text(speed > 0 ? "\(speed, specifier: "%.3g") m/s at \(direction, specifier: "%.0f")° · energy \(0.5 * mass * speed * speed, specifier: "%.3g") J per m of depth" : "Starts at rest")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .hoverHelp("Mass \(String(format: "%.3g", mass)) kg per metre of depth. Momentum (\(String(format: "%.3g", mass * part.velocity.x)), \(String(format: "%.3g", mass * part.velocity.y))) N·s/m. The angle is measured counter-clockwise from rightward. Speeds are limited to 150 m/s because the app has no heating; see the ⓘ.")
+                    .hoverHelp("Mass \(String(format: "%.3g", mass)) kg per metre of depth. Momentum (\(String(format: "%.3g", mass * part.velocity.x)), \(String(format: "%.3g", mass * part.velocity.y))) N·s/m. The angle is measured counter-clockwise from rightward. Speeds are limited to 1000 m/s, with notes above 150 because the app has no heating; see the ⓘ.")
             }
             supportEditor(part)
             DisclosureGroup("Mesh", isExpanded: $meshSettings) {
