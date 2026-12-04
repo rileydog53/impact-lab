@@ -143,11 +143,17 @@ struct MaterialLibrary: View {
                     if filtered.isEmpty { Text("No matching materials").font(.caption) }
                 }.frame(width: 225)
                 Divider()
-                ScrollView {
-                    if let draft {
-                        editProfile(draft)
-                    } else if let profile = filtered.first(where: { $0.id == selectedID }) {
-                        inspect(profile)
+                VStack(alignment: .leading, spacing: 0) {
+                    ScrollView {
+                        if let draft {
+                            editProfile(draft)
+                        } else if let profile = filtered.first(where: { $0.id == selectedID }) {
+                            inspect(profile)
+                        }
+                    }
+                    if draft == nil, let profile = filtered.first(where: { $0.id == selectedID }) {
+                        Divider()
+                        inspectButtons(profile)
                     }
                 }
             }
@@ -213,21 +219,28 @@ struct MaterialLibrary: View {
             MaterialHeatSummary(heat: profile.heat)
             Text("Same in every direction, at room temperature. Speed of loading and heat do not change it here.")
                 .foregroundStyle(.secondary)
-            HStack {
-                Button("Duplicate and Edit") { draft = profile.duplicate() }
-                if custom.contains(where: { $0.id == profile.id }) {
-                    Button("Edit Saved Copy") { draft = profile }
-                }
-                Spacer()
-                Button("Assign to \(target.rawValue)") {
-                    assign(profile, elasticOnly)
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!canAssign)
-            }.padding(.top, 4)
         }
         .font(.callout)
+        .padding(.trailing, 8)
+    }
+
+    /// Kept below the scrolling details so they stay visible however long a material's notes are.
+    private func inspectButtons(_ profile: MaterialProfile) -> some View {
+        HStack {
+            Button("Duplicate and Edit") { draft = profile.duplicate() }
+            if custom.contains(where: { $0.id == profile.id }) {
+                Button("Edit Saved Copy") { draft = profile }
+            }
+            Spacer()
+            Button("Assign to \(target.rawValue)") {
+                assign(profile, elasticOnly)
+                dismiss()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canAssign)
+        }
+        .font(.callout)
+        .padding(.top, 4)
         .padding(.trailing, 8)
     }
 
