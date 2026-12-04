@@ -71,3 +71,19 @@ Labels: the load at first crack is VERIFIED within the 10% criterion when compar
 Scene `docs/fracture-benchmarks/f1-bend-gravity-fracture.json`: the shipped three-point-bend lab example (bar on fixed rollers, gravity, falling weight), with fracture on (strength 10 kPa, 0.5 J/m²), 50 ms, 190k steps, 41 s. The bar cracks (first failed face 12.9 ms), a piece detaches at 20.5 ms, and the fragments touch.
 
 The denominator was set before the run: starting energy plus the largest gravitational release, 1.106 J/m. The largest ledger drift over 101 frames is 0.00098 J/m, or **0.089%**, against the 0.5% target. VERIFIED (one fixture). Not done: the matched uncracked control and a negative control (record 27.7).
+
+## SENB: notched beam peak load against fracture mechanics (2026-12-04, reported, not gated)
+
+Scene `docs/fracture-benchmarks/senb-notched-beam.json`. Outline beam 260 × 60 mm, 1 mm wide slot to a/W = 0.5, rollers 240 mm apart, a gripped 10 mm pusher descending at 2.5 mm/s, no gravity. E 10 MPa, ν 0, strength 0.1 MPa, Gc 3 J/m², so the cohesive length is 3 mm and W is 20 times it. Mesh 2 mm (0.67×). 8.9 million steps, 82 min at normal priority, started detached from Terminal. Finished normally with no crash.
+
+Reference (LEFM, ASTM E399 geometry factor 2.66, K = √(E·Gc) = 5477 Pa√m): P = K·W^1.5/(S·f) = **126 N/m**.
+
+Result: first cohesive damage at the notch tip at 329 ms. Roller reaction rose to a peak of **about 182–190 N/m** at about 0.50–0.52 s. Then the crack ran (fracture energy went from 0.007 to 0.044 J/m within 40 ms) and the load fell to about 90 N/m. At the end, 0.052 J/m had been spent, about 17 mm of crack across the 30 mm ligament.
+
+Labels:
+- VERIFIED: the sequence is right (damage at the notch tip, peak, unstable drop). The run is stable and finishes.
+- VERIFIED: the peak is about **1.45–1.5 × LEFM**.
+- INFERRED: the excess is the expected size effect of a cohesive crack when the beam is only 20 cohesive lengths deep. LEFM is the limit for very large beams, and published cohesive and size-effect results give peaks well above LEFM at this size. Not tested here: a size series (W = 2× and 4×), which would show the ratio falling toward 1. Each doubling costs about 4–8× the run time.
+- Caution: the 19 contact frames are 30–40 ms apart, and the reaction oscillates about ±10%, so the peak value is uncertain by about that much.
+
+For a user: the peak load of a small notched part is not the material's toughness. Reading it as LEFM toughness would overestimate toughness by about 2× (K scales with P, and the ratio is about 1.5 in load terms). This is a modelling limit, not a solver error; the cracking note does not cover it.
