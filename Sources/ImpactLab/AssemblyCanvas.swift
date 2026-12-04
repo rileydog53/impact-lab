@@ -149,11 +149,11 @@ struct AssemblyFieldLegend: View {
     var body: some View {
         let low = field.signed ? -limit : 0
         HStack(spacing: 6) {
-            Text(field.display(low, limit: limit))
+            Text(field.display(low, limit: limit)).fixedSize()
             HStack(spacing: 0) {
                 ForEach((field.signed ? -6 : 0)...6, id: \.self) { bin in field.shade(bin) }
             }.frame(width: 108, height: 8).clipShape(.capsule)
-            Text(field.display(limit, limit: limit))
+            Text(field.display(limit, limit: limit)).fixedSize()
             if field.signed { Text("· center 0").foregroundStyle(.secondary) }
         }
         .font(.caption.monospacedDigit())
