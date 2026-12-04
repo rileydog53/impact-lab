@@ -1,0 +1,96 @@
+{
+ "description": "Kalthoff-Winkler edge-impact benchmark (Kalthoff and Winkler 1987). Double-notched maraging-steel plate, projectile 32 m/s between the notches. Reference: tensile cracks leave the notch tips at about 70 degrees to the notch axis.",
+ "duration": 0.00016,
+ "parts": [
+  {
+   "name": "Plate",
+   "size": [
+    0.2,
+    0.1
+   ],
+   "outline": {
+    "outer": [
+     [
+      -0.1,
+      -0.05
+     ],
+     [
+      -0.02575,
+      -0.05
+     ],
+     [
+      -0.02575,
+      0.0
+     ],
+     [
+      -0.02425,
+      0.0
+     ],
+     [
+      -0.02425,
+      -0.05
+     ],
+     [
+      0.02425,
+      -0.05
+     ],
+     [
+      0.02425,
+      0.0
+     ],
+     [
+      0.02575,
+      0.0
+     ],
+     [
+      0.02575,
+      -0.05
+     ],
+     [
+      0.1,
+      -0.05
+     ],
+     [
+      0.1,
+      0.05
+     ],
+     [
+      -0.1,
+      0.05
+     ]
+    ],
+    "meshSize": 0.0015
+   },
+   "material": {
+    "young": 190000000000.0,
+    "density": 8000,
+    "poisson": 0.3
+   },
+   "fracture": {
+    "strength": 1733000000.0,
+    "energy": 22170
+   }
+  },
+  {
+   "name": "Projectile",
+   "size": [
+    0.05,
+    0.1
+   ],
+   "center": [
+    0,
+    -0.1005
+   ],
+   "velocity": [
+    0,
+    32
+   ],
+   "material": {
+    "young": 190000000000.0,
+    "density": 8000,
+    "poisson": 0.3
+   }
+  }
+ ],
+ "monitor": "Plate"
+}

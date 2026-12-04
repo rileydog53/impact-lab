@@ -1,0 +1,41 @@
+# Fracture verification, first pass (2026-12-03)
+
+Decision context: Joseph decided 2026-12-03 that heating comes after fracture verification (engineering record section 25.5, revised by 27.7). This file records what "fracture verified" means here and the first benchmark run. No solver code was changed.
+
+## What "fracture verified" means in this lab
+
+Numerical verification, not real-world certification. A fracture result earns the label when:
+
+1. **Bookkeeping** (existing gates, RECORDED): mass, momentum and energy conserved through crack insertion; irreversible damage; fracture on but uncracked equals fracture off at matched step and penalty (`--fracture`, `--fracture-guard`, `HELD_TARGETS.md`).
+2. **Energy** (existing, RECORDED): notched-bend crack energy converges within 2% under mesh and step refinement (`--fracture-convergence`); edge-path zigzag adds about 12% on the staggered mesh.
+3. **Path against a published experiment** (new, this file): Kalthoff-Winkler edge impact.
+4. **Still to do** (record 25.5 / 27.7): F1 energy with supports and gravity; F4 slow three-point bend first-crack load against beam theory; SENB peak load against LEFM, reported not gated.
+
+## Kalthoff-Winkler edge impact
+
+Kalthoff and Winkler (1987); the standard dynamic-fracture benchmark (for example Song, Areias and Belytschko 2006). A 200 × 100 mm plate with two 50 mm notches 50 mm apart is struck between the notches by a 32 m/s projectile. In the experiment, brittle cracks leave the notch tips at about 70° to the notch axis.
+
+Parameters: E 190 GPa, ν 0.3, ρ 8000 kg/m³ (maraging steel as used in the benchmark literature), cohesive strength 1.733 GPa, Gc 22.17 kJ/m², projectile 50 × 100 mm same steel. Plane strain, 2-D, outline mesh (unstructured), 160 µs. Scenes: `docs/fracture-benchmarks/kalthoff-winkler-h*.json`; angle from `crack_angle.py` (fully failed cells beyond 4 mm of each notch tip, final frame). Cohesive length E·Gc/σ² ≈ 1.4 mm.
+
+Run with `ImpactCheck run <scene> --out <dir> --vtk`, isolated release build of main 8e826ec, M4 Air.
+
+| Mesh | Wall time | Cracks | Angle from notch axis (far point / median) | Crack reach | Fracture energy | Energy drift |
+|---|---|---|---|---|---|---|
+| 3 mm | 18 s | **none** (damage starts at the tips, then arrests) | — | — | 32 J/m | <0.01% |
+| 2 mm | 59 s | **none** | — | — | 40 J/m | <0.01% |
+| 1.5 mm | 168 s | both notches, symmetric | 67° / 65° | 31–34 mm | 1621 J/m | 0.02% |
+| 1 mm | 814 s | both notches, symmetric, a piece detaches | 67–69° / 64–66° | 80–81 mm | 4433 J/m | 0.02% |
+
+### Labels
+
+- **VERIFIED (run and measured):** once the mesh resolves the cohesive length (1.5 mm and finer), crack direction matches the experiment (65–69° against about 70°) and does not change with refinement. Left and right cracks agree within 2°. Energy is conserved to 0.02%. Nothing crashed.
+- **VERIFIED, and it is a quietly wrong answer:** at 3 mm and 2 mm the plate simply does not crack. The run finishes normally with no warning. Mesh size, not physics, decides whether the plate breaks.
+- **VERIFIED, not converged:** crack speed. At 160 µs the crack has run 33 mm on the 1.5 mm mesh and 80 mm on the 1 mm mesh. Timing and crack length are not trustworthy yet.
+- **INFERRED:** fracture energy at 1 mm is about 25% above Gc times the straight crack reach, consistent with the known edge-path zigzag.
+- **HYPOTHESIS:** the coarse-mesh arrest is because the cohesive zone (≈1.4 mm here) is smaller than an element. A mesh-size warning tied to E·Gc/σ² would catch it; not built.
+
+## Recommendation
+
+1. Add a pre-run advisory (display only): when the element size exceeds the material's cohesive length, say cracking is not resolved. This is the cheapest fix for the quiet failure and touches no physics.
+2. Add Kalthoff-Winkler (1.5 mm, about 3 minutes) as a reported benchmark, and finish F1 and F4 from the record.
+3. Crack speed convergence needs a 0.75 mm run (about 30–40 minutes); worth doing once, unattended only with Joseph's say-so.
