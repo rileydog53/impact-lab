@@ -265,3 +265,25 @@ Caveat: grey iron is about 3-4 times stronger in compression than in tension and
 - T31 MakeItFrom Y-TZP: https://makeitfrom.com/material-properties/Yttria-Partially-Stabilized-Zirconia-TZP
 
 Note: the CoorsTek chart is a wide table; its silicon carbide and zirconia Poisson columns were read by position and are less certain.
+
+## 17. Heat data for the metals (heating plan stage H1, added 2026-12-03)
+
+Shown in the Library as "Heats up by" (specific heat), "Starts to melt at" (the low end of the melting range) and "Softens when hot" (Johnson-Cook m), each with a status word. **Display only: no run uses these numbers yet** (`ImpactCheck --materials` section 8 checks they are present, in range and labelled). Code: `Sources/ImpactPhysics/MaterialHeatData.swift`. Glass, ceramics, grey iron, plastics, rubber, wood and fibre list "No heating", because they never bend for good in this app (docs/HEATING_PLAN.md).
+
+Status words: **sourced** (a value for this alloy, within about 5% of a second source), **typical value** (a family value, or one source for this alloy), **estimated** (borrowed from a close relative), **not yet sourced** (no value; the heating stage that needs it stays off for this material). Reference temperature 294 K (Banerjee 2005). Share of bending work turned into heat (Taylor-Quinney): 0.9 for all, **estimated** (Banerjee 2005 assumes it; not a universal constant).
+
+| Library material | Heats up by, J/kg·K | Starts to melt at, °C | Softening m / rate C | Arithmetic and cross-checks |
+|---|---|---|---|---|
+| Steel (A36) | 478 typical | 1425 typical | 1.00 / 0.022 estimated | cp: average of ET carbon steel 490 and Wikipedia steel 466. Melting: ET 1425-1540, MISUMI 1425. m, C: Johnson-Cook 1983, 1006 steel |
+| Steel (1045) | 478 typical | 1425 typical | 1.00 / 0.022 estimated | As A36; 1006 constants are a rough guide for a higher-carbon steel |
+| Stainless (304) | 500 typical | 1400 typical | not yet sourced | Wikipedia 304: 0.50 kJ/kg·°C, 1400-1450 °C. ET and MISUMI list generic stainless at 1510 |
+| Aluminium 6061-T6 | 897 sourced | 585 typical | not yet sourced | Wikipedia 6061 897; general Al: ET 910, Wikipedia 897, HyperPhysics 900. Melting: Wikipedia 585; MISUMI Al alloys 640, ET 463-671 |
+| Aluminium 7075-T6 | 900 typical | 477 typical | not yet sourced | Wikipedia's 7075 page gives 714.8, which disagrees with ET 910, Wikipedia 897, HyperPhysics 900 for aluminium, so the family value 900 is used. Melting: Wikipedia 7075 477, inside ET 463-671 |
+| Aluminium 5052-H32 | 880 sourced | 607 typical | not yet sourced | Wikipedia 5052 880 (within 3% of general Al). Melting: Wikipedia 607; MISUMI Al alloys 640 |
+| Copper (C11000) | 385 sourced | 1065 sourced | 1.09 / 0.025 sourced | CDA 0.092 Btu/lb·°F = 385; Wikipedia 385, HyperPhysics 386, ET 390. CDA solidus 1949 °F = 1065 °C, liquidus 1981 °F = 1083 °C; ET 1084, MISUMI 1085. m, C: Johnson-Cook 1983 OFHC copper, repeated by Banerjee 2005 Table 4 |
+| Brass (C26000) | 377 sourced | 916 sourced | 1.68 / 0.009 estimated | CDA 0.09 Btu/lb·°F = 377; ET brass 377, HyperPhysics 380. CDA solidus 1680 °F = 916 °C, liquidus 1750 °F = 954 °C; ET yellow brass 905-932, MISUMI 905. m, C: Johnson-Cook 1983 cartridge brass, one paper |
+| Ductile iron (65-45-12) | 460 typical | 1150 sourced | 0.55 / 0.060 estimated | ET cast iron 460. Melting: ET ductile 1149, MISUMI 1150. m, C: Johnson-Cook 1983 Armco iron |
+| Titanium (Ti-6Al-4V) | 531 typical | 1668 typical | not yet sourced | Pure titanium values (the Ti-6Al-4V page lists neither): average of ET 540 and Wikipedia 523; MISUMI 1668, ET 1670. The alloy starts to melt somewhat lower |
+| Titanium (Grade 2) | 531 sourced | 1668 sourced | not yet sourced | Nearly pure titanium: same numbers as above |
+
+Sources opened 2026-12-03: Engineering ToolBox specific heat of metals (https://www.engineeringtoolbox.com/specific-heat-metals-d_152.html), alloys (https://engineeringtoolbox.com/specific-heat-metal-alloys-d_153.html) and melting temperatures (https://www.engineeringtoolbox.com/melting-temperature-metals-d_860.html); MISUMI metal melting points (https://blog.misumiusa.com/metal-melting-points/); Wikipedia table of specific heat capacities (the page warns its values are unchecked; used only as a cross-check) and the 304, 6061, 7075 and 5052 alloy pages; HyperPhysics specific heats (https://hyperphysics.gsu.edu/hbase/Tables/sphtt.html); Copper Development Association C11000 and C26000 pages. Johnson-Cook constants: as recorded in docs/HEATING_PLAN.md section 5. MakeItFrom and MatWeb refused automated reading and were not used.

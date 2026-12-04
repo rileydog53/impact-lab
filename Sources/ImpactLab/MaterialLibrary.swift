@@ -143,11 +143,17 @@ struct MaterialLibrary: View {
                     if filtered.isEmpty { Text("No matching materials").font(.caption) }
                 }.frame(width: 225)
                 Divider()
-                ScrollView {
-                    if let draft {
-                        editProfile(draft)
-                    } else if let profile = filtered.first(where: { $0.id == selectedID }) {
-                        inspect(profile)
+                VStack(alignment: .leading, spacing: 0) {
+                    ScrollView {
+                        if let draft {
+                            editProfile(draft)
+                        } else if let profile = filtered.first(where: { $0.id == selectedID }) {
+                            inspect(profile)
+                        }
+                    }
+                    if draft == nil, let profile = filtered.first(where: { $0.id == selectedID }) {
+                        Divider()
+                        inspectButtons(profile)
                     }
                 }
             }
@@ -210,23 +216,31 @@ struct MaterialLibrary: View {
             }
             Text(profile.provenance.evidence)
             Link(profile.provenance.sourceName, destination: profile.provenance.source)
+            MaterialHeatSummary(heat: profile.heat)
             Text("Same in every direction, at room temperature. Speed of loading and heat do not change it here.")
                 .foregroundStyle(.secondary)
-            HStack {
-                Button("Duplicate and Edit") { draft = profile.duplicate() }
-                if custom.contains(where: { $0.id == profile.id }) {
-                    Button("Edit Saved Copy") { draft = profile }
-                }
-                Spacer()
-                Button("Assign to \(target.rawValue)") {
-                    assign(profile, elasticOnly)
-                    dismiss()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!canAssign)
-            }.padding(.top, 4)
         }
         .font(.callout)
+        .padding(.trailing, 8)
+    }
+
+    /// Kept below the scrolling details so they stay visible however long a material's notes are.
+    private func inspectButtons(_ profile: MaterialProfile) -> some View {
+        HStack {
+            Button("Duplicate and Edit") { draft = profile.duplicate() }
+            if custom.contains(where: { $0.id == profile.id }) {
+                Button("Edit Saved Copy") { draft = profile }
+            }
+            Spacer()
+            Button("Assign to \(target.rawValue)") {
+                assign(profile, elasticOnly)
+                dismiss()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canAssign)
+        }
+        .font(.callout)
+        .padding(.top, 4)
         .padding(.trailing, 8)
     }
 
@@ -351,5 +365,43 @@ struct MaterialNumbers: View {
             Text("For scale: stiffness rubber 0.003 · wood 12 · aluminium 69 · steel 200 GPa; weight water 1000 · aluminium 2700 · steel 7850 kg/m³.")
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Heat data for a Library metal (heating plan stage H1), listed for reference only.
+struct MaterialHeatSummary: View {
+    let heat: MaterialHeat?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Heat").font(.subheadline.weight(.semibold))
+            if let heat {
+                Text("Heats up by \(number(heat.specificHeat, "%.0f")) J/kg·K (specific heat) · \(heat.specificHeat.status)")
+                    .settingInfo("Heats up by")
+                Text("Starts to melt at \(heat.melting.number.map { String(format: "%.0f", $0 - 273.15) } ?? "?") °C · \(heat.melting.status)")
+                    .settingInfo("Starts to melt at")
+                Group {
+                    if let m = heat.softeningExponent.number {
+                        Text("Softens when hot: \(m, specifier: "%.2f") · \(heat.softeningExponent.status)")
+                    } else {
+                        Text("Softens when hot: not yet sourced")
+                    }
+                }
+                .settingInfo("Softens when hot")
+                Text("sourced: two sources agree · typical value: a family value, or one source · estimated: borrowed from a close relative")
+                    .foregroundStyle(.secondary)
+                Text(heat.note).foregroundStyle(.secondary)
+                Link(heat.sourceName, destination: heat.source)
+                Text("Listed for reference: impacts do not heat materials in this version.").foregroundStyle(.secondary)
+            } else {
+                Text("No heating: it springs back rather than bending for good, so bending would not warm it here.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func number(_ value: MaterialHeat.Value, _ format: String) -> String {
+        value.number.map { String(format: format, $0) } ?? "not yet sourced"
     }
 }

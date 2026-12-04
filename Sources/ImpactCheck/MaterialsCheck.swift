@@ -102,4 +102,21 @@ func materialsCheck() throws {
     let summary = summaryReplay.textSummary(scene: summaryScene, frameIndex: summaryReplay.frames.count / 3)
     require(summary.contains("Shown frame") && summary.contains("Final") && summary.contains("% of run"), "Summary has shown and final state")
     print(summary)
+
+    // 8. Heat data (heating plan H1): every Library metal has valid, labelled values; nothing that springs back
+    // has any; a user's copy shows the original's; and heat data changes no run (it is display only).
+    for profile in MaterialProfile.library {
+        if profile.springsBackOnly {
+            require(profile.heat == nil, "\(profile.name) springs back, so it lists no heating")
+        } else {
+            guard let heat = profile.heat else { require(false, "\(profile.name) has no heat data"); continue }
+            require(heat.isValid, "\(profile.name) heat data in range, with statuses and a source")
+            print(String(format: "%@: heats up by %.0f J/kg·K (%@), melts at %.0f °C (%@), m %@",
+                         profile.name, heat.specificHeat.number!, heat.specificHeat.status, heat.melting.number! - 273.15,
+                         heat.melting.status, heat.softeningExponent.number.map { String($0) } ?? heat.softeningExponent.status))
+        }
+    }
+    require(MaterialProfile.copperC110.duplicate().heat == MaterialProfile.copperC110.heat, "A copy shows the original's heat data")
+    require(MaterialHeat.referenceTemperature == 294, "Reference temperature 294 K")
+    print("Heat data: \(MaterialProfile.library.filter { $0.heat != nil }.count) metals listed, display only")
 }
