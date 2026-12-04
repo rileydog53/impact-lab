@@ -100,7 +100,7 @@ enum AssemblyField: String, CaseIterable {
             let mega = limit >= 1e6
             return String(format: "%.3g %@", value / (mega ? 1e6 : 1e3), mega ? "MJ/m³" : "kJ/m³")
         case .speed: return String(format: "%.3g m/s", value)
-        case .warming: return String(format: "%.3g °C", value)
+        case .warming: return String(format: "+%.3g °C", value)
         case .damage: return String(format: "%.3g", value)
         }
     }
