@@ -19,7 +19,15 @@ package struct MPMSimulation {
         var elastic = 0.0, hardening = 0.0, dissipation = 0.0   // per reference volume
         package let mass, volume: Double
         package let body: Int
+        /// Read-only views for frame dumps (particle-vs-mesh experiment).
+        package var plasticDissipation: Double { dissipation }
+        package var equivalentPlasticStrain: Double { history.equivalentStrain }
+        package var deformationGradient: simd_double2x2 { deformation }
     }
+
+    /// Experimental: run the grid-to-particle pass over several cores. The
+    /// particle-to-grid scatter stays serial (it would need atomics or colouring).
+    package var parallelGridToParticle = false
 
     package private(set) var particles: [Particle] = []
     package private(set) var time = 0.0
@@ -106,7 +114,7 @@ package struct MPMSimulation {
                 return false
             }
             let fx = local - Point(Double(base.x), Double(base.y))
-            let w = weights(fx)
+            let w = Self.weights(fx)
             let affine = -dt * p.volume * inverseD * p.tau + p.mass * p.affine
             for a in 0..<3 {
                 for b in 0..<3 {
@@ -132,12 +140,21 @@ package struct MPMSimulation {
         wallImpulse += impulse
 
         // Grid to particle, then the shared FEM constitutive update.
-        for index in particles.indices {
-            var p = particles[index]
+        let chunks = parallelGridToParticle ? 40 : 1
+        let count = particles.count
+        let models = self.models, gridMomentum = self.gridMomentum, origin = self.origin
+        let columns = self.columns, spacing = self.spacing
+        var failures = [String?](repeating: nil, count: chunks)
+        particles.withUnsafeMutableBufferPointer { buffer in
+          failures.withUnsafeMutableBufferPointer { fail in
+            nonisolated(unsafe) let buffer = buffer, fail = fail
+            DispatchQueue.concurrentPerform(iterations: chunks) { chunk in
+              for index in (chunk * count / chunks)..<((chunk + 1) * count / chunks) {
+            var p = buffer[index]
             let local = (p.position - origin) / spacing
             let base = SIMD2<Int>(Int((local.x - 0.5).rounded(.down)), Int((local.y - 0.5).rounded(.down)))
             let fx = local - Point(Double(base.x), Double(base.y))
-            let w = weights(fx)
+            let w = Self.weights(fx)
             var velocity = Point.zero
             var affine = simd_double2x2(0)
             for a in 0..<3 {
@@ -154,8 +171,8 @@ package struct MPMSimulation {
             p.position += dt * velocity
             p.deformation = (matrix_identity_double2x2 + dt * affine) * p.deformation
             guard let response = models[p.body].update(x: p.deformation.columns.0, y: p.deformation.columns.1, from: p.history) else {
-                failure = "A material point inverted (J ≤ 0)."
-                return false
+                fail[chunk] = "A material point inverted (J ≤ 0)."
+                return
             }
             p.history = response.history
             // Kirchhoff in-plane block: tau = P Fᵀ.
@@ -165,14 +182,18 @@ package struct MPMSimulation {
             p.elastic = response.elasticEnergy
             p.hardening = response.hardeningEnergy
             p.dissipation = response.dissipation
-            particles[index] = p
+            buffer[index] = p
+              }
+            }
+          }
         }
+        if let message = failures.compactMap({ $0 }).first { failure = message; return false }
         time += dt
         steps += 1
         return true
     }
 
-    private func weights(_ fx: Point) -> (SIMD3<Double>, SIMD3<Double>) {
+    private static func weights(_ fx: Point) -> (SIMD3<Double>, SIMD3<Double>) {
         func axis(_ x: Double) -> SIMD3<Double> {
             SIMD3(0.5 * (1.5 - x) * (1.5 - x), 0.75 - (x - 1) * (x - 1), 0.5 * (x - 0.5) * (x - 0.5))
         }

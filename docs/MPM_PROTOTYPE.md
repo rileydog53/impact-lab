@@ -61,3 +61,7 @@ If extreme deformation becomes a real goal, these are the steps, in order:
 - It runs single-threaded.
 - It has one shared grid, with only the frictionless rigid wall as a boundary.
 - It was compared on one problem family only.
+
+## Follow-up, 2026-12-04: particles vs mesh on a ball-into-plate scene
+
+See [`research/particle-vs-mesh/REPORT.md`](../research/particle-vs-mesh/REPORT.md) (`ImpactCheck --particle-vs-mesh`). Mesh about 10× faster at equal detail with near-zero energy error. Particles lose 5–9% of energy and under-count heat by about 20%. The two look alike, because neither breaks apart in that scene.
