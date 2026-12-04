@@ -224,6 +224,11 @@ if let index = CommandLine.arguments.firstIndex(of: "--showcase") {
     exit(EXIT_SUCCESS)
 }
 
+if let index = CommandLine.arguments.firstIndex(of: "--particle-vs-mesh") {
+    particleVsMesh(Array(CommandLine.arguments.dropFirst(index + 1)))
+    exit(EXIT_SUCCESS)
+}
+
 if let index = CommandLine.arguments.firstIndex(of: "--mpm-compare") {
     mpmComparison(Array(CommandLine.arguments.dropFirst(index + 1)))
     exit(EXIT_SUCCESS)
