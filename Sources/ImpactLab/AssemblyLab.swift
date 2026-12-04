@@ -394,6 +394,17 @@ struct AssemblyLab: View {
                         .help(example.description)
                     }
                 }
+                Section("Everyday lab examples (real materials)") {
+                    ForEach(RealLabExample.allCases, id: \.self) { example in
+                        Button(example.rawValue) {
+                            do {
+                                replacement = Replacement(scene: try example.scene(), title: example.rawValue)
+                                applyPendingReplacement()
+                            } catch { experiment.error = error.localizedDescription }
+                        }
+                        .help(example.description)
+                    }
+                }
             }.fixedSize()
             Button("Open", systemImage: "folder") { open() }
                 .keyboardShortcut("o", modifiers: .command)

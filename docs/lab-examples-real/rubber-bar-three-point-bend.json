@@ -1,0 +1,16 @@
+{
+  "description": "A rubber bar rests on two steel rollers (held fixed) 260 mm apart under gravity, and a small rubber weight is lowered onto its midspan at 0.2 m/s. Measured with the weight removed, the bar's own sag at midspan is 2.24 mm against 2.60 mm from beam theory (plane strain), so the app is 13.6% too stiff here: the bar uses the standard mesh (3 rows of triangles through its thickness) to keep the run near 40 s, and near-incompressible rubber (Poisson 0.48) stiffens a coarse mesh. With the weight on, the midspan swings down to about 5.7 mm in 0.12 s. A stiffer weight was not tried because it would slow the run a lot. Elastic only, no fracture.",
+  "gravity": 9.80665,
+  "duration": 0.12,
+  "parts": [
+    { "name": "Rubber bar", "size": [0.3, 0.025], "center": [0, 0],
+      "material": { "profile": "natural-rubber" } },
+    { "name": "Left steel roller", "shape": "round", "size": [0.025, 0.025], "center": [-0.13, -0.02501], "support": "fixed",
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } },
+    { "name": "Right steel roller", "shape": "round", "size": [0.025, 0.025], "center": [0.13, -0.02501], "support": "fixed",
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } },
+    { "name": "Weight", "size": [0.03, 0.03], "center": [0, 0.0285], "velocity": [0, -0.2],
+      "material": { "profile": "natural-rubber" } }
+  ],
+  "monitor": "Rubber bar"
+}

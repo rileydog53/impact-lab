@@ -1,0 +1,12 @@
+{
+  "description": "A rubber block set 0.5 mm above a steel bench (the bench is held fixed), with gravity on. It drops, settles and rocks gently on the bench. Check: the block weighs 27.36 N per metre of depth, and the average force the bench pushes back with, over the second half of the run, came out at 26.74 N (2.3% low; the block is still rocking, so this average is not a whole number of rocks). Elastic only, about 40 s to run on an M4 MacBook Air.",
+  "gravity": 9.80665,
+  "duration": 0.25,
+  "parts": [
+    { "name": "Steel bench", "size": [0.4, 0.03], "center": [0, -0.015], "support": "fixed",
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } },
+    { "name": "Rubber block", "size": [0.06, 0.05], "center": [0, 0.0255],
+      "material": { "profile": "natural-rubber" } }
+  ],
+  "monitor": "Rubber block"
+}

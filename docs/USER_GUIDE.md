@@ -35,6 +35,8 @@ The seven ready-made showcases:
 
 The same showcases are listed under **New / Examples**, and the app opens on the notched acrylic beam. The older test setups made of a simplified soft material are no longer shown in the app. They still run in the automatic checks.
 
+**Everyday lab examples (real materials)** in the same menu are five gentle experiments made from Library materials: a rubber block resting on a steel bench, a rubber ball dropped on steel, a rubber strip sagging under its own weight, a rubber bar bent over two steel rollers, and two rubber blocks hanging on springs. Hover an item to read what it shows and how closely the app agrees with a hand calculation; each runs in under a minute on an M4 MacBook Air. The two beam examples come out stiffer than beam theory (about 6% and 14%) because the rubber is almost incompressible; the descriptions say so.
+
 There are also three showcase files saved in the `docs/showcase` folder. To use one, click **Open** (or press Command-O), go to `docs/showcase`, and pick a `.json` file. The [showcase notes](showcase/README.md) describe what each one does.
 
 ## Calculating
