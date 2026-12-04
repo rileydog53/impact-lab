@@ -288,6 +288,11 @@ if CommandLine.arguments.dropFirst().contains("--lab-examples") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--real-lab-examples") {
+    try realLabExamplesCheck()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--supports-gravity") {
     try supportsGravityCheck()
     exit(EXIT_SUCCESS)

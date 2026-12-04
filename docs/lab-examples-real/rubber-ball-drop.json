@@ -1,0 +1,12 @@
+{
+  "description": "A rubber ball released from rest 40 mm above a steel bench (held fixed) falls, lands and bounces. Check before it lands: the ball's kinetic energy matches its weight times the distance fallen (39 mm) to better than 0.001%, so the fall is plain free fall (about 90 ms). On the bounce the ball's centre dips 0.55 mm below its resting height and comes back up to 57.9 mm, about 95% of where it started. That bounce height depends on the contact settings and mesh, so treat it as illustrative; the rubber here has no internal friction. About 30 s to run.",
+  "gravity": 9.80665,
+  "duration": 0.2,
+  "parts": [
+    { "name": "Steel bench", "size": [0.3, 0.03], "center": [0, -0.015], "support": "fixed",
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } },
+    { "name": "Rubber ball", "shape": "round", "size": [0.04, 0.04], "center": [0, 0.06],
+      "material": { "profile": "natural-rubber" } }
+  ],
+  "monitor": "Rubber ball"
+}

@@ -1,0 +1,11 @@
+{
+  "description": "A rubber strip clamped at its left edge sags under its own weight. Beam theory (Timoshenko, plane strain, uniform load) predicts a static tip sag of 2.96 mm for 3 MPa rubber at 930 kg/m3. The app's time-averaged tip sag is 2.79 mm, 5.8% less than the prediction. Rubber that is almost incompressible (Poisson 0.48) makes the mesh act a little stiff, so this miss is expected and is not hidden. The tip swings between 0 and about 5.7 mm (twice the static value) because gravity switches on suddenly and there is no damping. About 5 s to run.",
+  "gravity": 9.80665,
+  "duration": 0.3,
+  "parts": [
+    { "name": "Rubber strip", "size": [0.15, 0.025], "center": [0, 0], "support": "clampLeft", "refinement": "x4",
+      "material": { "profile": "natural-rubber" } }
+  ],
+  "gauges": [ { "body": "Rubber strip", "name": "Tip", "location": [0.07, 0] } ],
+  "monitor": "Rubber strip"
+}

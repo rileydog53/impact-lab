@@ -14,6 +14,7 @@ CHECKS=(
   "spall|ImpactCheck --spall"
   "supports-gravity|ImpactCheck --supports-gravity"
   "lab-examples|ImpactCheck --lab-examples"
+  "real-lab-examples|ImpactCheck --real-lab-examples"
   "scene-documents|ImpactCheck --scene-documents"
   "taylor-trend|ImpactCheck --taylor-trend"
   "plate-impact|ImpactCheck --plate-impact"
@@ -56,7 +57,7 @@ est() {
   case "$1" in
     outline-fracture) echo 437;; bend-rig) echo 301;; locking) echo 179;; spall) echo 125;;
     test-machine) echo 112;; legacy-replay) echo 110;; regression) echo 96;; supports-gravity) echo 56;;
-    lab-examples) echo 45;; scene-documents|taylor-trend) echo 16;; plasticity|plate-impact|metal-plate-vtk) echo 10;;
+    real-lab-examples) echo 240;; lab-examples) echo 45;; scene-documents|taylor-trend) echo 16;; plasticity|plate-impact|metal-plate-vtk) echo 10;;
     layered-bodies) echo 8;; assembly-replay) echo 6;; materials) echo 4;; bulk-viscosity) echo 2;; *) echo 5;;
   esac
 }
