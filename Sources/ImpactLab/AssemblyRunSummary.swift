@@ -37,7 +37,9 @@ struct AssemblyRunSummary: View {
         parts.append(scene.bulkViscosity == nil ? "no shock smoothing"
                      : "shock smoothing \(String(format: "%.3g", scene.bulkViscosity!.linear)) / \(String(format: "%.3g", scene.bulkViscosity!.quadratic))")
         parts.append("\(scene.connections.count) link\(scene.connections.count == 1 ? "" : "s") between bodies")
-        return parts.joined(separator: " · ") + ". No friction, heat does not soften metal (warming view is illustrative), flat (2-D)."
+        let heat = scene.heatSofteningOn ? "heat softens copper only (other metals unchanged; heat stays where it is made)"
+            : "heat does not soften metal (warming view is illustrative)"
+        return parts.joined(separator: " · ") + ". No friction, \(heat), flat (2-D)."
     }
 
     private func bodyRow(_ index: Int, _ part: AssemblyPart) -> some View {

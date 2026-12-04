@@ -57,7 +57,7 @@ public struct HardeningTable: Codable, Equatable, Sendable {
 
     // Integrate the increase above initial yield. The existing J2 energy
     // convention stores this work and dissipates initial yield times strain.
-    func storedEnergy(at strain: Double) -> Double {
+    package func storedEnergy(at strain: Double) -> Double {
         let initial = points[0].stress
         var lower = points[0]
         var area = 0.0

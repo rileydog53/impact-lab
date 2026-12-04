@@ -1194,6 +1194,13 @@ struct AssemblyEditor: View {
                     Text("Adds a small push-back only while a triangle is being squashed, so a hit's shock wave stays smooth instead of ringing like a bell. Commercial impact programs do the same, with the same usual values (credits under Help). The energy it soaks up is shown on its own line. It is a calculation aid, not part of the material.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                Toggle("Heat softening", isOn: Binding(get: { experiment.scene.heatSofteningOn }, set: { on in
+                    experiment.edit(on ? "Turn On Heat Softening" : "Turn Off Heat Softening") { $0.heatSoftening = on ? true : nil }
+                })).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Heat softening")
+                if experiment.scene.heatSofteningOn {
+                    Text(HeatSofteningNote.editorNote(scene: experiment.scene))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Toggle("Gravity", isOn: Binding(get: { (experiment.scene.gravity ?? 0) > 0 }, set: { on in
                     experiment.edit(on ? "Turn On Gravity" : "Turn Off Gravity") { $0.gravity = on ? AssemblyScene.standardGravity : nil }
                 })).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Gravity")

@@ -404,6 +404,12 @@ if CommandLine.arguments.dropFirst().contains("--spall") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--heat-softening") {
+    try heatSofteningCheck()
+    print("Heat softening checks passed.")
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--bulk-viscosity") {
     try bulkViscosityCheck()
     exit(EXIT_SUCCESS)
