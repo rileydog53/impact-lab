@@ -40,6 +40,20 @@ Run with `ImpactCheck run <scene> --out <dir> --vtk`, isolated release build of 
 2. Add Kalthoff-Winkler (1.5 mm, about 3 minutes) as a reported benchmark, and finish F1 and F4 from the record.
 3. Crack speed convergence needs a 0.75 mm run (about 30–40 minutes); worth doing once, unattended only with Joseph's say-so.
 
-## Follow-up: unresolved-cracking note (2026-12-03)
+## Follow-up: crack length converges at 1 mm (2026-12-04)
 
-Display only. A body with fracture on now gets an advisory note when its nominal triangle edge exceeds 1.25 × the cohesive length E·Gc/σ². The 1.25 threshold sits between the Kalthoff-Winkler mesh that cracked (1.07×) and the one that did not (1.43×). Never blocking. Checked by `ImpactCheck --fracture-advisory` (also in the default suite). For the legacy illustrative settings (strength 3% of E, 7 J/m²) the cohesive length is about 7.8 mm at E = 1 MPa, so the standard 9 mm mesh (1.15×) gets no note; the existing gate already calls that mesh qualitative only.
+Reran 1.5 and 1 mm and added 0.75 mm (`kalthoff-winkler-h075.json`, 27 min). VERIFIED:
+
+| Mesh | Fracture energy | Crack reach at 160 µs | Note |
+|---|---|---|---|
+| 1.5 mm | 1621 J/m | 31 mm | crack stops a third of the way |
+| 1 mm | 4433 J/m | 80 mm | runs to the plate edge |
+| 0.75 mm | 4427 J/m | 81 mm | runs to the plate edge |
+
+The apparent crack-speed non-convergence was the 1.5 mm crack arresting, not a speed error: 1 mm and 0.75 mm agree within 0.2% in fracture energy and 1 mm in reach, and both cracks reach the right edge (75 mm ÷ cos 23° ≈ 81 mm). Average speed between frames at 40.6 µs and 80 µs is about 1300 m/s (1 mm) and 1500 m/s (0.75 mm), roughly 0.45–0.5 of the Rayleigh speed. INFERRED only: the saved frames are 20–40 µs apart, too coarse to measure speed properly; finer frame sampling would be needed before quoting it.
+
+So results converge once triangles are about 0.7 × the cohesive length or smaller. 1.07× cracks but quietly stops early.
+
+## Unresolved-cracking note
+
+Display only. A body with fracture on gets an advisory note when its nominal triangle edge exceeds 0.75 × the cohesive length E·Gc/σ² (between the converged 0.71× and the arrested 1.07×). Never blocking. Checked by `ImpactCheck --fracture-advisory` (also in the default suite). The legacy illustrative settings (strength 3% of E, 7 J/m²) give a cohesive length of about 7.8 mm at E = 1 MPa, so the standard 9 mm mesh now shows the note. That matches the existing gate, which already calls that mesh qualitative only.
