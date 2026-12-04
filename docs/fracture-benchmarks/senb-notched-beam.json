@@ -1,0 +1,120 @@
+{
+ "description": "SENB: single-edge notched beam, W 60 mm, a/W 0.5, span 240 mm, slow central push at 2.5 mm/s, no gravity. LEFM (ASTM E399 geometry factor, K = sqrt(E Gc), plane strain nu 0) predicts peak load 126 N/m. Reported, not gated: cohesive length 3 mm, W/lc = 20, so a size-effect excess is expected.",
+ "duration": 0.6,
+ "parts": [
+  {
+   "name": "Beam",
+   "size": [
+    0.26,
+    0.06
+   ],
+   "outline": {
+    "outer": [
+     [
+      -0.13,
+      -0.03
+     ],
+     [
+      -0.0005,
+      -0.03
+     ],
+     [
+      -0.0005,
+      0.0
+     ],
+     [
+      0.0005,
+      0.0
+     ],
+     [
+      0.0005,
+      -0.03
+     ],
+     [
+      0.13,
+      -0.03
+     ],
+     [
+      0.13,
+      0.03
+     ],
+     [
+      -0.13,
+      0.03
+     ]
+    ],
+    "meshSize": 0.002
+   },
+   "material": {
+    "young": 10000000.0,
+    "density": 1000,
+    "poisson": 0
+   },
+   "fracture": {
+    "strength": 100000.0,
+    "energy": 3
+   }
+  },
+  {
+   "name": "Left roller",
+   "shape": "round",
+   "size": [
+    0.025,
+    0.025
+   ],
+   "center": [
+    -0.12,
+    -0.04251
+   ],
+   "support": "fixed",
+   "material": {
+    "young": 10000000.0,
+    "density": 2000,
+    "poisson": 0.2
+   }
+  },
+  {
+   "name": "Right roller",
+   "shape": "round",
+   "size": [
+    0.025,
+    0.025
+   ],
+   "center": [
+    0.12,
+    -0.04251
+   ],
+   "support": "fixed",
+   "material": {
+    "young": 10000000.0,
+    "density": 2000,
+    "poisson": 0.2
+   }
+  },
+  {
+   "name": "Pusher",
+   "size": [
+    0.01,
+    0.02
+   ],
+   "center": [
+    0,
+    0.040010000000000004
+   ],
+   "grip": {
+    "edge": "top",
+    "velocity": [
+     0,
+     -0.0025
+    ],
+    "ramp": 0.02
+   },
+   "material": {
+    "young": 100000000.0,
+    "density": 1000,
+    "poisson": 0.2
+   }
+  }
+ ],
+ "monitor": "Beam"
+}
