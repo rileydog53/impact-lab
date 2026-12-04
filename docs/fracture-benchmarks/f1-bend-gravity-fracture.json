@@ -1,0 +1,85 @@
+{
+ "description": "F1: three-point bend lab example with fracture on (strength 1e4 Pa, 0.5 J/m^2), gravity and fixed rollers. Energy ledger with fracture, supports and gravity.",
+ "gravity": 9.80665,
+ "duration": 0.05,
+ "parts": [
+  {
+   "name": "Bar",
+   "size": [
+    0.3,
+    0.025
+   ],
+   "center": [
+    0,
+    0
+   ],
+   "refinement": "x4",
+   "material": {
+    "young": 10000000.0,
+    "density": 1000,
+    "poisson": 0
+   },
+   "fracture": {
+    "strength": 10000.0,
+    "energy": 0.5
+   }
+  },
+  {
+   "name": "Left roller",
+   "shape": "round",
+   "size": [
+    0.025,
+    0.025
+   ],
+   "center": [
+    -0.13,
+    -0.02501
+   ],
+   "support": "fixed",
+   "material": {
+    "young": 10000000.0,
+    "density": 2000,
+    "poisson": 0.2
+   }
+  },
+  {
+   "name": "Right roller",
+   "shape": "round",
+   "size": [
+    0.025,
+    0.025
+   ],
+   "center": [
+    0.13,
+    -0.02501
+   ],
+   "support": "fixed",
+   "material": {
+    "young": 10000000.0,
+    "density": 2000,
+    "poisson": 0.2
+   }
+  },
+  {
+   "name": "Weight",
+   "size": [
+    0.03,
+    0.03
+   ],
+   "center": [
+    0,
+    0.0285
+   ],
+   "velocity": [
+    0,
+    -0.2
+   ],
+   "material": {
+    "young": 10000000.0,
+    "density": 3000,
+    "poisson": 0.25
+   }
+  }
+ ],
+ "monitor": "Bar"
+}
