@@ -1,7 +1,7 @@
 import Foundation
 
-/// Heat data for a Library metal (heating plan stage H1). Listed for reference only: impacts do not heat
-/// materials in this version, and nothing here changes a run. Each number and where it came from is in
+/// Heat data for a Library metal (heating plan stage H1). Specific heat and melting feed the illustrative
+/// Warming view (`IllustrativeHeating`, stage H2); nothing here changes a run. Each number and where it came from is in
 /// docs/library-materials.md, section 17.
 ///
 /// Status words, shown next to each value in the Library:

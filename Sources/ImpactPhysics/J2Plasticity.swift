@@ -68,6 +68,10 @@ package struct J2Model: Sendable {
         (yieldStress ?? 0) * alpha + (table?.storedEnergy(at: alpha) ?? 0.5 * hardening * alpha * alpha)
     }
 
+    /// Modelled dissipation per reference volume (J/m³): initial yield × alpha, exactly the `dissipation` the
+    /// time step books. Read-only display helper.
+    package func dissipation(at alpha: Double) -> Double { (yieldStress ?? 0) * alpha }
+
     /// True when both models give the same response (used to share one model per bonded region).
     func sameParameters(as other: J2Model) -> Bool {
         shear == other.shear && bulk == other.bulk && yieldStress == other.yieldStress && hardening == other.hardening

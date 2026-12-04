@@ -14,7 +14,7 @@ struct SmoothFieldLegend: View {
         }
         let low = field.signed ? -limit : 0
         HStack(spacing: 6) {
-            Text(field.display(low, limit: limit))
+            Text(field.display(low, limit: limit)).fixedSize()
             VStack(spacing: 1) {
                 LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing)
                     .frame(width: 120, height: 8).clipShape(.capsule)
@@ -22,7 +22,7 @@ struct SmoothFieldLegend: View {
                     Text("0").font(.system(size: 8)).foregroundStyle(.secondary)
                 }
             }
-            Text(field.display(limit, limit: limit))
+            Text(field.display(limit, limit: limit)).fixedSize()
         }
         .font(.caption.monospacedDigit())
         .accessibilityElement(children: .ignore)

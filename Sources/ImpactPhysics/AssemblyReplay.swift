@@ -9,6 +9,9 @@ public struct AssemblyReplayBody: Sendable {
     public let strain, plasticStrain: [Double]
     /// Accumulated plastic work per reference volume (J/m³); empty for an elastic body. Display only.
     public let plasticWork: [Double]
+    /// Modelled plastic dissipation per reference volume (J/m³); empty for an elastic body. Display only: the
+    /// source of the illustrative temperature view (`IllustrativeHeating`).
+    public let dissipation: [Double]
     public let damage: [Double]
     public let stress: [AssemblyStress]
     public let cracks: [CrackFace]
@@ -38,7 +41,7 @@ public struct AssemblyReplayFrame: Sendable {
     var fieldPayloadBytes: Int {
         bodies.reduce(0) { total, item in
             total + (item.body.position.count + item.body.velocity.count) * MemoryLayout<Point>.stride
-                + (item.strain.count + item.plasticStrain.count + item.plasticWork.count + item.damage.count) * MemoryLayout<Double>.stride
+                + (item.strain.count + item.plasticStrain.count + item.plasticWork.count + item.dissipation.count + item.damage.count) * MemoryLayout<Double>.stride
                 + item.stress.count * MemoryLayout<AssemblyStress>.stride
         }
     }

@@ -24,7 +24,7 @@ public enum MaterialStateSchema {
         StateChannel(name: "damage", unit: "1", bounds: 0...1, monotonic: true, status: .active,
                      note: "Cohesive seam softening per face (existing, exposed in replay). Element-level continuum damage is not implied."),
         StateChannel(name: "temperature", unit: "K", bounds: 0...5000, monotonic: false, status: .reserved,
-                     note: "Reserved. No thermal physics or plastic-work heating exists; the plastic-work convention is unresolved (design note 01)."),
+                     note: "Reserved in the solver: no temperature is carried through the time step. An illustrative warming view is derived after the run from modelled dissipation (IllustrativeHeating, heating plan H2)."),
     ]
 
     public static var reserved: [StateChannel] { channels.filter { $0.status == .reserved } }

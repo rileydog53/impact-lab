@@ -671,7 +671,8 @@ struct AssemblyLab: View {
                                    : "Element values exactly as the solver recorded them.")
             Text(field.provenance).foregroundStyle(.secondary)
             if field != .separation, frame.bodies.contains(where: { field.values($0).isEmpty }) {
-                Text(field == .plastic || field == .plasticWork ? "Elastic bodies have no plastic history, so they keep their own color."
+                Text(field == .warming ? "Bodies that stayed elastic, or whose material has no specific heat in the Library, keep their own color."
+                     : field == .plastic || field == .plasticWork ? "Elastic bodies have no plastic history, so they keep their own color."
                                        : "Bodies with no \(field.rawValue.lowercased()) data keep their own color.")
                     .foregroundStyle(.secondary)
                     .hoverHelp("A body that stays elastic records zero plastic strain, so the plastic-strain scale does not apply to it.")
@@ -697,7 +698,10 @@ struct AssemblyLab: View {
             } else {
                 field == .separation ? "No inserted faces" : "Field unavailable on this body"
             }
-            Text("\(experiment.scene.parts[index].name) · \(reading)")
+            let melt = field == .warming ? IllustrativeHeating.melting(state.body).map {
+                String(format: " · hottest %.0f °C, starts to melt at %.0f °C", (values.max() ?? 0) + IllustrativeHeating.roomTemperature - 273.15, $0 - 273.15)
+            } ?? "" : ""
+            Text("\(experiment.scene.parts[index].name) · \(reading)\(melt)")
                 .font(.caption.monospacedDigit()).lineLimit(1)
                 .hoverHelp("Click a triangle in the viewer to follow its recorded element value.")
         }

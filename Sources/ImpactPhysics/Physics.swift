@@ -254,6 +254,12 @@ struct ElementHistory: Sendable {
     var plasticWorkDensity: [Double] {
         current.indices.map { i in model(for: i)?.plasticWork(at: current[i].equivalentStrain) ?? 0 }
     }
+
+    /// The modelled plastic dissipation per reference volume (J/m³) of each element: initial yield × plastic
+    /// strain, the same number the energy ledger books as dissipated. Display only (illustrative heating).
+    var dissipationDensity: [Double] {
+        current.indices.map { i in model(for: i)?.dissipation(at: current[i].equivalentStrain) ?? 0 }
+    }
 }
 
 struct ElementEnergy: Sendable {
