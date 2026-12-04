@@ -93,11 +93,41 @@ extension AssemblyScene {
 }
 
 extension AssemblyScene {
+    /// The cohesive length E·Gc/σ² of a body with fracture on, in metres, or nil when fracture is off.
+    /// It sets how small triangles must be for a crack to start and run on the mesh.
+    public func cohesiveLength(for part: AssemblyPart) -> Double? {
+        guard let fracture = part.fracture, part.fractureUnavailableReason == nil else { return nil }
+        let strength = fracture.resolvedStrength(young: part.material.young)
+        guard strength > 0 else { return nil }
+        return part.material.young * fracture.energy / (strength * strength)
+    }
+
+    /// Nominal triangle edge of a body on its mesh, in metres (structured: ≈9 mm ÷ n, at least 3 across).
+    public func nominalElementSize(for part: AssemblyPart) -> Double {
+        let mesh = part.refinement ?? resolution
+        if part.shape == .outline, let outline = part.outline { return outline.edgeLength(resolution: mesh) }
+        return min(0.009 / Double(mesh.rawValue), min(part.size.x, part.size.y) / 3)
+    }
+
+    /// Display-only note when triangles exceed 1.25 × the cohesive length. Evidence: Kalthoff-Winkler
+    /// (docs/FRACTURE_VERIFICATION.md): with the cohesive length 1.4 mm, 1.5 mm triangles cracked at the
+    /// published angle while 2 mm and 3 mm triangles did not crack at all, with no warning. Never blocking.
+    public func fractureResolutionAdvisory(for part: AssemblyPart) -> String? {
+        guard let length = cohesiveLength(for: part) else { return nil }
+        let h = nominalElementSize(for: part)
+        guard h > 1.25 * length else { return nil }
+        return String(format: "Note: cracking is not resolved on this mesh. Its triangles (about %.3g mm) are larger than this material's crack zone (about %.3g mm, Young's modulus × fracture energy ÷ strength²). Cracks may not start at all, or may start late, and the run will not say so. In the Kalthoff-Winkler check, triangles 1.4× the crack zone did not crack while 1.1× did. Not a limit: try triangles of %.2g mm or smaller and compare.",
+                      h * 1000, length * 1000, length * 1000)
+    }
+}
+
+extension AssemblyScene {
     /// Advisory notes for one body: resolution, size against the mesh, outline mesh guidance. Never blocking.
     public func advisories(for part: AssemblyPart) -> [String] {
         var notes: [String] = []
         let mesh = part.refinement ?? resolution
         if let bending = bendingAdvisory(for: part) { notes.append(bending) }
+        if let crack = fractureResolutionAdvisory(for: part) { notes.append(crack) }
         if part.shape != .outline, part.support != .fixed {
             let resolved = AssemblyPart.minimumSize(resolution: mesh)
             let small = min(part.size.x, part.size.y)

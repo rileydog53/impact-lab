@@ -124,6 +124,10 @@ if let index = CommandLine.arguments.firstIndex(of: "--fracture-map") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--fracture-advisory") {
+    try fractureAdvisoryCheck()
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().contains("--fracture") {
     try fractureCheck()
     exit(EXIT_SUCCESS)
@@ -447,4 +451,5 @@ try layeredImpactEnvelopeCheck()
 try offAxisImpactCheck()
 try assemblyCheck()
 try fractureCheck()
+try fractureAdvisoryCheck()
 try layeredBodiesCheck(quick: true)

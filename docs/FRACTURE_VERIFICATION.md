@@ -39,3 +39,7 @@ Run with `ImpactCheck run <scene> --out <dir> --vtk`, isolated release build of 
 1. Add a pre-run advisory (display only): when the element size exceeds the material's cohesive length, say cracking is not resolved. This is the cheapest fix for the quiet failure and touches no physics.
 2. Add Kalthoff-Winkler (1.5 mm, about 3 minutes) as a reported benchmark, and finish F1 and F4 from the record.
 3. Crack speed convergence needs a 0.75 mm run (about 30–40 minutes); worth doing once, unattended only with Joseph's say-so.
+
+## Follow-up: unresolved-cracking note (2026-12-03)
+
+Display only. A body with fracture on now gets an advisory note when its nominal triangle edge exceeds 1.25 × the cohesive length E·Gc/σ². The 1.25 threshold sits between the Kalthoff-Winkler mesh that cracked (1.07×) and the one that did not (1.43×). Never blocking. Checked by `ImpactCheck --fracture-advisory` (also in the default suite). For the legacy illustrative settings (strength 3% of E, 7 J/m²) the cohesive length is about 7.8 mm at E = 1 MPa, so the standard 9 mm mesh (1.15×) gets no note; the existing gate already calls that mesh qualitative only.
