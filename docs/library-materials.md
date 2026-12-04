@@ -268,11 +268,11 @@ Note: the CoorsTek chart is a wide table; its silicon carbide and zirconia Poiss
 
 ## 17. Heat data for the metals (heating plan stage H1, added 2026-12-03)
 
-Shown in the Library as "Heats up by" (specific heat) and "Melts at" (the low end of the melting range), each with a status word. **Display only: no run uses these numbers yet** (`ImpactCheck --materials` section 8 checks they are present, in range and labelled). Code: `Sources/ImpactPhysics/MaterialHeatData.swift`. Glass, ceramics, grey iron, plastics, rubber, wood and fibre list "No heating", because they never bend for good in this app (docs/HEATING_PLAN.md).
+Shown in the Library as "Heats up by" (specific heat), "Starts to melt at" (the low end of the melting range) and "Softens when hot" (Johnson-Cook m), each with a status word. **Display only: no run uses these numbers yet** (`ImpactCheck --materials` section 8 checks they are present, in range and labelled). Code: `Sources/ImpactPhysics/MaterialHeatData.swift`. Glass, ceramics, grey iron, plastics, rubber, wood and fibre list "No heating", because they never bend for good in this app (docs/HEATING_PLAN.md).
 
 Status words: **sourced** (a value for this alloy, within about 5% of a second source), **typical value** (a family value, or one source for this alloy), **estimated** (borrowed from a close relative), **not yet sourced** (no value; the heating stage that needs it stays off for this material). Reference temperature 294 K (Banerjee 2005). Share of bending work turned into heat (Taylor-Quinney): 0.9 for all, **estimated** (Banerjee 2005 assumes it; not a universal constant).
 
-| Library material | Heats up by, J/kg·K | Melts at, °C | Softening m / rate C | Arithmetic and cross-checks |
+| Library material | Heats up by, J/kg·K | Starts to melt at, °C | Softening m / rate C | Arithmetic and cross-checks |
 |---|---|---|---|---|
 | Steel (A36) | 478 typical | 1425 typical | 1.00 / 0.022 estimated | cp: average of ET carbon steel 490 and Wikipedia steel 466. Melting: ET 1425-1540, MISUMI 1425. m, C: Johnson-Cook 1983, 1006 steel |
 | Steel (1045) | 478 typical | 1425 typical | 1.00 / 0.022 estimated | As A36; 1006 constants are a rough guide for a higher-carbon steel |

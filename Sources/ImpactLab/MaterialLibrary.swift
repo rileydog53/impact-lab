@@ -365,9 +365,18 @@ struct MaterialHeatSummary: View {
             if let heat {
                 Text("Heats up by \(number(heat.specificHeat, "%.0f")) J/kg·K (specific heat) · \(heat.specificHeat.status)")
                     .settingInfo("Heats up by")
-                Text("Melts at \(heat.melting.number.map { String(format: "%.0f", $0 - 273.15) } ?? "?") °C · \(heat.melting.status)")
-                    .settingInfo("Melts at")
-                Text("Softens when hot (m) \(number(heat.softeningExponent, "%.2f")) · \(heat.softeningExponent.status)")
+                Text("Starts to melt at \(heat.melting.number.map { String(format: "%.0f", $0 - 273.15) } ?? "?") °C · \(heat.melting.status)")
+                    .settingInfo("Starts to melt at")
+                Group {
+                    if let m = heat.softeningExponent.number {
+                        Text("Softens when hot: \(m, specifier: "%.2f") · \(heat.softeningExponent.status)")
+                    } else {
+                        Text("Softens when hot: not yet sourced")
+                    }
+                }
+                .settingInfo("Softens when hot")
+                Text("sourced: two sources agree · typical value: a family value, or one source · estimated: borrowed from a close relative")
+                    .foregroundStyle(.secondary)
                 Text(heat.note).foregroundStyle(.secondary)
                 Link(heat.sourceName, destination: heat.source)
                 Text("Listed for reference: impacts do not heat materials in this version.").foregroundStyle(.secondary)

@@ -19,9 +19,9 @@ public struct MaterialHeat: Equatable, Sendable {
 
     /// Specific heat, J/(kg·K). Shown as "Heats up by".
     public let specificHeat: Value
-    /// Temperature where it starts to melt, kelvin. For alloys that melt over a range, the low end. Shown as "Melts at".
+    /// Temperature where it starts to melt, kelvin. For alloys that melt over a range, the low end. Shown as "Starts to melt at".
     public let melting: Value
-    /// Johnson-Cook thermal softening exponent m (flow stress × (1 − T*^m)), for stage H3.
+    /// Johnson-Cook thermal softening exponent m (flow stress × (1 − T*^m)), for stage H3. Shown as "Softens when hot".
     public let softeningExponent: Value
     /// Johnson-Cook strain-rate constant C, for a later stage.
     public let rateConstant: Value
@@ -84,13 +84,13 @@ extension MaterialProfile {
             note: "Specific heat 500 J/kg·K and melting 1400-1450 °C from one source; Engineering ToolBox and MISUMI list generic stainless at 1510 °C. No softening constants found yet."),
         "aluminum-6061-t6": heat(cp: 897, "sourced", meltsC: 585, "typical value",
             source: "Wikipedia 6061 aluminium alloy; Engineering ToolBox", url: "https://en.wikipedia.org/wiki/6061_aluminium_alloy",
-            note: "Specific heat 897 J/kg·K (Wikipedia 6061; general aluminium 897-910 elsewhere). Melts at 585 °C from one source; MISUMI lists aluminium alloys at 640 °C. No 6061-T6 softening constants sourced yet."),
+            note: "Specific heat 897 J/kg·K (Wikipedia 6061; general aluminium 897-910 elsewhere). Starts to melt at 585 °C from one source; MISUMI lists aluminium alloys at 640 °C. No 6061-T6 softening constants sourced yet."),
         "aluminum-7075-t6": heat(cp: 900, "typical value", meltsC: 477, "typical value",
             source: "Wikipedia 7075 aluminium alloy; Engineering ToolBox; HyperPhysics", url: "https://en.wikipedia.org/wiki/7075_aluminium_alloy",
             note: "Specific heat is the general aluminium value (Engineering ToolBox 910, Wikipedia 897, HyperPhysics 900); Wikipedia's 7075 page gives 715, which disagrees with all three. Starts to melt at 477 °C (Wikipedia 7075), inside Engineering ToolBox's 463-671 °C range for aluminium alloys."),
         "aluminum-5052-h32": heat(cp: 880, "sourced", meltsC: 607, "typical value",
             source: "Wikipedia 5052 aluminium alloy; Engineering ToolBox", url: "https://en.wikipedia.org/wiki/5052_aluminium_alloy",
-            note: "Specific heat 880 J/kg·K (Wikipedia 5052; general aluminium 897-910). Melts at 607 °C from one source; MISUMI lists aluminium alloys at 640 °C."),
+            note: "Specific heat 880 J/kg·K (Wikipedia 5052; general aluminium 897-910). Starts to melt at 607 °C from one source; MISUMI lists aluminium alloys at 640 °C."),
         "copper-c11000-annealed": heat(cp: 385, "sourced", meltsC: 1065, "sourced",
             m: 1.09, c: 0.025, "sourced", source: "Copper Development Association C11000; Johnson and Cook 1983",
             url: "https://alloys.copper.org/alloy/C11000",
@@ -101,12 +101,12 @@ extension MaterialProfile {
             note: "Specific heat 0.09 Btu/lb·°F = 377 J/kg·K (CDA; Engineering ToolBox 377, HyperPhysics 380). Starts to melt at 916 °C, fully at 954 °C (CDA; yellow brass 905-932 °C elsewhere). Softening constants for cartridge brass from Johnson and Cook 1983, one paper, not cross-checked."),
         "ductile-iron-65-45-12": heat(cp: 460, "typical value", meltsC: 1150, "sourced",
             m: 0.55, c: 0.060, "estimated", source: toolbox, url: "https://www.engineeringtoolbox.com/melting-temperature-metals-d_860.html",
-            note: "Specific heat is Engineering ToolBox's general cast-iron value. Melts at 1150 °C (Engineering ToolBox 1149, MISUMI 1150). Softening constants borrowed from Armco iron (Johnson and Cook 1983)."),
+            note: "Specific heat is Engineering ToolBox's general cast-iron value. Starts to melt at 1150 °C (Engineering ToolBox 1149, MISUMI 1150). Softening constants borrowed from Armco iron (Johnson and Cook 1983)."),
         "titanium-ti6al4v-annealed": heat(cp: 531, "typical value", meltsC: 1668, "typical value",
             source: toolbox, url: toolboxURL,
             note: "Pure-titanium values: specific heat 531 J/kg·K is the average of Engineering ToolBox (540) and Wikipedia (523); melting 1668 °C (MISUMI; Engineering ToolBox 1670). No Ti-6Al-4V-specific value found yet; the alloy starts to melt somewhat lower."),
         "titanium-grade2-annealed": heat(cp: 531, "sourced", meltsC: 1668, "sourced",
             source: toolbox, url: toolboxURL,
-            note: "Grade 2 is nearly pure titanium. Specific heat 531 J/kg·K: average of Engineering ToolBox (540) and Wikipedia (523). Melts at 1668 °C (MISUMI; Engineering ToolBox 1670). No softening constants found yet."),
+            note: "Grade 2 is nearly pure titanium. Specific heat 531 J/kg·K: average of Engineering ToolBox (540) and Wikipedia (523). Starts to melt at 1668 °C (MISUMI; Engineering ToolBox 1670). No softening constants found yet."),
     ]
 }
