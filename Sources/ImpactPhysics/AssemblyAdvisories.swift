@@ -109,15 +109,15 @@ extension AssemblyScene {
         return min(0.009 / Double(mesh.rawValue), min(part.size.x, part.size.y) / 3)
     }
 
-    /// Display-only note when triangles exceed 1.25 × the cohesive length. Evidence: Kalthoff-Winkler
-    /// (docs/FRACTURE_VERIFICATION.md): with the cohesive length 1.4 mm, 1.5 mm triangles cracked at the
-    /// published angle while 2 mm and 3 mm triangles did not crack at all, with no warning. Never blocking.
+    /// Display-only note when triangles exceed 0.75 × the cohesive length. Evidence: Kalthoff-Winkler
+    /// (docs/FRACTURE_VERIFICATION.md): with the cohesive length 1.4 mm, 2 and 3 mm triangles did not crack,
+    /// 1.5 mm cracked but arrested early, 1 and 0.75 mm agreed on a full crack (energy within 0.2%). Never blocking.
     public func fractureResolutionAdvisory(for part: AssemblyPart) -> String? {
         guard let length = cohesiveLength(for: part) else { return nil }
         let h = nominalElementSize(for: part)
-        guard h > 1.25 * length else { return nil }
-        return String(format: "Note: cracking is not resolved on this mesh. Its triangles (about %.3g mm) are larger than this material's crack zone (about %.3g mm, Young's modulus × fracture energy ÷ strength²). Cracks may not start at all, or may start late, and the run will not say so. In the Kalthoff-Winkler check, triangles 1.4× the crack zone did not crack while 1.1× did. Not a limit: try triangles of %.2g mm or smaller and compare.",
-                      h * 1000, length * 1000, length * 1000)
+        guard h > 0.75 * length else { return nil }
+        return String(format: "Note: cracking is not resolved on this mesh. Its triangles (about %.3g mm) are too large for this material's crack zone (about %.3g mm, Young's modulus × fracture energy ÷ strength²). Cracks may not start, may stop early, or may start late, and the run will not say so. In the Kalthoff-Winkler check, triangles 1.4× the crack zone did not crack, 1.1× cracked but stopped a third of the way, and 0.7× and 0.5× gave the same full crack. Not a limit: try triangles of %.2g mm or smaller and compare.",
+                      h * 1000, length * 1000, 0.7 * length * 1000)
     }
 }
 
