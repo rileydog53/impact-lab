@@ -17,8 +17,8 @@ enum MeasurementHonesty {
     static let storedHardening =
         "Stored hardening: the hardening-table energy the J2 model holds above initial yield. A model convention, not measured stored energy of cold work."
     static let modelledPlasticDissipation =
-        "Modelled plastic dissipation: initial yield × accumulated plastic strain. Not heat; no temperature is computed and no heat fraction is applied."
-    static let noTemperature = "No temperatures are shown: the solver has no thermal model."
+        "Modelled plastic dissipation: initial yield × accumulated plastic strain. The illustrative Warming view counts all of it as heat (no extra heat fraction); the solver itself has no temperature."
+    static let noTemperature = "Temperatures are illustrative only: computed after the run from the modelled plastic dissipation, never fed back into the physics."
 
     static let energyTag = EvidenceTag.verified
     static let fractureTag = EvidenceTag.agentReported

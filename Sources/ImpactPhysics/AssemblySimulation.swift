@@ -286,10 +286,11 @@ public struct AssemblySimulation: Sendable {
     var recordedNormalLoads: [SIMD2<Int>: Double] { normalLoads }
     var recordedContactPositions: [SIMD2<Int>: ContactLocation] = [:]
 
-    func replayBody(_ index: Int) -> AssemblyReplayBody {
+    package func replayBody(_ index: Int) -> AssemblyReplayBody {
         let step = steps[index]
         return AssemblyReplayBody(body: step.body, strain: step.strain,
-            plasticStrain: plasticStrain(index), plasticWork: plasticWorkDensity(index), damage: materialDamage(index),
+            plasticStrain: plasticStrain(index), plasticWork: plasticWorkDensity(index),
+            dissipation: dissipationDensity(index), damage: materialDamage(index),
             stress: step.body.mesh.elements.indices.map(step.replayStress),
             cracks: crackFaces(index), fracture: fractureReading(index), pieces: materialPieces(index))
     }
@@ -304,6 +305,9 @@ public struct AssemblySimulation: Sendable {
     /// depth) for each element of body `index`: initial yield × plastic strain plus stored hardening energy.
     /// Empty for an elastic body. Its area-weighted sum equals the plastic + hardening energy ledger entries.
     public func plasticWorkDensity(_ index: Int) -> [Double] { steps[index].history?.plasticWorkDensity ?? [] }
+    /// Modelled plastic dissipation per reference volume (J/m³) of each element of body `index` (initial yield ×
+    /// plastic strain); empty for an elastic body. Its area integral is the ledger's plastic dissipation.
+    public func dissipationDensity(_ index: Int) -> [Double] { steps[index].history?.dissipationDensity ?? [] }
     /// Area integral of `plasticWorkDensity` over every body (J per metre of depth). A consistency check for
     /// the plastic-work map against the energy ledger; not used by the time step.
     public var plasticWorkIntegral: Double {

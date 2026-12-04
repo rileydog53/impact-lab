@@ -392,7 +392,7 @@ struct MaterialHeatSummary: View {
                     .foregroundStyle(.secondary)
                 Text(heat.note).foregroundStyle(.secondary)
                 Link(heat.sourceName, destination: heat.source)
-                Text("Listed for reference: impacts do not heat materials in this version.").foregroundStyle(.secondary)
+                Text("Specific heat feeds the illustrative Warming view in the replay. Heat does not soften the metal in this version.").foregroundStyle(.secondary)
             } else {
                 Text("No heating: it springs back rather than bending for good, so bending would not warm it here.")
                     .foregroundStyle(.secondary)

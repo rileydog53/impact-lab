@@ -18,6 +18,7 @@ enum AssemblyField: String, CaseIterable {
     case pressure = "Pressure (mean stress)"
     case plastic = "Bent for good (plastic strain)"
     case plasticWork = "Energy spent bending for good (plastic work)"
+    case warming = "Warming from bending, illustrative (°C above room)"
     case damage = "Glue or crack damage (interface damage)"
     case separation = "Crack opening (crack separation)"
     case speed = "Speed of the material"
@@ -33,7 +34,8 @@ enum AssemblyField: String, CaseIterable {
         case .minimum: "The strongest squeeze in each triangle. Negative means it is being squashed (smallest principal stress)."
         case .pressure: "How hard the material is squeezed from all sides. Positive is squeezed (minus one third of the stress trace)."
         case .plastic: "How much the material has bent or stretched for good, so it won't spring back (equivalent plastic strain). Bodies that only spring back show nothing."
-        case .plasticWork: "The energy used up bending the material for good, per volume (J/m³, plastic work density). This is not heat; no heating is calculated."
+        case .plasticWork: "The energy used up bending the material for good, per volume (J/m³, plastic work density). Its yield part is what the Warming view counts as heat."
+        case .warming: "How much warmer each triangle would be if the energy spent bending it for good became heat and stayed put (adiabatic heating, ΔT = dissipation ÷ (density × specific heat)). " + IllustrativeHeating.assumption + " Specific heat comes from the Material Library; a body whose material has none there shows no value."
         case .damage: "How close each glue line or crack face is to failing: 0 whole, 1 broken (cohesive damage). Permanent bonds never fail."
         case .separation: "How far apart the two sides of each crack are, including sliding. Broken faces can close again."
         case .speed: "How fast the material in each triangle is moving. Arrows show each body's average speed."
@@ -44,6 +46,7 @@ enum AssemblyField: String, CaseIterable {
         switch self {
         case .strain, .plastic, .damage, .separation: "Solver output"
         case .plasticWork: "Derived from the solver's plastic history; integrates to the plastic + hardening ledger"
+        case .warming: "Illustrative: derived after the run, not fed back into the physics"
         default: "Derived from the recorded solver state"
         }
     }
@@ -64,6 +67,7 @@ enum AssemblyField: String, CaseIterable {
         case .pressure: return result.stress.map(\.pressure)
         case .plastic: return result.plasticStrain
         case .plasticWork: return result.plasticWork
+        case .warming: return IllustrativeHeating.temperatureRise(result)
         case .damage: return result.damage
         case .separation: return []
         case .speed:
@@ -78,6 +82,7 @@ enum AssemblyField: String, CaseIterable {
         case .stress, .maximum, .minimum, .pressure: metal ? 300e6 : 60e3
         case .plastic: metal ? 0.025 : 0.08
         case .plasticWork: metal ? 10e6 : 5e3
+        case .warming: 50
         case .damage: 1
         case .separation: 0.010
         case .speed: metal ? 30 : 1.5
@@ -95,6 +100,7 @@ enum AssemblyField: String, CaseIterable {
             let mega = limit >= 1e6
             return String(format: "%.3g %@", value / (mega ? 1e6 : 1e3), mega ? "MJ/m³" : "kJ/m³")
         case .speed: return String(format: "%.3g m/s", value)
+        case .warming: return String(format: "%.3g °C", value)
         case .damage: return String(format: "%.3g", value)
         }
     }
@@ -103,7 +109,7 @@ enum AssemblyField: String, CaseIterable {
         let strength = Double(abs(bin)) / 6
         let base = (r: 0.16, g: 0.21, b: 0.26)
         let end = bin < 0 ? (r: 0.34, g: 0.67, b: 0.98)
-            : (self == .damage || self == .separation ? (r: 1.0, g: 0.33, b: 0.29) : (r: 1.0, g: 0.71, b: 0.28))
+            : (self == .damage || self == .separation || self == .warming ? (r: 1.0, g: 0.33, b: 0.29) : (r: 1.0, g: 0.71, b: 0.28))
         return Color(red: base.r + strength * (end.r - base.r), green: base.g + strength * (end.g - base.g),
                      blue: base.b + strength * (end.b - base.b))
     }

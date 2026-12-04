@@ -127,6 +127,24 @@ func metalProfilesCheck() throws {
         let ledger = run.energies.plastic + run.energies.hardening
         require(abs(run.plasticWorkIntegral - ledger) <= 1e-9 * max(1, ledger),
                 "\(title) plastic-work map does not integrate to the ledger (map \(run.plasticWorkIntegral), ledger \(ledger))")
+        // Illustrative warming (heating plan H2): read-only, from the ledger's own dissipation, no extra fraction.
+        var heatIntegral = 0.0, peakRise = 0.0
+        for index in 0..<run.bodyCount {
+            let item = run.replayBody(index)
+            let rise = IllustrativeHeating.temperatureRise(item)
+            heatIntegral += IllustrativeHeating.heat(item)
+            guard !item.dissipation.isEmpty, item.dissipation.contains(where: { $0 > 0 }) else { continue }
+            require(rise.count == item.dissipation.count, "\(title) warming view missing on a plastic Library metal")
+            for i in item.dissipation.indices {
+                let material = IllustrativeHeating.material(of: item.body, element: i)
+                let expected = item.dissipation[i] / (material.density * IllustrativeHeating.specificHeat(material)!)
+                require(abs(rise[i] - expected) <= 1e-12 * max(1, expected), "\(title) warming is not dissipation / (rho cp)")
+            }
+            peakRise = max(peakRise, rise.max() ?? 0)
+        }
+        require(abs(heatIntegral - run.energies.plastic) <= 1e-9 * max(1, run.energies.plastic),
+                "\(title) heat map does not integrate to the ledger's plastic dissipation (\(heatIntegral) vs \(run.energies.plastic))")
+        print(String(format: "%@: illustrative peak warming %.2f K (heat map = ledger dissipation)", title, peakRise))
         require(run.failure == nil && run.time >= setup.duration && !run.firstContactTimes.isEmpty,
                 run.failure ?? "\(title) did not complete a contact event")
         let momentumError = simd_length(run.momentum - initialMomentum) / simd_length(initialMomentum)
