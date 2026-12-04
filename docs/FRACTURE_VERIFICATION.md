@@ -65,3 +65,9 @@ Scene `docs/fracture-benchmarks/f4-slow-three-point-bend.json`: unnotched bar 30
 Beam theory: P = 2σd²/(3L) = 160 N/m for a point load, about 167 N/m allowing for the 20 mm pusher width. First cohesive insertion at 1.215 s, on the tensile bottom face. Roller reaction there is 164–178 N/m (frames 1.213–1.215 s); the mean over ±50 ms is about 170 N/m. That is **within about 2–6% of the corrected theory and 6–11% of the point-load formula**.
 
 Labels: the load at first crack is VERIFIED within the 10% criterion when compared with the width-corrected theory. Both the method and the margin are INFERRED, not a clean gate. The bar still oscillates about ±15% in reaction (4 mm/s gives only about 20 bending periods), and frames are 16 ms apart. A cleaner gate needs a slower or damped load and grip force written to the run outputs. The run is too slow for the 5-minute gate budget.
+
+## F1: energy with fracture, supports and gravity (2026-12-04)
+
+Scene `docs/fracture-benchmarks/f1-bend-gravity-fracture.json`: the shipped three-point-bend lab example (bar on fixed rollers, gravity, falling weight), with fracture on (strength 10 kPa, 0.5 J/m²), 50 ms, 190k steps, 41 s. The bar cracks (first failed face 12.9 ms), a piece detaches at 20.5 ms, and the fragments touch.
+
+The denominator was set before the run: starting energy plus the largest gravitational release, 1.106 J/m. The largest ledger drift over 101 frames is 0.00098 J/m, or **0.089%**, against the 0.5% target. VERIFIED (one fixture). Not done: the matched uncracked control and a negative control (record 27.7).
