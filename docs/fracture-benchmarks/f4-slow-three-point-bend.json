@@ -1,0 +1,84 @@
+{
+ "description": "F4: slow three-point bend, unnotched, no gravity. Bar 300 x 25 mm on rollers 260 mm apart; a gripped pusher descends at 4 mm/s. Beam theory: first crack when the bottom-fibre stress 3PL/(2d^2) reaches the strength, P = 2 sigma d^2 / (3L) = 160.3 N/m.",
+ "duration": 1.5,
+ "parts": [
+  {
+   "name": "Bar",
+   "size": [
+    0.3,
+    0.025
+   ],
+   "refinement": "x4",
+   "material": {
+    "young": 10000000.0,
+    "density": 1000,
+    "poisson": 0
+   },
+   "fracture": {
+    "strength": 100000.0,
+    "energy": 5
+   }
+  },
+  {
+   "name": "Left roller",
+   "shape": "round",
+   "size": [
+    0.025,
+    0.025
+   ],
+   "center": [
+    -0.13,
+    -0.02501
+   ],
+   "support": "fixed",
+   "material": {
+    "young": 10000000.0,
+    "density": 2000,
+    "poisson": 0.2
+   }
+  },
+  {
+   "name": "Right roller",
+   "shape": "round",
+   "size": [
+    0.025,
+    0.025
+   ],
+   "center": [
+    0.13,
+    -0.02501
+   ],
+   "support": "fixed",
+   "material": {
+    "young": 10000000.0,
+    "density": 2000,
+    "poisson": 0.2
+   }
+  },
+  {
+   "name": "Pusher",
+   "size": [
+    0.02,
+    0.02
+   ],
+   "center": [
+    0,
+    0.02251
+   ],
+   "grip": {
+    "edge": "top",
+    "velocity": [
+     0,
+     -0.004
+    ],
+    "ramp": 0.01
+   },
+   "material": {
+    "young": 100000000.0,
+    "density": 1000,
+    "poisson": 0.2
+   }
+  }
+ ],
+ "monitor": "Bar"
+}

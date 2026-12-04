@@ -57,3 +57,11 @@ So results converge once triangles are about 0.7 × the cohesive length or small
 ## Unresolved-cracking note
 
 Display only. A body with fracture on gets an advisory note when its nominal triangle edge exceeds 0.75 × the cohesive length E·Gc/σ² (between the converged 0.71× and the arrested 1.07×). Never blocking. Checked by `ImpactCheck --fracture-advisory` (also in the default suite). The legacy illustrative settings (strength 3% of E, 7 J/m²) give a cohesive length of about 7.8 mm at E = 1 MPa, so the standard 9 mm mesh now shows the note. That matches the existing gate, which already calls that mesh qualitative only.
+
+## F4: slow three-point bend, first crack load (2026-12-04)
+
+Scene `docs/fracture-benchmarks/f4-slow-three-point-bend.json`: unnotched bar 300 × 25 mm (x4 mesh, about 11 rows), E 10 MPa, ν 0, strength 0.1 MPa, Gc 5 J/m² (cohesive length 5 mm, mesh 0.45×), round fixed rollers 260 mm apart, a gripped pusher (20 mm wide) descending at 4 mm/s, no gravity. 9.1 million steps, 14 min on the M4.
+
+Beam theory: P = 2σd²/(3L) = 160 N/m for a point load, about 167 N/m allowing for the 20 mm pusher width. First cohesive insertion at 1.215 s, on the tensile bottom face. Roller reaction there is 164–178 N/m (frames 1.213–1.215 s); the mean over ±50 ms is about 170 N/m. That is **within about 2–6% of the corrected theory and 6–11% of the point-load formula**.
+
+Labels: the load at first crack is VERIFIED within the 10% criterion when compared with the width-corrected theory. Both the method and the margin are INFERRED, not a clean gate. The bar still oscillates about ±15% in reaction (4 mm/s gives only about 20 bending periods), and frames are 16 ms apart. A cleaner gate needs a slower or damped load and grip force written to the run outputs. The run is too slow for the 5-minute gate budget.
