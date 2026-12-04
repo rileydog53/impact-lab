@@ -1,0 +1,72 @@
+import Foundation
+
+/// Heating plan stage H3 (copper only for now): heat softening plus rate hardening, applied as ONE multiplier on the
+/// shipped stress table. The table is the room-temperature curve at the reference strain rate, so with the
+/// switch off (no `HeatSoftening` on the model) nothing here runs and every result is unchanged to the bit.
+///
+///     factor = (1 − T*^m) × max(1, 1 + C ln(rate / referenceRate))      T* = (T − T0) / (Tm − T0), clamped to 0…1
+///
+/// The form is Johnson and Cook 1983; copper constants are repeated by Banerjee 2005 (T0 = 294 K, Tm = 1356 K).
+/// Past melting a small strength floor stays (the run never stops); the element is flagged "past melting".
+package struct HeatSoftening: Equatable, Sendable {
+    package let referenceTemperature: Double   // T0, K
+    package let meltingTemperature: Double     // Tm of the fit, K (Johnson-Cook used 1356 K for copper)
+    package let exponent: Double               // m
+    package let rateConstant: Double           // C
+    /// Strain rate (1/s) at which the shipped table applies. A GUESS: the tables carry no rate; 1/s is the
+    /// usual quasi-static reference. Changing it only changes how much faster loading strengthens the metal.
+    package let referenceRate: Double
+    /// Where the Library says melting starts (K); at or above it an element is flagged "past melting".
+    package let libraryMelting: Double
+    package let density: Double                // reference density, kg/m³
+    package let specificHeat: Double           // J/(kg·K)
+    /// Share of the table stress that always remains (guess, 3%), so a melted element is weak but the run goes on.
+    package let strengthFloor: Double
+
+    package static let defaultReferenceRate = 1.0
+    package static let defaultFloor = 0.03
+
+    /// Strength multiplier at a temperature (K) and equivalent plastic strain rate (1/s).
+    package func factor(temperature: Double, rate: Double) -> Double {
+        let span = meltingTemperature - referenceTemperature
+        let ratio = min(1, max(0, (temperature - referenceTemperature) / span))
+        let thermal = 1 - pow(ratio, exponent)
+        let rateTerm = rate > 0 ? max(1, 1 + rateConstant * log(rate / referenceRate)) : 1
+        return max(strengthFloor, thermal * rateTerm)
+    }
+
+    package func isPastMelting(_ temperature: Double) -> Bool { temperature >= libraryMelting }
+}
+
+/// Per-element temperature state (only allocated when heat softening is on).
+package struct ThermalPoint: Equatable, Sendable {
+    package var temperature: Double
+    /// Equivalent plastic strain rate of the previous step, 1/s (the rate used is lagged by one step).
+    package var rate = 0.0
+    /// Strength multiplier used in the last step.
+    package var factor = 1.0
+    /// Equivalent stress at the end of the previous step (Pa), used for the work of the next step.
+    package var stress = 0.0
+    /// Plastic work kept in the metal (hardening) and turned into heat, per reference volume, J/m³.
+    package var storedWork = 0.0
+    package var heatWork = 0.0
+    package init(temperature: Double) { self.temperature = temperature }
+}
+
+extension HeatSoftening {
+    /// The law for a material, or nil when heat softening has no effect on it yet (only copper is enabled).
+    package static func law(for material: Material) -> HeatSoftening? {
+        guard let profile = MaterialProfile.libraryProfile(for: material.provenance), let heat = profile.heat,
+              let fit = heat.softening, fit.isEnabled, let cp = heat.specificHeat.number,
+              let melting = heat.melting.number, material.density > 0 else { return nil }
+        return HeatSoftening(referenceTemperature: fit.referenceTemperature, meltingTemperature: fit.meltingTemperature,
+                             exponent: fit.exponent, rateConstant: fit.rateConstant, referenceRate: defaultReferenceRate,
+                             libraryMelting: melting, density: material.density, specificHeat: cp, strengthFloor: defaultFloor)
+    }
+
+    /// True when the Library has heat-softening constants for this material but they are not switched on yet.
+    package static func isNotYetEnabled(_ material: Material) -> Bool {
+        guard let fit = MaterialProfile.libraryProfile(for: material.provenance)?.heat?.softening else { return true }
+        return !fit.isEnabled
+    }
+}

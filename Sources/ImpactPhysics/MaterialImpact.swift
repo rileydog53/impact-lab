@@ -11,7 +11,7 @@ public struct ImpactPlasticity: Codable, Equatable, Sendable {
     public static let yieldRange = 0.010...0.035
     public static let hardeningRange = TensionSettings.hardeningRange
 
-    func model(for material: Material) -> J2Model {
+    package func model(for material: Material) -> J2Model {
         if let table, response == .elastoplastic { return J2Model(material: material, table: table) }
         return J2Model(material: material, yieldStress: response == .elastoplastic ? material.young * yieldFraction : nil,
                 hardening: material.young * hardeningFraction)
