@@ -19,6 +19,7 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
     case dogbone = "Dogbone tension test"
     case perforatedBlock = "Perforated copper block"
     case glassWindow = "First crack, slow motion"
+    case gasPocket = "Gas pocket expanding inside a block"
 
     public var id: Self { self }
 
@@ -31,6 +32,7 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
         case .dogbone: "arrow.left.and.right"
         case .perforatedBlock: "circle.grid.3x3"
         case .glassWindow: "tortoise"
+        case .gasPocket: "bubble.left"
         }
     }
 
@@ -50,11 +52,16 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
             "A drawn copper block with nine holes is clamped at the bottom and crushed from the top by the test machine at 8 m/s. Watch the ligaments between the holes yield and the holes squash."
         case .glassWindow:
             "A glass plate with a window cut out, clamped at its base, struck by a steel ball at 8 m/s. After Calculate, open the first-crack milestone and use Slow Down Here to replay it frame by frame."
+        case .gasPocket:
+            "A drawn aluminium block holds a sealed air pocket. A steel ball lands on top; when the wall near the pocket feels 150 MPa, a simplified release adds stored energy to the pocket over 20 µs. Watch the pocket push its walls out and the wall warm up."
         }
     }
 
     public var limitations: String {
-        "2D plane strain, so each round striker is really a long rod seen end on. Cracks follow element edges of the generated mesh, and toughness values are experimental. Numerical results, not physical validation."
+        if self == .gasPocket {
+            return "Simplified release: a typical placeholder energy (1 MJ/kg) added at a steady rate, 30% into the gas and 70% booked as heat in the wall. Real energy accounting, illustrative cause: no chemistry, no shock fronts, no gas flow. 2D plane strain."
+        }
+        return "2D plane strain, so each round striker is really a long rod seen end on. Cracks follow element edges of the generated mesh, and toughness values are experimental. Numerical results, not physical validation."
     }
 
     public func scene() throws -> AssemblyScene {
@@ -150,6 +157,20 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
                      "outline": ["outer": plate, "holes": [window], "meshSize": 0.003],
                      "material": Self.glass, "fracture": Self.glassFracture],
                     Self.steelBall(diameter: 0.012, center: [0, 0.0262], velocity: [0, -8])
+                ]
+            ]
+        case .gasPocket:
+            let block: [[Double]] = [[-0.025, -0.02], [0.025, -0.02], [0.025, 0.02], [-0.025, 0.02]]
+            let pocket = Self.arc(radius: 0.005, from: 0, to: 2 * .pi, count: 24, closed: false).map { [$0[0], $0[1] + 0.004] }
+            document = [
+                "duration": 0.0003,
+                "monitor": "Block with gas pocket",
+                "parts": [
+                    ["name": "Block with gas pocket", "shape": "outline", "center": [0, 0], "support": "clampBottom",
+                     "outline": ["outer": block, "holes": [pocket], "meshSize": 0.002],
+                     "material": ["profile": "aluminum-6061-t6", "elasticOnly": false],
+                     "gasPocket": ["release": ["trigger": "wallStress", "triggerValue": 1.5e8, "duration": 2e-5, "gasShare": 0.3]]],
+                    Self.steelBall(diameter: 0.012, center: [0, 0.0262], velocity: [0, -30])
                 ]
             ]
         }

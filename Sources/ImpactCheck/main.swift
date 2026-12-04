@@ -378,6 +378,11 @@ if CommandLine.arguments.dropFirst().contains("--bend-rig") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--gas-pocket") {
+    try gasPocketCheck()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--taylor-trend") {
     try taylorTrendCheck()
     exit(EXIT_SUCCESS)

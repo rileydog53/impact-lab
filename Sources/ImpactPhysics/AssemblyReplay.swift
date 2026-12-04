@@ -17,6 +17,9 @@ public struct AssemblyReplayBody: Sendable {
     public let cracks: [CrackFace]
     public let fracture: MaterialFractureReading?
     public let pieces: [MaterialPiece]
+    /// Gas pocket heat per reference volume (J/m³): the released energy booked as heat, shared out evenly over
+    /// the triangles touching the pocket wall. Empty for a body without a pocket. Display only.
+    public var pocketHeat: [Double] = []
 }
 
 public struct AssemblyReplayContact: Sendable {

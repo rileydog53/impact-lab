@@ -24,7 +24,7 @@ func showcaseCheck() throws {
         while sim.time < scene.duration - 1e-15, full || steps < 200 {
             require(sim.step(), "\(preset.rawValue): \(sim.failure ?? "step rejected") at \(sim.time) s")
             steps += 1
-            if sim.initialEnergy > 0 { worst = max(worst, abs(sim.energies.total - sim.initialEnergy) / sim.initialEnergy) }
+            if sim.initialEnergy > 0 { worst = max(worst, abs(sim.energies.total - sim.initialEnergy) / (sim.initialEnergy + sim.energies.pocketReleased)) }
             if firstCrack == nil, (0..<sim.bodyCount).contains(where: { (sim.fractureReading($0)?.insertedEdges ?? 0) > 0 }) {
                 firstCrack = sim.time
             }
