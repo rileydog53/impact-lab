@@ -86,4 +86,4 @@ Labels:
 - INFERRED: the excess is the expected size effect of a cohesive crack when the beam is only 20 cohesive lengths deep. LEFM is the limit for very large beams, and published cohesive and size-effect results give peaks well above LEFM at this size. Not tested here: a size series (W = 2× and 4×), which would show the ratio falling toward 1. Each doubling costs about 4–8× the run time.
 - Caution: the 19 contact frames are 30–40 ms apart, and the reaction oscillates about ±10%, so the peak value is uncertain by about that much.
 
-For a user: the peak load of a small notched part is not the material's toughness. Reading it as LEFM toughness would overestimate toughness by about 2× (K scales with P, and the ratio is about 1.5 in load terms). This is a modelling limit, not a solver error; the cracking note does not cover it.
+For a user: the peak load of a small notched part is not the material's toughness. Reading it as LEFM toughness would overestimate toughness K by about 1.5× (K scales with P), or the fracture energy Gc by about 2.2× (Gc scales with K²). This is a modelling limit, not a solver error; the cracking note does not cover it.
