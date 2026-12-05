@@ -4,7 +4,7 @@ import SwiftUI
 /// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
-    case copperFlatten, castIronChip, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+    case copperFlatten, castIronChip, ironShatter, gasPocket, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
 
     var id: String { rawValue }
 
@@ -12,6 +12,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         switch self {
         case .copperFlatten: "Watch copper flatten and heat up"
         case .castIronChip: "Chip the edge off a cast-iron block"
+        case .ironShatter: "Shatter a cast-iron block with a steel slab"
+        case .gasPocket: "Let a gas pocket swell inside a block"
         case .bracketLoad: "Load a bracket until it bends"
         case .glassFirstCrack: "Find where a window cracks first"
         case .glassArch: "Find the weak spot of a glass arch"
@@ -25,6 +27,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         switch self {
         case .copperFlatten: "Steel striker at 150 m/s into a copper block. Heat colours show where the metal warms."
         case .castIronChip: "Chips break away and fly off, drawn as streaks from their calculated speed."
+        case .ironShatter: "Wear-plate slab at 150 m/s, about 80 pieces. Slow to calculate (a few minutes) and the contact is rough."
+        case .gasPocket: "Aluminium block, ball lands on top, stored energy adds pressure. The pocket nearly triples; no cracking."
         case .bracketLoad: "Aluminium L-bracket, stress and heat while it yields."
         case .glassFirstCrack: "Slow motion of the very first crack."
         case .glassArch: "Pieces fly apart once it lets go."
@@ -38,6 +42,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         switch self {
         case .copperFlatten: "flame"
         case .castIronChip: "scissors"
+        case .ironShatter: "burst"
+        case .gasPocket: "bubble.left"
         case .bracketLoad: "l.square"
         case .glassFirstCrack: "tortoise"
         case .glassArch: "archivebox"
@@ -57,6 +63,8 @@ enum StartExample: String, CaseIterable, Identifiable {
             scene.duration = 0.00012
             return (scene, "Steel striker into copper, 150 m/s", .stress)
         case .castIronChip: return (try ShowcasePreset.edgeChip.scene(), ShowcasePreset.edgeChip.rawValue, .stress)
+        case .ironShatter: return (try ShowcasePreset.ironSlabShatter(), "Shatter a cast-iron block with a steel slab", .stress)
+        case .gasPocket: return (try ShowcasePreset.gasPocket.scene(), ShowcasePreset.gasPocket.rawValue, .stress)
         case .bracketLoad: return (try ShowcasePreset.aluminumBracket.scene(), ShowcasePreset.aluminumBracket.rawValue, .stress)
         case .glassFirstCrack: return (try ShowcasePreset.glassWindow.scene(), ShowcasePreset.glassWindow.rawValue, .stress)
         case .glassArch: return (try ShowcasePreset.glassArch.scene(), ShowcasePreset.glassArch.rawValue, .stress)

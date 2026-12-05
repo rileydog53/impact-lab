@@ -57,18 +57,24 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
         case .edgeChip:
             "A drawn grey cast-iron block is clamped at its base. A steel ball hits the top of its right edge and chips break away. Grey iron springs back and cracks without bending, so nothing heats: the small flying pieces are drawn as pale streaks from their calculated speed."
         case .gasPocket:
-            "A drawn aluminium block holds a sealed air pocket. A steel ball lands on top; when the wall near the pocket feels 150 MPa, a simplified release adds stored energy to the pocket over 20 µs. Watch the pocket push its walls out and the wall warm up."
+            "A drawn aluminium block holds a sealed air pocket. A steel ball lands on top; when the wall near the pocket feels 150 MPa, a simplified release adds stored energy to the pocket over 20 µs. Watch the pocket swell to nearly three times its size as the wall bulges and flows outward, and the wall warm up. Cracking is switched off here by design: a gas pocket cannot be combined with fracture yet."
         }
     }
 
     public var limitations: String {
         if self == .gasPocket {
-            return "Simplified release: a typical placeholder energy (1 MJ/kg) added at a steady rate, 30% into the gas and 70% booked as heat in the wall. Real energy accounting, illustrative cause: no chemistry, no shock fronts, no gas flow. 2D plane strain."
+            return "Simplified release: a placeholder stored energy (4 MJ/kg of fill, the 1 MJ/kg default barely moved this wall) added at a steady rate, 60% into the gas and 40% booked as heat in the wall. Real energy accounting, illustrative cause: no chemistry, no shock fronts, no gas flow. 2D plane strain."
         }
         return "2D plane strain, so each round striker is really a long rod seen end on. Cracks follow element edges of the generated mesh, and toughness values are experimental. Numerical results, not physical validation."
     }
 
     public func scene() throws -> AssemblyScene {
+        if self == .laminatedGlass { return try Self.laminatedGlassScene() }
+        return try AssemblyScene.document(try JSONSerialization.data(withJSONObject: try documentObject()))
+    }
+
+    /// The scene as a plain document dictionary (what the scene file holds).
+    func documentObject() throws -> [String: Any] {
         let document: [String: Any]
         switch self {
         case .notchedAcrylicBeam:
@@ -117,7 +123,7 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
                 ]
             ]
         case .laminatedGlass:
-            return try Self.laminatedGlassScene()
+            return [:] // built directly by `scene()`
         case .dogbone:
             // 100 mm coupon: 20 mm wide grip ends, 10 mm wide gauge 40 mm long, 5 mm tapers.
             let half: [[Double]] = [[-0.05, -0.01], [-0.025, -0.01], [-0.02, -0.005], [0.02, -0.005],
@@ -190,13 +196,28 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
                     ["name": "Block with gas pocket", "shape": "outline", "center": [0, 0], "support": "clampBottom",
                      "outline": ["outer": block, "holes": [pocket], "meshSize": 0.002],
                      "material": ["profile": "aluminum-6061-t6", "elasticOnly": false],
-                     "gasPocket": ["release": ["trigger": "wallStress", "triggerValue": 1.5e8, "duration": 2e-5, "gasShare": 0.3]]],
+                     "gasPocket": ["release": ["trigger": "wallStress", "triggerValue": 1.5e8, "duration": 2e-5, "energyPerKilogram": 4e6, "gasShare": 0.6]]],
                     Self.steelBall(diameter: 0.012, center: [0, 0.0262], velocity: [0, -30])
                 ]
             ]
         }
-        let data = try JSONSerialization.data(withJSONObject: document)
-        return try AssemblyScene.document(data)
+        return document
+    }
+
+    /// A copy of the scene Joseph saved as "Chip the edge off a cast-iron block" on 2026-12-05: the same cast-iron block as
+    /// the edge-chip example, hit square-on at 150 m/s by a 50 × 5 mm slab of very hard (wear-plate) steel, which breaks
+    /// the whole block into many pieces. The saved file itself is untouched. Numerically computed; the contact is the
+    /// roughest part (the run reports it), so treat the picture as a rough one.
+    public static func ironSlabShatter() throws -> AssemblyScene {
+        var document: [String: Any] = ["duration": 0.0003, "meshResolution": "x4", "heatSoftening": true, "monitor": "Cast-iron block"]
+        let chip = try ShowcasePreset.edgeChip.documentObject()
+        var parts = chip["parts"] as! [[String: Any]]
+        let slab: [[Double]] = [[-0.025, -0.0025], [0.025, -0.0025], [0.025, 0.0025], [-0.025, 0.0025]]
+        parts[1] = ["name": "Steel slab", "shape": "outline", "center": [0.05274, 0.00036], "velocity": [-150.0, 0.0],
+                    "outline": ["outer": slab],
+                    "material": ["profile": "steel-very-hard-500", "elasticOnly": true]]
+        document["parts"] = parts
+        return try AssemblyScene.document(try JSONSerialization.data(withJSONObject: document))
     }
 
     /// Striker speed (m/s) of the edge-chip example, inside the 150 m/s the showcases stay within.

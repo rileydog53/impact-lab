@@ -210,9 +210,31 @@ private struct LaboratoryTabs: View {
         TabView(selection: $mode) {
             AssemblyLab()
                 .tabItem { Label("Assembly", systemImage: "square.3.layers.3d") }.tag(0)
-            LabView()
-                .tabItem { Label("Verified presets", systemImage: "waveform.path") }.tag(1)
+            VStack(spacing: 0) {
+                ReferenceChecksNote { mode = 0 }
+                LabView()
+            }
+            .tabItem { Label("Reference checks", systemImage: "waveform.path") }.tag(1)
         }
+    }
+}
+
+/// Why this tab exists. These are the small classic setups the test suite compares with hand calculations; they are
+/// gentle (well under 1 m/s) and say nothing about the heat, breakage and fast-impact examples in Assembly.
+private struct ReferenceChecksNote: View {
+    let openAssembly: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.seal").foregroundStyle(assemblyMint)
+            Text("Reference checks: small, slow setups whose numbers are compared with hand calculations in the test suite. They are the checked foundation, not the showpieces. The fast, hot and breaking examples live in Assembly.")
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Open the examples", action: openAssembly).controlSize(.small)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .background(Color(red: 0.055, green: 0.085, blue: 0.116))
+        .foregroundStyle(assemblyInk)
     }
 }
 

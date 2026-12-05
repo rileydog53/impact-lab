@@ -176,5 +176,35 @@ func sceneDocumentsCheck(examples directory: URL) throws {
                      file.lastPathComponent, scene.parts.count, steps, ProcessInfo.processInfo.systemUptime - started,
                      100 * drift, contact ? "yes" : "no"))
     }
+    // Setting issues name the setting, its value and the allowed range, and the clamp fixes exactly those.
+    do {
+        var scene = AssemblyScene.metalImpactExample()
+        require(scene.settingIssues().isEmpty, "a valid scene lists no setting issues")
+        let untouched = scene.clampedToSupportedRanges()
+        require(untouched.scene == scene && untouched.changes.isEmpty, "clamping a valid scene changes nothing")
+        scene.parts[1].velocity.x = 1500
+        scene.parts[0].material.young = 5e12
+        scene.duration = 5
+        let issues = scene.settingIssues()
+        require(issues.count == 3, "three out-of-range settings listed, got \(issues.count)")
+        require(issues.contains { $0.setting == "sideways speed" && $0.value.contains("1500") && $0.allowed.contains("1000") },
+                "the speed issue names the setting, value and range")
+        let clamped = scene.clampedToSupportedRanges()
+        require(clamped.scene.settingIssues().isEmpty, "the clamped scene has no issues left")
+        require(clamped.changes.count == 3, "the clamp reports every change it made")
+        require(clamped.scene.parts[1].velocity.x == 1000, "the speed moved to the nearest allowed value")
+        do { _ = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: 10); require(false, "out-of-range scene must be refused") }
+        catch { require("\(error)".contains("1500") || error.localizedDescription.contains("1500"), "the refusal text names the value: \(error)") }
+        print("Setting issues: named setting, value and range; clamp moves exactly those 3 settings and leaves valid scenes alone")
+    }
+    // The saved-scene copy shipped as a start-screen example builds and runs a few steps.
+    do {
+        let slab = try ShowcasePreset.ironSlabShatter()
+        require(slab.parts.count == 2 && slab.parts[1].velocity.x == -150 && slab.settingIssues().isEmpty, "iron slab example is in range")
+        var simulation = try AssemblySimulation(slab, refinement: slab.resolution.rawValue, stepLimit: 200)
+        for _ in 0..<200 { if !simulation.step() { break } }
+        require(simulation.failure == nil, "iron slab example runs: \(simulation.failure ?? "")")
+        print("Iron slab example: in range, builds, 200 steps without failure")
+    }
     print("\nScene document checks passed")
 }

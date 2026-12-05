@@ -51,6 +51,9 @@ struct AssemblyComparison {
     private(set) var running = false
     private var lastTick: Double?
     var error: String?
+    /// The scene as it would be with every out-of-range number moved to its nearest allowed value, offered by the alert
+    /// after an edit is refused for being out of range. Nil when the refusal was about something else.
+    var clampOffer: AssemblyScene?
     private(set) var selectedPart: UUID?
     private(set) var selectedParts: Set<UUID> = []
     var selectedConnection: UUID?
@@ -256,7 +259,18 @@ struct AssemblyComparison {
             if undoEdits.count > 100 { undoEdits.removeFirst() }
             redoEdits.removeAll()
         }
-        catch { self.error = error.localizedDescription }
+        catch {
+            self.error = error.localizedDescription
+            let clamped = modified.clampedToSupportedRanges().scene
+            clampOffer = clamped != modified && clamped != scene && modified.settingIssues().isEmpty == false ? clamped : nil
+        }
+    }
+
+    /// Applies the offered clamp as one undoable edit.
+    func applyClampOffer() {
+        guard let offer = clampOffer else { return }
+        clampOffer = nil
+        edit("Move Settings Into Range") { $0 = offer }
     }
 
     func undo() { restoreEdit(fromUndo: true) }

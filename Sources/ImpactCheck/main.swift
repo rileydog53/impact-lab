@@ -420,6 +420,11 @@ if CommandLine.arguments.dropFirst().contains("--heat-softening") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--gas-pocket-diag") {
+    try gasPocketDiag()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--playback-pacing") {
     try playbackPacingCheck()
     exit(EXIT_SUCCESS)

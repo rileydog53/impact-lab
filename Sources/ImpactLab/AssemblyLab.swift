@@ -51,7 +51,7 @@ struct AssemblyLab: View {
                 VStack(alignment: .leading, spacing: 10) {
                     AssemblyCanvas(experiment: experiment, field: field, showMesh: showMesh, smooth: smoothFields,
                                    showInitial: showInitial, showVelocity: showVelocity, limit: fieldLimit)
-                        .frame(minHeight: experiment.frame == nil ? 230 : 170, maxHeight: .infinity)
+                        .frame(minHeight: 250, maxHeight: .infinity)
                     indicators
                     trace
                     if experiment.frames.count > 1 { timeline; stepStrip }
@@ -131,8 +131,11 @@ struct AssemblyLab: View {
                 library = false
             }
         }
-        .alert("Assembly", isPresented: Binding(get: { experiment.error != nil }, set: { if !$0 { experiment.error = nil } })) {
-            Button("OK", role: .cancel) {}
+        .alert("Assembly", isPresented: Binding(get: { experiment.error != nil }, set: { if !$0 { experiment.error = nil; experiment.clampOffer = nil } })) {
+            if experiment.clampOffer != nil {
+                Button("Move to Allowed Values") { experiment.applyClampOffer() }
+            }
+            Button(experiment.clampOffer != nil ? "Leave It" : "OK", role: .cancel) {}
         } message: {
             Text(experiment.error ?? "")
         }
@@ -1094,17 +1097,44 @@ struct AssemblyLab: View {
     private func startup() async {
         let args = CommandLine.arguments
         if args.dropFirst().contains(where: { $0.hasPrefix("--") }) { showStart = false }
-        if let index = args.firstIndex(of: "--start-example"), args.indices.contains(index + 1),
-           let example = StartExample(rawValue: args[index + 1]) {
-            // Verification hook: pick a start-screen example, calculate it, and park the replay at a fraction of the run.
-            chooseStart(example)
-            experiment.calculate()
-            for _ in 0..<3000 where experiment.solving || experiment.frames.count < 2 { try? await Task.sleep(for: .milliseconds(100)) }
-            if let at = args.firstIndex(of: "--at"), args.indices.contains(at + 1), let fraction = Double(args[at + 1]) {
-                experiment.seek(to: experiment.playbackStart + fraction * (experiment.playbackDuration - experiment.playbackStart))
+        let named = args.firstIndex(of: "--start-example").flatMap { args.indices.contains($0 + 1) ? StartExample(rawValue: args[$0 + 1]) : nil }
+        let scenePath = args.firstIndex(of: "--run-scene").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+        if named != nil || scenePath != nil {
+            // Verification hook: open a start-screen example, or a scene file (read only, never saved), calculate it, and
+            // park the replay at a fraction of the run. Waits up to 20 minutes for the calculation.
+            if let example = named { chooseStart(example) }
+            else if let path = scenePath {
+                do {
+                    let url = URL(fileURLWithPath: path)
+                    try experiment.load(try AssemblyScene.open(url), title: AssemblyExperiment.fileTitle(url), url: nil)
+                } catch { experiment.error = error.localizedDescription; return }
             }
-            if let named = args.firstIndex(of: "--field"), args.indices.contains(named + 1),
-               let requested = AssemblyField.allCases.first(where: { "\($0)" == args[named + 1] }) { field = requested }
+            experiment.calculate()
+            for _ in 0..<12000 where experiment.solving || experiment.frames.count < 2 { try? await Task.sleep(for: .milliseconds(100)) }
+            if let flag = args.firstIndex(of: "--field"), args.indices.contains(flag + 1),
+               let requested = AssemblyField.allCases.first(where: { "\($0)" == args[flag + 1] }) { field = requested }
+            // `--at 0.3,0.6` parks the replay there; with `--shots DIR` each position is also saved as a window-only PNG.
+            let fractions = args.firstIndex(of: "--at").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+                .map { $0.split(separator: ",").compactMap { Double($0) } } ?? []
+            let shotsDirectory = args.firstIndex(of: "--shots").flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            if shotsDirectory != nil,
+               let window = NSApplication.shared.windows.first(where: { $0.isVisible && $0.title.hasPrefix("Impact Lab") }) {
+                window.setFrame(CGRect(x: 20, y: 30, width: 1500, height: 1000), display: true)
+            }
+            for (n, fraction) in fractions.enumerated() {
+                experiment.seek(to: experiment.playbackStart + fraction * (experiment.playbackDuration - experiment.playbackStart))
+                guard let directory = shotsDirectory else { continue }
+                try? await Task.sleep(for: .milliseconds(1500))
+                if let window = NSApplication.shared.windows.first(where: { $0.isVisible && $0.title.hasPrefix("Impact Lab") }) {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                    process.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", "\(directory)/shot-\(n + 1)-at-\(Int(fraction * 100)).png"]
+                    try? process.run()
+                    process.waitUntilExit()
+                }
+            }
+            if shotsDirectory != nil { exit(EXIT_SUCCESS) }
             NSApplication.shared.activate(ignoringOtherApps: true)
             return
         }
