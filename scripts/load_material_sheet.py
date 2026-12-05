@@ -11,14 +11,14 @@ import csv, re, sys, os, datetime
 
 # sheet name -> app label. Neutral wording, no product names, no weapon or target framing.
 SPEC = {
- "4340 / RHA Steel": ("steel-4340-hardened", "Steel, high-strength (4340)", "High-strength alloy steel (shafts, gears, heavy plate)", "Quenched and tempered, room temperature", "metal", "Two grades combined in one row; strength varies strongly with tempering and plate thickness."),
- "High-Hardness Steel (HHS / AR500)": ("steel-very-hard-500", "Steel, very hard (wear plate)", "Abrasion-resistant steel plate (about 500 Brinell)", "Heat-treated plate, room temperature", "metal", "Two grades combined in one row; values vary with plate thickness and heat treatment."),
+ "RHA Steel (MIL-DTL-12560)": ("steel-4340-hardened", "Steel, high-strength (4340)", "High-strength alloy steel (shafts, gears, heavy plate)", "Quenched and tempered, room temperature", "metal", "Two grades combined in one row; strength varies strongly with tempering and plate thickness."),
+ "Armox 500T (MIL-DTL-46100 HHS)": ("steel-very-hard-500", "Steel, very hard (wear plate)", "Abrasion-resistant steel plate (about 500 Brinell)", "Heat-treated plate, room temperature", "metal", "Two grades combined in one row; values vary with plate thickness and heat treatment."),
  "5083 Aluminum": ("aluminum-5083-h131", "Aluminium (marine, 5083)", "Aluminium-magnesium alloy (ship hulls, tanks)", "H131 temper assumed, room temperature", "metal", "Marine tempers differ slightly."),
  "Tungsten Heavy Alloy (WHA)": ("tungsten-heavy-alloy-93", "Tungsten alloy (heavy)", "Tungsten-nickel-iron sintered alloy (93% tungsten)", "Sintered, room temperature", "metal", "Two-phase composite: the melting value is the binder's; tungsten itself melts near 3695 K."),
  "Lead (Pb)": ("lead-pure", "Lead", "Pure lead", "Room temperature", "metal", "Very soft, creeps and is rate-sensitive at room temperature."),
  "Magnesium (AZ31)": ("magnesium-az31b-h24", "Magnesium (AZ31)", "Magnesium alloy sheet", "H24 temper, room temperature", "metal", "Real magnesium yields differently in pull and push; treated the same here."),
  "Inconel 718": ("nickel-superalloy-718", "Nickel superalloy (718)", "Precipitation-hardened nickel alloy (hot engine parts)", "Solution treated and aged, room temperature", "metal", "Toughness is a representative value."),
- "Boron Carbide (B4C)": ("boron-carbide-hot-pressed", "Ceramic, boron carbide", "Boron carbide technical ceramic", "Hot-pressed, room temperature", "brittle", "Strength listed is flexural; direct tensile strength is lower."),
+ "Boron Carbide (B4C, Hot-Pressed)": ("boron-carbide-hot-pressed", "Ceramic, boron carbide", "Boron carbide technical ceramic", "Hot-pressed, room temperature", "brittle", "Hot-pressed grade. The strength listed is flexural (bending) strength, not direct tensile; direct tensile is lower. Conductivity is the manufacturer value, 90 W/m·K."),
  "Single-Crystal Alumina / Sapphire (alpha-Al2O3)": ("sapphire-alumina-crystal", "Sapphire (crystal alumina)", "Single-crystal aluminium oxide", "Room temperature", "brittle", "Stiffness depends on crystal direction (345-470 GPa); one average value is used."),
  "Tempered Soda-Lime Glass": ("soda-lime-glass-tempered", "Window glass, tempered", "Heat-strengthened soda-lime glass", "Tempered, room temperature", "brittle", "Strength includes the built-in surface squeeze; real tempered glass breaks into small pieces, which this model does not show."),
  "Concrete": ("concrete-normal", "Concrete", "Normal-weight concrete (about 35 MPa when squeezed)", "Cured, room temperature", "brittle", "Strength listed is tensile (pulling apart); concrete is much stronger when squeezed."),
@@ -29,7 +29,7 @@ SPEC = {
  "Kevlar (Aramid)": ("aramid-fibre", "Aramid fibre", "Aromatic polyamide (aramid) fibre", "Along the fibre, room temperature", "soft", "Fibre direction only; a real fabric is far weaker."),
 }
 ENERGETICS = {
- "TNT": "tnt", "C-4 / Comp B": "c4-comp-b", "Smokeless Propellant (Nitrocellulose)": "nitrocellulose-propellant",
+ "TNT": "tnt", "C-4": "c4", "Composition B (Comp B)": "comp-b", "Smokeless Propellant (Nitrocellulose)": "nitrocellulose-propellant",
  "Thermite (Al + Fe2O3)": "thermite", "Li-Ion Battery Pack": "li-ion-pack",
 }
 # columns whose blanks we report (the ones the app uses or a person would expect)
@@ -57,10 +57,13 @@ def main(path, out):
         blanks = [c for c in KEY if not r[c].strip()]
         if name in ENERGETICS:
             en = num(r, "Energy Released (MJ/kg)"); d = num(r, "Density (kg/m^3)")
+            o = lambda c: (str(num(r, c)) if num(r, c) is not None else "nil")
             energy.append(f'        EnergeticRecord(id: {sw(ENERGETICS[name])}, name: {sw(name)}, density: {d if d is not None else "nil"}, '
-                          f'energyReleased: {en if en is not None else "nil"}, status: {sw(r["Provenance Classification"])}, '
+                          f'energyReleased: {en if en is not None else "nil"}, specificHeat: {o("Specific Heat (J/kg*K)")}, '
+                          f'meltingPoint: {o("Melting Point (K)")}, decompositionTemp: {o("Decomposition Temp (K)")}, '
+                          f'thermalConductivity: {o("Thermal Conductivity (W/m·K)")}, status: {sw(r["Provenance Classification"])}, '
                           f'sourceNote: {sw(r["Primary Source & Direct URL"])}),')
-            report.append((name, [c for c in ("Density (kg/m^3)", "Energy Released (MJ/kg)") if not r[c].strip()], "data only"))
+            report.append((name, [c for c in ("Density (kg/m^3)", "Energy Released (MJ/kg)", "Specific Heat (J/kg*K)", "Thermal Conductivity (W/m·K)") if not r[c].strip()], "data only"))
             continue
         if name not in SPEC:
             report.append((name, ["NOT LOADED: no app label mapped for this new row"], "skipped")); continue
@@ -82,7 +85,7 @@ def main(path, out):
             flowtxt = "[" + ", ".join(f"({s}, {round(v, 3)})" for s, v in flow) + "]"
             metals.append(f'    public static let {pid.replace("-", "_")} = metal({args},\n        source: {sw(src)}, url: {sw(url)},\n        evidence: {sw(evidence)},\n        flow: {flowtxt})')
             cp = num(r, "Specific Heat (J/kg*K)")
-            melt = next((num(r, c) for c in ("Solidus (K)", "Melting Point (K)", "Liquidus (K)") if num(r, c) is not None), None)
+            melt = next((num(r, c) for c in ("Melting Point (K)", "Solidus (K)", "Liquidus (K)") if num(r, c) is not None), None)
             if cp is not None and melt is not None:
                 heats.append(f'        {sw(pid)}: MaterialHeat(specificHeat: .init({cp}, "typical value"), melting: .init({melt}, "typical value"),\n'
                              f'            softeningExponent: .init(nil, "not yet sourced"), rateConstant: .init(nil, "not yet sourced"),\n'
@@ -109,6 +112,11 @@ public struct EnergeticRecord: Equatable, Sendable {{
     public let density: Double?
     /// MJ/kg, as given in the sheet. Data only: the gas pocket is the only intended consumer.
     public let energyReleased: Double?
+    /// Unreacted constants, as given: J/(kg·K), K, K, W/(m·K). Blank in the sheet means nil, never 0.
+    public let specificHeat: Double?
+    public let meltingPoint: Double?
+    public let decompositionTemp: Double?
+    public let thermalConductivity: Double?
     public let status: String
     public let sourceNote: String
 }}

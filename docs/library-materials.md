@@ -290,7 +290,7 @@ Sources opened 2026-12-03: Engineering ToolBox specific heat of metals (https://
 
 ## 18. Materials loaded from Joseph's sheet (2026-12-05)
 
-Sixteen materials and five data-only energetics were loaded from Joseph's materials sheet. The sheet was read-only
+Sixteen materials and six data-only energetics were loaded from Joseph's materials sheet. The sheet was read-only
 for us (someone else was still filling it in), so the loader works from a saved copy:
 `data/material-sheet/material-sheet-snapshot-2026-12-05.csv` (loaded rows only, audit-notes column left out).
 
@@ -306,6 +306,6 @@ for us (someone else was still filling it in), so the loader works from a saved 
   sourced estimate, where the sheet has no toughness: polyethylene fibre, aramid fibre).
 - Stored but not used by any run yet: conductivity, expansion, glass transition, softening and decomposition
   temperatures, and all provenance columns (`MaterialProfile.sheetRecords`). "Calibrated failure strain" is empty on purpose.
-- Energetics (TNT, C-4/Comp B, nitrocellulose propellant, thermite, Li-ion pack) are data only
+- Energetics (TNT, C-4, Composition B, nitrocellulose propellant, thermite, Li-ion pack) are data only (density, energy released, and the unreacted heat, conductivity, melting and decomposition numbers the sheet gives; nothing for bulk modulus or shock data yet)
   (`MaterialProfile.energeticData`), not in the Library list; the gas pocket is the only intended consumer.
 - Liquids and oak were not loaded, by decision.

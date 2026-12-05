@@ -1,12 +1,12 @@
 Sheet snapshot 2026-12-05. Rows with empty cells at snapshot time (key columns only):
-- 4340 / RHA Steel [metal]: none
-- High-Hardness Steel (HHS / AR500) [metal]: none
+- RHA Steel (MIL-DTL-12560) [metal]: none
+- Armox 500T (MIL-DTL-46100 HHS) [metal]: none
 - 5083 Aluminum [metal]: none
 - Tungsten Heavy Alloy (WHA) [metal]: none
 - Lead (Pb) [metal]: none
 - Magnesium (AZ31) [metal]: none
 - Inconel 718 [metal]: none
-- Boron Carbide (B4C) [brittle]: Yield Strength (MPa), Thermal Conductivity (W/m·K)
+- Boron Carbide (B4C, Hot-Pressed) [brittle]: Yield Strength (MPa)
 - Single-Crystal Alumina / Sapphire (alpha-Al2O3) [brittle]: Yield Strength (MPa)
 - Tempered Soda-Lime Glass [brittle]: Yield Strength (MPa)
 - Concrete [brittle]: Yield Strength (MPa)
@@ -16,7 +16,8 @@ Sheet snapshot 2026-12-05. Rows with empty cells at snapshot time (key columns o
 - Acrylic (PMMA) [soft]: none
 - Kevlar (Aramid) [soft]: Yield Strength (MPa), Crack Toughness (MPa*m^0.5)
 - TNT [data only]: none
-- C-4 / Comp B [data only]: none
+- C-4 [data only]: none
+- Composition B (Comp B) [data only]: Thermal Conductivity (W/m·K)
 - Smokeless Propellant (Nitrocellulose) [data only]: none
-- Thermite (Al + Fe2O3) [data only]: none
+- Thermite (Al + Fe2O3) [data only]: Thermal Conductivity (W/m·K)
 - Li-Ion Battery Pack [data only]: none

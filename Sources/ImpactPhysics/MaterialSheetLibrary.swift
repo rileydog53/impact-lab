@@ -10,6 +10,11 @@ public struct EnergeticRecord: Equatable, Sendable {
     public let density: Double?
     /// MJ/kg, as given in the sheet. Data only: the gas pocket is the only intended consumer.
     public let energyReleased: Double?
+    /// Unreacted constants, as given: J/(kg·K), K, K, W/(m·K). Blank in the sheet means nil, never 0.
+    public let specificHeat: Double?
+    public let meltingPoint: Double?
+    public let decompositionTemp: Double?
+    public let thermalConductivity: Double?
     public let status: String
     public let sourceNote: String
 }
@@ -53,7 +58,7 @@ extension MaterialProfile {
 
     public static let boron_carbide_hot_pressed = elastic("boron-carbide-hot-pressed", "Ceramic, boron carbide", family: "Boron carbide technical ceramic", condition: "Hot-pressed, room temperature", young: 449.0, density: 2520.0, poisson: 0.17, strength: 350.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://srdata.nist.gov/CeramicDataPortal/scd",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Strength listed is flexural; direct tensile strength is lower.")
+        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Hot-pressed grade. The strength listed is flexural (bending) strength, not direct tensile; direct tensile is lower. Conductivity is the manufacturer value, 90 W/m·K.")
     public static let sapphire_alumina_crystal = elastic("sapphire-alumina-crystal", "Sapphire (crystal alumina)", family: "Single-crystal aluminium oxide", condition: "Room temperature", young: 400.0, density: 3980.0, poisson: 0.25, strength: 400.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.crytur-usa.com/materials/sapphire/",
         evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Stiffness depends on crystal direction (345-470 GPa); one average value is used.")
@@ -277,9 +282,10 @@ extension MaterialProfile {
             "Crack Toughness (MPa*m^0.5)": "3.2",
             "Specific Heat (J/kg*K)": "950",
             "Melting Point (K)": "2718",
+            "Thermal Conductivity (W/m·K)": "90.0",
             "Linear CTE (K⁻¹)": "5.00E-06",
             "Volumetric CTE (K⁻¹)": "1.50E-05",
-            "Thermophysical Ref Temp & Direction": "α: Norbide HP bulk (isotropic; β = 3α); k left blank (wide process/grade spread)",
+            "Thermophysical Ref Temp & Direction": "k: 20 °C (Saint-Gobain Norbide HP TDS); α: Norbide HP bulk (isotropic; β derived = 3α)",
             "Thermophysical Provenance": "Manufacturer TDS",
             "Primary Source & Direct URL": "NIST Structural Ceramics Database portal (https://srdata.nist.gov/CeramicDataPortal/scd) | Thermophysical: Saint-Gobain Norbide PDF (https://www.ceramicsrefractories.saint-gobain.com/sites/hps-mac3-cma-pcr/files/2021-08/HPR-Norbide-Boron-Carbide-TDS.pdf); secondary FabDigit (https://www.fabdigit.com/materials/ceramic-b4c/) | CoorsTek B4C (https://www.coorstek.com/en/materials/boron-carbide/); AZoM B4C (https://www.azom.com/properties.aspx?ArticleID=75)",
             "Provenance Classification": "Representative",
@@ -450,10 +456,11 @@ extension MaterialProfile {
 
     /// Energetic materials: data only, not in the Library list and not used by any run.
     public static let energeticData: [EnergeticRecord] = [
-        EnergeticRecord(id: "tnt", name: "TNT", density: 1654.0, energyReleased: 4.184, status: "Representative", sourceNote: "LLNL Explosives Handbook (standard TNT equivalent)"),
-        EnergeticRecord(id: "c4-comp-b", name: "C-4 / Comp B", density: 1601.0, energyReleased: 5.6, status: "Representative", sourceNote: "LLNL Explosives Handbook (C-4 nominal)"),
-        EnergeticRecord(id: "nitrocellulose-propellant", name: "Smokeless Propellant (Nitrocellulose)", density: 1600.0, energyReleased: 4.0, status: "Representative", sourceNote: "Ballistics handbook (single-base NC)"),
-        EnergeticRecord(id: "thermite", name: "Thermite (Al + Fe2O3)", density: 2500.0, energyReleased: 3.98, status: "Representative", sourceNote: "NIST thermochemistry (stoichiometric Al + Fe2O3; packed density)"),
-        EnergeticRecord(id: "li-ion-pack", name: "Li-Ion Battery Pack", density: 2200.0, energyReleased: 1.5, status: "Assumption", sourceNote: "Battery thermal runaway literature (pack-level total estimate)"),
+        EnergeticRecord(id: "tnt", name: "TNT", density: 1654.0, energyReleased: 4.184, specificHeat: 1125.0, meltingPoint: 354.15, decompositionTemp: 463.15, thermalConductivity: 0.26, status: "Representative", sourceNote: "LLNL Explosives Handbook (standard TNT equivalent) | AIP RSI 2024 (https://pubs.aip.org/aip/rsi/article/95/7/074903/3303946/An-updated-technique-to-obtain-explosive-kinetics); Sandia SITI Cookoff (https://www.osti.gov/servlets/purl/1116169)"),
+        EnergeticRecord(id: "c4", name: "C-4", density: 1601.0, energyReleased: 5.6, specificHeat: 1172.0, meltingPoint: nil, decompositionTemp: 478.15, thermalConductivity: 0.26, status: "Representative", sourceNote: "LLNL Explosives Handbook (C-4 nominal) | Thermtest Asia C-4 (https://thermtestasia.com/material-database); Sandia UCM/MMP Cookoff (https://www.osti.gov/servlets/purl/2563834); Sandia SITI (https://www.osti.gov/servlets/purl/1116169)"),
+        EnergeticRecord(id: "comp-b", name: "Composition B (Comp B)", density: 1717.0, energyReleased: 5.19, specificHeat: 1055.0, meltingPoint: 354.15, decompositionTemp: 418.15, thermalConductivity: nil, status: "Representative", sourceNote: "LLNL Explosives Handbook (Comp B 60/40 RDX/TNT nominal) | Sandia SITI Cookoff (https://www.osti.gov/servlets/purl/1116169) | Sandia UCM/MMP Cookoff (https://www.osti.gov/servlets/purl/2563834)"),
+        EnergeticRecord(id: "nitrocellulose-propellant", name: "Smokeless Propellant (Nitrocellulose)", density: 1600.0, energyReleased: 4.0, specificHeat: 1500.0, meltingPoint: nil, decompositionTemp: 443.15, thermalConductivity: 0.22, status: "Representative", sourceNote: "Ballistics handbook (single-base NC) | FabDigit Cellulose Nitrate (https://www.fabdigit.com/materials/polymer-cn/); Sandia Smokeless Powder Cookoff (https://www.osti.gov/servlets/purl/1784620)"),
+        EnergeticRecord(id: "thermite", name: "Thermite (Al + Fe2O3)", density: 2500.0, energyReleased: 3.98, specificHeat: 713.0, meltingPoint: 933.45, decompositionTemp: nil, thermalConductivity: nil, status: "Representative", sourceNote: "NIST thermochemistry (stoichiometric Al + Fe2O3; packed density) | OSTI Al/Fe2O3 Thermite (https://www.osti.gov/servlets/purl/883812); OSTI Extended Burn Tube (https://www.osti.gov/servlets/purl/1491647)"),
+        EnergeticRecord(id: "li-ion-pack", name: "Li-Ion Battery Pack", density: 2200.0, energyReleased: 1.5, specificHeat: 1040.0, meltingPoint: nil, decompositionTemp: 413.15, thermalConductivity: 0.5, status: "Assumption", sourceNote: "Battery thermal runaway literature (pack-level total estimate) | Sandia LIM1TR Thermal Runaway Guide (https://www.sandia.gov/app/uploads/sites/163/2022/03/LIM1TR_Guide_SAND2021-12281.pdf); Battery Design Cell Cp & k (https://www.batterydesign.net/specific-heat-capacity-of-lithium-ion-cells/); PMC11148029 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11148029/)"),
     ]
 }
