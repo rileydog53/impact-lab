@@ -40,7 +40,16 @@ run_one() {
   echo "::group::$cmd (exit $status)"; tail -40 "ci-out/$name.log"; echo "::endgroup::"
 }
 # CI_TIER=quick (app-UI-only PRs): only the fast checks, a few minutes in all.
-if [ "${CI_TIER:-full}" = quick ]; then
+if [ "${CI_TIER:-full}" = pr ]; then
+  # Fast PR set: sanity checks only (compile/concurrency is covered by the release build step). Full suite runs on main.
+  CHECKS=(
+    "materials|ImpactCheck --materials" "metal-profiles|ImpactCheck --metal-profiles" "fracture-guard|ImpactCheck --fracture-guard"
+    "bulk-viscosity|ImpactCheck --bulk-viscosity" "scene-documents|ImpactCheck --scene-documents" "assembly-replay|ImpactCheck --assembly-replay"
+    "plasticity|ImpactCheck --plasticity" "plate-impact|ImpactCheck --plate-impact" "taylor-trend|ImpactCheck --taylor-trend"
+    "supports-gravity|ImpactCheck --supports-gravity" "layered-bodies|ImpactCheck --layered-bodies quick"
+    "linked-chain|ImpactCheck run docs/scene-examples/linked-chain.json --out ci-out/headless/linked-chain --timeout 600"
+  )
+elif [ "${CI_TIER:-full}" = quick ]; then
   CHECKS=(
     "materials|ImpactCheck --materials" "metal-profiles|ImpactCheck --metal-profiles" "fracture-guard|ImpactCheck --fracture-guard"
     "bulk-viscosity|ImpactCheck --bulk-viscosity" "showcases|ImpactCheck --showcases" "workshop-improvements|ImpactCheck --workshop-improvements"
