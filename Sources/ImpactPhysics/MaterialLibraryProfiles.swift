@@ -6,7 +6,7 @@ import Foundation
 /// Sources and arithmetic: docs/laminate-material-profiles.md and docs/library-materials.md.
 extension MaterialProfile {
     /// Everything the Library offers, in display order.
-    public static let library: [MaterialProfile] = references + [titanium64, brassC260] + everydayMetals + nonMetals
+    public static let library: [MaterialProfile] = references + [titanium64, brassC260] + everydayMetals + nonMetals + addedFromSheet
 
     /// Everyday engineering metals added 2026-11-29: they bend for good.
     public static let everydayMetals: [MaterialProfile] = [steel1045, aluminium7075, aluminium5052, ductileIron,
@@ -50,8 +50,8 @@ extension MaterialProfile {
 
     public var group: Group {
         let key = provenance.referenceID ?? id
-        if Self.brittle.contains(where: { $0.id == key }) { return .brittle }
-        if Self.soft.contains(where: { $0.id == key }) { return .soft }
+        if Self.brittle.contains(where: { $0.id == key }) || Self.addedBrittle.contains(where: { $0.id == key }) { return .brittle }
+        if Self.soft.contains(where: { $0.id == key }) || Self.addedSoft.contains(where: { $0.id == key }) { return .soft }
         return .metals
     }
 
@@ -77,11 +77,11 @@ extension MaterialProfile {
     ]
     // The materials added on 2026-11-25 and 2026-11-29 already carry everyday names.
 
-    static let springsBackIDs: Set<String> = Set(nonMetals.map(\.id))
+    static let springsBackIDs: Set<String> = Set((nonMetals + addedBrittle + addedSoft).map(\.id))
 
     /// A material that only springs back. Its one-point "hardening table" holds the listed breaking strength for
     /// display; the body is always given an elastic response, so the table is never used by the calculation.
-    private static func elastic(_ id: String, _ name: String, family: String, condition: String,
+    static func elastic(_ id: String, _ name: String, family: String, condition: String,
                                 young: Double, density: Double, poisson: Double, strength: Double,
                                 source: String, url: String, evidence: String) -> Self {
         var material = Material(young: young * 1e9, density: density, poisson: poisson)
@@ -93,7 +93,7 @@ extension MaterialProfile {
         ]))
     }
 
-    private static func metal(_ id: String, _ name: String, family: String, condition: String,
+    static func metal(_ id: String, _ name: String, family: String, condition: String,
                               young: Double, density: Double, poisson: Double,
                               source: String, url: String, evidence: String, flow: [(Double, Double)]) -> Self {
         var material = Material(young: young * 1e9, density: density, poisson: poisson)

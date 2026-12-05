@@ -1,0 +1,22 @@
+Sheet snapshot 2026-12-05. Rows with empty cells at snapshot time (key columns only):
+- 4340 / RHA Steel [metal]: none
+- High-Hardness Steel (HHS / AR500) [metal]: none
+- 5083 Aluminum [metal]: none
+- Tungsten Heavy Alloy (WHA) [metal]: none
+- Lead (Pb) [metal]: none
+- Magnesium (AZ31) [metal]: none
+- Inconel 718 [metal]: none
+- Boron Carbide (B4C) [brittle]: Yield Strength (MPa), Thermal Conductivity (W/m·K)
+- Single-Crystal Alumina / Sapphire (alpha-Al2O3) [brittle]: Yield Strength (MPa)
+- Tempered Soda-Lime Glass [brittle]: Yield Strength (MPa)
+- Concrete [brittle]: Yield Strength (MPa)
+- UHMWPE (Dyneema) [soft]: Yield Strength (MPa), Crack Toughness (MPa*m^0.5)
+- Fiberglass (G10 / E-Glass Epoxy) [soft]: Yield Strength (MPa)
+- HDPE [soft]: none
+- Acrylic (PMMA) [soft]: none
+- Kevlar (Aramid) [soft]: Yield Strength (MPa), Crack Toughness (MPa*m^0.5)
+- TNT [data only]: none
+- C-4 / Comp B [data only]: none
+- Smokeless Propellant (Nitrocellulose) [data only]: none
+- Thermite (Al + Fe2O3) [data only]: none
+- Li-Ion Battery Pack [data only]: none

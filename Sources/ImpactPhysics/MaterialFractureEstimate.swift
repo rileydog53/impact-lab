@@ -89,6 +89,15 @@ extension MaterialProfile {
         case "copper-c11000-annealed":
             return .unavailable(reason: "Only copper-alloy values were found (94 MPa√m in one table, 73 for dispersion-strengthened copper), none for annealed C11000, and they disagree.")
         default:
+            // Materials loaded from Joseph's sheet: the sheet's toughness and tensile strength, as given.
+            if let record = Self.sheetRecords[id], let k = Double(record["Crack Toughness (MPa*m^0.5)"] ?? ""),
+               let strength = Double(record["Ultimate Strength (MPa)"] ?? record["Yield Strength (MPa)"] ?? "") {
+                return .available(strength: strength * 1e6, energy: Self.energyRelease(toughness: k * 1e6, material: material),
+                                  source: FractureEstimateSource(
+                                      citation: "Toughness \(k) MPa√m and tensile strength \(strength) MPa as given in Joseph's materials sheet (snapshot \(Self.sheetSnapshotDate); \(record["Provenance Classification"] ?? "representative")); G = K²(1−ν²)/E.",
+                                      url: provenance.source.absoluteString,
+                                      caution: "Representative value from the sheet; real toughness varies with heat, orientation and thickness."))
+            }
             return .unavailable(reason: "No sourced fracture toughness for this material.")
         }
     }

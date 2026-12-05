@@ -32,7 +32,8 @@ func libraryAndForecastCheck() throws {
     } else { require(false, "Glass has a sourced crack estimate") }
 
     // 1b. Everyday engineering materials (2026-11-29): the right group, and every brittle one can crack from sources.
-    require(library.count == 23, "The Library has 23 materials (\(library.count))")
+    require(library.count == 23 + MaterialProfile.addedFromSheet.count, "The Library has 23 earlier materials plus \(MaterialProfile.addedFromSheet.count) from the sheet (\(library.count))")
+    require(library.prefix(23).map(\.id) == MaterialProfile.references.map(\.id) + [MaterialProfile.titanium64, MaterialProfile.brassC260].map(\.id) + MaterialProfile.everydayMetals.map(\.id) + MaterialProfile.nonMetals.map(\.id), "The 23 earlier materials keep their order")
     for profile in MaterialProfile.everydayMetals {
         require(profile.group == .metals && !profile.springsBackOnly, "\(profile.id) is a metal that bends for good")
     }

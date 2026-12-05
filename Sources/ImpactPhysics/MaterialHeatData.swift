@@ -67,7 +67,7 @@ extension MaterialProfile {
     /// Heat data for this material, or nil for glass, ceramics, plastics, rubber, wood and fibre, which do not
     /// bend for good and so would not warm up from bending in this app. A user's copy shows the original's data.
     public var heat: MaterialHeat? {
-        springsBackOnly ? nil : Self.heatData[provenance.referenceID ?? id]
+        springsBackOnly ? nil : (Self.heatData[provenance.referenceID ?? id] ?? Self.sheetHeat[provenance.referenceID ?? id])
     }
 
     private static func celsius(_ value: Double) -> Double { value + 273.15 }
