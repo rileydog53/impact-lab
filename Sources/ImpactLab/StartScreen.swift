@@ -4,13 +4,14 @@ import SwiftUI
 /// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
-    case copperFlatten, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+    case copperFlatten, castIronChip, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
 
     var id: String { rawValue }
 
     var job: String {
         switch self {
         case .copperFlatten: "Watch copper flatten and heat up"
+        case .castIronChip: "Chip the edge off a cast-iron block"
         case .bracketLoad: "Load a bracket until it bends"
         case .glassFirstCrack: "Find where a window cracks first"
         case .glassArch: "Find the weak spot of a glass arch"
@@ -23,6 +24,7 @@ enum StartExample: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .copperFlatten: "Steel striker at 150 m/s into a copper block. Heat colours show where the metal warms."
+        case .castIronChip: "Chips break away and fly off, drawn as streaks from their calculated speed."
         case .bracketLoad: "Aluminium L-bracket, stress and heat while it yields."
         case .glassFirstCrack: "Slow motion of the very first crack."
         case .glassArch: "Pieces fly apart once it lets go."
@@ -35,6 +37,7 @@ enum StartExample: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .copperFlatten: "flame"
+        case .castIronChip: "scissors"
         case .bracketLoad: "l.square"
         case .glassFirstCrack: "tortoise"
         case .glassArch: "archivebox"
@@ -53,6 +56,7 @@ enum StartExample: String, CaseIterable, Identifiable {
             scene.parts[1].velocity.x = 150
             scene.duration = 0.00012
             return (scene, "Steel striker into copper, 150 m/s", .stress)
+        case .castIronChip: return (try ShowcasePreset.edgeChip.scene(), ShowcasePreset.edgeChip.rawValue, .stress)
         case .bracketLoad: return (try ShowcasePreset.aluminumBracket.scene(), ShowcasePreset.aluminumBracket.rawValue, .stress)
         case .glassFirstCrack: return (try ShowcasePreset.glassWindow.scene(), ShowcasePreset.glassWindow.rawValue, .stress)
         case .glassArch: return (try ShowcasePreset.glassArch.scene(), ShowcasePreset.glassArch.rawValue, .stress)
