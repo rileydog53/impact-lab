@@ -986,13 +986,13 @@ struct AssemblyCanvas: View {
             }
             for (id, path) in paths {
                 let hue = Double((id &* 2654435761) & 0xffff) / 65535
-                context.fill(path, with: .color(Color(hue: hue, saturation: 0.55, brightness: 1).opacity(0.22)))
+                context.fill(path, with: .color(Color(hue: hue, saturation: 0.7, brightness: 1).opacity(0.5)))
             }
         }
         for spark in FragmentSparks.sparks(in: state, melting: IllustrativeHeating.melting(body)) {
             let head = projection.screen(spark.position)
             let direction = spark.velocity / spark.speed
-            let length = min(48.0, 4 + 0.35 * spark.speed)
+            let length = min(80.0, 10 + 0.9 * spark.speed)
             let tail = CGPoint(x: head.x - direction.x * length, y: head.y + direction.y * length)
             // A piece with no calculated temperature (no heat data, or Heat softening off) is plain debris: pale, not glowing.
             let c = FieldColormap.heat.color(0.35 + 0.65 * spark.glow)
@@ -1003,9 +1003,9 @@ struct AssemblyCanvas: View {
                 let to = CGPoint(x: tail.x + (head.x - tail.x) * b, y: tail.y + (head.y - tail.y) * b)
                 context.stroke(Path { $0.move(to: from); $0.addLine(to: to) },
                                with: .color(colour.opacity(0.2 + 0.2 * Double(step + 1))),
-                               style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                               style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
             }
-            context.fill(Path(ellipseIn: CGRect(x: head.x - 2, y: head.y - 2, width: 4, height: 4)), with: .color(colour))
+            context.fill(Path(ellipseIn: CGRect(x: head.x - 3, y: head.y - 3, width: 6, height: 6)), with: .color(colour))
         }
     }
 

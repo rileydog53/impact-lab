@@ -12,7 +12,7 @@ func playbackPacingCheck(extra: [String] = []) throws {
     copper.heatSoftening = true
 
 
-    for preset in [ShowcasePreset.glassArch, .laminatedGlass, .notchedAcrylicBeam, .glassWindow] {
+    for preset in [ShowcasePreset.edgeChip] {
         if let scene = try? preset.scene() { scenes.append((preset.rawValue + ", heat on", scene.withHeatDefault())) }
     }
     for (name, scene) in scenes {

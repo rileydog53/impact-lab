@@ -20,6 +20,7 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
     case perforatedBlock = "Perforated copper block"
     case glassWindow = "First crack, slow motion"
     case gasPocket = "Gas pocket expanding inside a block"
+    case edgeChip = "Chip the edge off a cast-iron block"
 
     public var id: Self { self }
 
@@ -33,6 +34,7 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
         case .perforatedBlock: "circle.grid.3x3"
         case .glassWindow: "tortoise"
         case .gasPocket: "bubble.left"
+        case .edgeChip: "scissors"
         }
     }
 
@@ -52,6 +54,8 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
             "A drawn copper block with nine holes is clamped at the bottom and crushed from the top by the test machine at 8 m/s. Watch the ligaments between the holes yield and the holes squash."
         case .glassWindow:
             "A glass plate with a window cut out, clamped at its base, struck by a steel ball at 8 m/s. After Calculate, open the first-crack milestone and use Slow Down Here to replay it frame by frame."
+        case .edgeChip:
+            "A drawn grey cast-iron block is clamped at its base. A steel ball hits the top of its right edge and chips break away. Grey iron springs back and cracks without bending, so nothing heats: the small flying pieces are drawn as pale streaks from their calculated speed."
         case .gasPocket:
             "A drawn aluminium block holds a sealed air pocket. A steel ball lands on top; when the wall near the pocket feels 150 MPa, a simplified release adds stored energy to the pocket over 20 µs. Watch the pocket push its walls out and the wall warm up."
         }
@@ -159,6 +163,23 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
                     Self.steelBall(diameter: 0.012, center: [0, 0.0262], velocity: [0, -8])
                 ]
             ]
+        case .edgeChip:
+            let block: [[Double]] = [[-0.025, -0.02], [0.025, -0.02], [0.025, 0.02], [-0.025, 0.02]]
+            document = [
+                "duration": 0.0003, "meshResolution": "x4",
+                "monitor": "Cast-iron block",
+                "parts": [
+                    ["name": "Cast-iron block", "shape": "outline", "center": [0, 0], "support": "clampBottom",
+                     "outline": ["outer": block, "meshSize": 0.0015],
+                     "material": ["profile": "grey-iron-class30", "elasticOnly": true],
+                     "fracture": ["strength": 2.31e8, "energy": 2118,
+                                  "energySource": ["status": "estimated",
+                                                   "citation": "Class 30 grey iron: tensile strength 231 MPa and K_IC 15 MPa√m from the materials sheet (MakeItFrom, Matmatch, Wikipedia); G = K²(1−ν²)/E.",
+                                                   "url": "https://www.makeitfrom.com/material-properties/ASTM-Grade-30-or-200-ISO-200-EN-JL-1030-F12101-Grey-Cast-Iron",
+                                                   "caution": "Experimental; grey iron toughness varies with flake size and section. Cracks follow mesh edges."]]],
+                    Self.steelBall(diameter: 0.010, center: [0.0305, 0.0135], velocity: [-Self.edgeChipSpeed, 0])
+                ]
+            ]
         case .gasPocket:
             let block: [[Double]] = [[-0.025, -0.02], [0.025, -0.02], [0.025, 0.02], [-0.025, 0.02]]
             let pocket = Self.arc(radius: 0.005, from: 0, to: 2 * .pi, count: 24, closed: false).map { [$0[0], $0[1] + 0.004] }
@@ -177,6 +198,9 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
         let data = try JSONSerialization.data(withJSONObject: document)
         return try AssemblyScene.document(data)
     }
+
+    /// Striker speed (m/s) of the edge-chip example, inside the 150 m/s the showcases stay within.
+    static var edgeChipSpeed: Double { 60 }
 
     // MARK: Materials
 
