@@ -7,7 +7,7 @@ struct SmoothFieldLegend: View {
     let limit: Double
 
     var body: some View {
-        let map: FieldColormap = field.signed ? .diverging : .sequential
+        let map: FieldColormap = field.usesHeatColours ? .heat : field.signed ? .diverging : .sequential
         let stops = (0...16).map { i -> Color in
             let c = map.color(Double(i) / 16)
             return Color(red: c.x, green: c.y, blue: c.z)

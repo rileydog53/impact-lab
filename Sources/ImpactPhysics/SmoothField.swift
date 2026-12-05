@@ -156,6 +156,13 @@ public extension Body {
 public enum FieldColormap: Sendable {
     case sequential
     case diverging
+    /// Heat view: cool slate, through dull red and orange, to yellow and white-hot. Display convention, not a
+    /// radiometric black-body table; it only needs to read as "hotter is brighter".
+    case heat
+
+    private static let heatStops: [SIMD3<Double>] = [
+        0x2a3a4d, 0x4a3350, 0x8a2a3a, 0xcc3a22, 0xf2701c, 0xffa726, 0xffd75e, 0xfff4c2, 0xffffff,
+    ].map(rgb)
 
     private static let viridis: [SIMD3<Double>] = [
         0x440154, 0x482878, 0x3e4989, 0x31688e, 0x26828e, 0x1f9e89, 0x35b779, 0x6dcd59, 0xb4de2c, 0xfde725,
@@ -170,7 +177,7 @@ public enum FieldColormap: Sendable {
 
     /// `t` in 0...1 (clamped). Returns sRGB components 0...1.
     public func color(_ t: Double) -> SIMD3<Double> {
-        let stops = self == .sequential ? Self.viridis : Self.rdbu
+        let stops = self == .sequential ? Self.viridis : self == .heat ? Self.heatStops : Self.rdbu
         let x = min(1, max(0, t.isNaN ? 0 : t)) * Double(stops.count - 1)
         let i = min(stops.count - 2, Int(x))
         return stops[i] + (x - Double(i)) * (stops[i + 1] - stops[i])

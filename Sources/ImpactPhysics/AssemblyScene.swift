@@ -520,6 +520,14 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
     /// is stronger. nil (absent on disk) keeps it off, bit for bit as before; true switches it on. Copper only for now.
     public var heatSoftening: Bool?
     public var heatSofteningOn: Bool { heatSoftening == true }
+
+    /// Heat softening on by default for experiments built inside the app (Joseph, 2026-12-05). A scene that already
+    /// states a setting, and every scene opened from a file, keeps it: only an unset value becomes on.
+    public func withHeatDefault() -> Self {
+        var copy = self
+        if copy.heatSoftening == nil { copy.heatSoftening = true }
+        return copy
+    }
     public static let standardGravity = 9.80665
     public var monitor: UUID?
     public var relativeTo: UUID?

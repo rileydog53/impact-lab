@@ -109,6 +109,19 @@ struct AssemblyComparison {
         let list = playbackFrames
         return list.indices.contains(frameIndex) ? list[frameIndex] : nil
     }
+    @ObservationIgnored private var heatPeakCache: (frames: Int, value: Double)?
+    /// Largest warming above room (°C) of any triangle in any recorded frame, so the heat colours keep one scale
+    /// from the first frame to the last. At least 1 °C so a barely-warmed run is not blown up into noise.
+    var runHeatPeak: Double {
+        let list = frames
+        if let cache = heatPeakCache, cache.frames == list.count { return cache.value }
+        var peak = 1.0
+        for frame in list {
+            for body in frame.bodies { peak = max(peak, AssemblyField.temperature.values(body).max() ?? 0) }
+        }
+        heatPeakCache = (list.count, peak)
+        return peak
+    }
     var playbackStart: Double { playbackFrames.first?.time ?? 0 }
     var playbackDuration: Double { playbackFrames.last?.time ?? 0 }
     var canSlowDown: Bool { rewind != nil && frames.count > 1 && !solving && !slowing }

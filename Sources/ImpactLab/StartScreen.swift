@@ -1,0 +1,107 @@
+import ImpactPhysics
+import SwiftUI
+
+/// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
+/// it is one of the existing examples, with its own limits notes in the workshop.
+enum StartExample: String, CaseIterable, Identifiable {
+    case copperFlatten, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+
+    var id: String { rawValue }
+
+    var job: String {
+        switch self {
+        case .copperFlatten: "Watch copper flatten and heat up"
+        case .bracketLoad: "Load a bracket until it bends"
+        case .glassFirstCrack: "Find where a window cracks first"
+        case .glassArch: "Find the weak spot of a glass arch"
+        case .beamBreak: "Bend a notched beam until it breaks"
+        case .barStretch: "Stretch a test bar until it fails"
+        case .rubberBall: "Drop a rubber ball on a steel bench"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .copperFlatten: "Steel striker at 150 m/s into a copper block. Heat colours show where the metal warms."
+        case .bracketLoad: "Aluminium L-bracket, stress and heat while it yields."
+        case .glassFirstCrack: "Slow motion of the very first crack."
+        case .glassArch: "Pieces fly apart once it lets go."
+        case .beamBreak: "Notched acrylic beam, crack and flying fragments."
+        case .barStretch: "Dogbone tension test, neck and fracture."
+        case .rubberBall: "A soft, bouncy case with no damage."
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .copperFlatten: "flame"
+        case .bracketLoad: "l.square"
+        case .glassFirstCrack: "tortoise"
+        case .glassArch: "archivebox"
+        case .beamBreak: "line.diagonal"
+        case .barStretch: "arrow.left.and.right"
+        case .rubberBall: "circle"
+        }
+    }
+
+    /// The scene, and the result view to open it in.
+    func scene() throws -> (scene: AssemblyScene, title: String, field: AssemblyField) {
+        switch self {
+        case .copperFlatten:
+            // The library example is a gentle 24 m/s tap that barely warms the copper; this one is a hard hit.
+            var scene = AssemblyScene.metalImpactExample()
+            scene.parts[1].velocity.x = 150
+            scene.duration = 0.00012
+            return (scene, "Steel striker into copper, 150 m/s", .stress)
+        case .bracketLoad: return (try ShowcasePreset.aluminumBracket.scene(), ShowcasePreset.aluminumBracket.rawValue, .stress)
+        case .glassFirstCrack: return (try ShowcasePreset.glassWindow.scene(), ShowcasePreset.glassWindow.rawValue, .stress)
+        case .glassArch: return (try ShowcasePreset.glassArch.scene(), ShowcasePreset.glassArch.rawValue, .stress)
+        case .beamBreak: return (try ShowcasePreset.notchedAcrylicBeam.scene(), ShowcasePreset.notchedAcrylicBeam.rawValue, .stress)
+        case .barStretch: return (try ShowcasePreset.dogbone.scene(), ShowcasePreset.dogbone.rawValue, .stress)
+        case .rubberBall: return (try RealLabExample.rubber_ball_drop.scene(), RealLabExample.rubber_ball_drop.rawValue, .stress)
+        }
+    }
+}
+
+struct StartScreen: View {
+    let chosen: StartExample?
+    let choose: (StartExample) -> Void
+    let fire: () -> Void
+    let skip: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Pick an example, then press Fire").font(.title2.weight(.semibold))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10)], spacing: 10) {
+                ForEach(StartExample.allCases) { example in
+                    Button { choose(example) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Image(systemName: example.icon).font(.title3).foregroundStyle(assemblyAmber)
+                            Text(example.job).font(.callout.weight(.semibold)).multilineTextAlignment(.leading)
+                            Text(example.detail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+                        .padding(10)
+                        .background(assemblyPanel, in: RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(chosen == example ? assemblyMint : assemblyInk.opacity(0.15),
+                                                                           lineWidth: chosen == example ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(example.job)
+                    .accessibilityHint(example.detail)
+                }
+            }
+            HStack(spacing: 14) {
+                Button(action: fire) {
+                    Label("Fire", systemImage: "play.fill").font(.title3.weight(.bold)).padding(.horizontal, 22).padding(.vertical, 4)
+                }
+                .buttonStyle(.borderedProminent).tint(assemblyAmber).disabled(chosen == nil)
+                Button("Open the workshop instead", action: skip).buttonStyle(.link)
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: 760)
+        .background(Color(red: 0.055, green: 0.085, blue: 0.116).opacity(0.97), in: RoundedRectangle(cornerRadius: 14))
+        .shadow(radius: 20)
+    }
+}

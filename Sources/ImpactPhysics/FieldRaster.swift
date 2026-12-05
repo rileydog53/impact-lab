@@ -14,23 +14,27 @@ public enum FieldRaster {
 
     /// `nodes` are screen/pixel-space points (y down); `scale` is pixels per unit.
     public static func render(screen nodes: [CGPoint], triangles: [SIMD3<Int>], corners: [SIMD3<Double>],
-                       limit: Double, signed: Bool, scale: CGFloat) -> Output? {
+                       limit: Double, signed: Bool, scale: CGFloat, map override: FieldColormap? = nil) -> Output? {
         guard !triangles.isEmpty, scale > 0 else { return nil }
         var minX = CGFloat.infinity, minY = CGFloat.infinity, maxX = -CGFloat.infinity, maxY = -CGFloat.infinity
-        for t in triangles { for n in [t.x, t.y, t.z] {
-            minX = min(minX, nodes[n].x); maxX = max(maxX, nodes[n].x)
-            minY = min(minY, nodes[n].y); maxY = max(maxY, nodes[n].y)
-        } }
+        for t in triangles {
+            let a = nodes[t.x], b = nodes[t.y], c = nodes[t.z]
+            minX = min(minX, a.x, b.x, c.x); maxX = max(maxX, a.x, b.x, c.x)
+            minY = min(minY, a.y, b.y, c.y); maxY = max(maxY, a.y, b.y, c.y)
+        }
         let rect = CGRect(x: floor(minX), y: floor(minY), width: ceil(maxX - floor(minX)) + 1, height: ceil(maxY - floor(minY)) + 1)
         let width = Int(rect.width * scale), height = Int(rect.height * scale)
         guard width > 0, height > 0, width * height < 36_000_000 else { return nil }
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let map: FieldColormap = signed ? .diverging : .sequential
+        pixels.withUnsafeMutableBytes { raw in
+        let out = raw.bindMemory(to: UInt8.self).baseAddress!
+        let map: FieldColormap = override ?? (signed ? .diverging : .sequential)
         // 256-entry lookup keeps the pixel loop cheap.
         let lut: [(UInt8, UInt8, UInt8)] = (0..<256).map { i in
             let c = map.color(Double(i) / 255)
             return (UInt8(c.x * 255 + 0.5), UInt8(c.y * 255 + 0.5), UInt8(c.z * 255 + 0.5))
         }
+        let table = lut.map { UInt32($0.0) | UInt32($0.1) << 8 | UInt32($0.2) << 16 | 0xff00_0000 }
         let eps = -0.002   // slight overdraw so neighbouring triangles leave no seams
         for (ti, t) in triangles.enumerated() {
             let p0 = nodes[t.x], p1 = nodes[t.y], p2 = nodes[t.z]
@@ -44,21 +48,30 @@ public enum FieldRaster {
             guard x0 <= x1, y0 <= y1 else { continue }
             let v = corners[ti]
             let lo = signed ? -limit : 0
+            let span = signed ? 2 * limit : limit
+            // Barycentric coordinates are linear in the pixel centre, so step them instead of recomputing.
+            let inv = 1 / det
+            let d0x = (by - cy) * inv, d0y = (cx - bx) * inv
+            let d1x = (cy - ay) * inv, d1y = (ax - cx) * inv
+            let e0 = (-cx * d0x - cy * d0y), e1 = (-cx * d1x - cy * d1y)
             for y in y0...y1 {
                 let py = Double(y) + 0.5
-                for x in x0...x1 {
-                    let px = Double(x) + 0.5
-                    let l0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / det
-                    let l1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / det
+                var l0 = d0x * (Double(x0) + 0.5) + d0y * py + e0
+                var l1 = d1x * (Double(x0) + 0.5) + d1y * py + e1
+                var row = out + (y * width + x0) * 4
+                for _ in x0...x1 {
                     let l2 = 1 - l0 - l1
-                    guard l0 >= eps, l1 >= eps, l2 >= eps else { continue }
-                    let value = l0 * v.x + l1 * v.y + l2 * v.z
-                    let u = limit > 0 ? (value - lo) / (signed ? 2 * limit : limit) : 0
-                    let c = lut[Int(min(1, max(0, u.isNaN ? 0 : u)) * 255 + 0.5)]
-                    let o = (y * width + x) * 4
-                    pixels[o] = c.0; pixels[o + 1] = c.1; pixels[o + 2] = c.2; pixels[o + 3] = 255
+                    if l0 >= eps, l1 >= eps, l2 >= eps {
+                        let value = l0 * v.x + l1 * v.y + l2 * v.z
+                        let u = limit > 0 ? (value - lo) / span : 0
+                        let c = table[Int(min(1, max(0, u.isNaN ? 0 : u)) * 255 + 0.5)]
+                        UnsafeMutableRawPointer(row).storeBytes(of: c, as: UInt32.self)
+                    }
+                    l0 += d0x; l1 += d1x
+                    row += 4
                 }
             }
+        }
         }
         let data = Data(pixels) as CFData
         guard let provider = CGDataProvider(data: data),

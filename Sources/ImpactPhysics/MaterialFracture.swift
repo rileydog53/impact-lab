@@ -44,6 +44,8 @@ public struct MaterialPiece: Identifiable, Sendable {
     public let id: Int
     public let mass: Double
     public let center, velocity: Point
+    /// Mass-weighted mean temperature (K) of the piece's triangles when heat softening is on, else nil.
+    public var temperature: Double? = nil
 }
 
 private struct Components {
@@ -599,8 +601,9 @@ package struct MaterialFracture: Sendable {
         }
     }
 
-    func pieceMotion(_ body: Body) -> [MaterialPiece] {
+    func pieceMotion(_ body: Body, temperatures: [Double] = []) -> [MaterialPiece] {
         var totals: [Int: (mass: Double, center: Point, momentum: Point)] = [:]
+        var heat: [Int: (mass: Double, kelvin: Double)] = [:]
         for (element, id) in pieces.enumerated() {
             let triangle = body.mesh.elements[element]
             let mass = (elementMaterials?[element].density ?? density) * triangle.area / 3
@@ -611,12 +614,22 @@ package struct MaterialFracture: Sendable {
                 sum.momentum += mass * body.velocity[node]
             }
             totals[id] = sum
+            if temperatures.count == pieces.count {
+                let share = mass * 3
+                let h = heat[id] ?? (0, 0)
+                heat[id] = (h.mass + share, h.kelvin + share * temperatures[element])
+            }
         }
         return totals.keys.sorted().map { id in
             let total = totals[id]!
-            return MaterialPiece(id: id, mass: total.mass, center: total.center / total.mass, velocity: total.momentum / total.mass)
+            var piece = MaterialPiece(id: id, mass: total.mass, center: total.center / total.mass, velocity: total.momentum / total.mass)
+            if let h = heat[id], h.mass > 0 { piece.temperature = h.kelvin / h.mass }
+            return piece
         }
     }
+
+    /// The piece each triangle belongs to (root triangle index), for drawing fragments apart.
+    var elementPieces: [Int] { pieces }
 
     package func contactTrack(_ corners: SIMD3<Int>, at positions: [Point]) -> ContactFeatureTrack {
         let node = cornerNodes[corners.x], a = cornerNodes[corners.y], b = cornerNodes[corners.z]
