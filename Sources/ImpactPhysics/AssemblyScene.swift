@@ -594,7 +594,10 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
               Set(gauges?.map(\.id) ?? []).count == (gauges?.count ?? 0),
               gauges?.allSatisfy({ $0.isValid && ids.contains($0.body) }) ?? true,
               parts.allSatisfy({ $0.isValid(resolution: $0.refinement ?? resolution) }), connections.allSatisfy({ $0.isValid && ids.contains($0.first) && ids.contains($0.second) })
-        else { throw AssemblyError.invalidSettings }
+        else {
+            let issues = settingIssues()
+            throw issues.isEmpty ? AssemblyError.invalidSettings : AssemblyError.settings(issues)
+        }
     }
 
     public func save(to url: URL) throws {
@@ -611,6 +614,8 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
 
 enum AssemblyError: LocalizedError {
     case invalidSettings
+    /// Settings outside their ranges, each named with its value and the allowed range.
+    case settings([SettingIssue])
     case overlap(String, String)
     case coincidentAnchors(Int)
     case gaugeOutsideMaterial(String)
@@ -622,6 +627,9 @@ enum AssemblyError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidSettings: "Assembly settings are outside the supported ranges."
+        case .settings(let issues):
+            "These settings are outside what the app accepts:\n" + issues.prefix(8).map { "• " + $0.text }.joined(separator: "\n")
+                + (issues.count > 8 ? "\n…and \(issues.count - 8) more." : "")
         case .overlap(let a, let b): "\(a) and \(b) overlap or touch at the start. Leave a small clearance."
         case .coincidentAnchors(let index): "Connection \(index + 1) needs at least 0.5 mm between its start anchors."
         case .gaugeOutsideMaterial(let name): "\(name) must be inside its body's reference material."

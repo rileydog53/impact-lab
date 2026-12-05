@@ -745,6 +745,9 @@ extension AssemblyScene {
         catch AssemblyError.invalidSettings {
             throw SceneDocumentError(issues: ["The scene is outside the supported ranges."])
         }
+        catch AssemblyError.settings(let found) {
+            throw SceneDocumentError(issues: found.map(\.text))
+        }
         return scene
     }
 }

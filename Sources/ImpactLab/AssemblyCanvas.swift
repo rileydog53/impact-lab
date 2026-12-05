@@ -211,7 +211,7 @@ private struct AssemblyCamera {
         center = (upper + lower) / 2
         let span = upper - lower
         scale = Self.boundedScale(min(max(1, size.width - 80) / max(0.001, span.x),
-                                     max(1, size.height - 96) / max(0.001, span.y)))
+                                     max(1, size.height - 130) / max(0.001, span.y)))
         center.y += 10 / scale
     }
 
