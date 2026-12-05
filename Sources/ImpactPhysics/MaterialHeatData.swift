@@ -27,9 +27,23 @@ public struct MaterialHeat: Equatable, Sendable {
     public let rateConstant: Value
     /// Taylor-Quinney fraction: the share of bending work that turns into heat, for stage H2.
     public let heatFraction: Value
+    /// Johnson-Cook softening fit, with the reference and melting temperatures THAT fit used. These can differ from
+    /// the Library's "starts to melt" value (copper: the fit used 1356 K, the Library says 1065 °C = 1338 K).
+    public let softening: Softening?
     public let sourceName: String
     public let source: URL
     public let note: String
+
+    public struct Softening: Equatable, Sendable {
+        public let exponent: Double
+        public let rateConstant: Double
+        /// T0 of the fit, kelvin.
+        public let referenceTemperature: Double
+        /// Tm of the fit, kelvin.
+        public let meltingTemperature: Double
+        /// Whether the "Heat softening" switch does anything for this material yet. Only copper for now.
+        public let isEnabled: Bool
+    }
 
     /// Room temperature the Library values describe, kelvin (Banerjee 2005 uses T0 = 294 K).
     public static let referenceTemperature = 294.0
@@ -60,11 +74,15 @@ extension MaterialProfile {
 
     private static func heat(cp: Double, _ cpStatus: String, meltsC: Double, _ meltStatus: String,
                              m: Double? = nil, c: Double? = nil, _ jcStatus: String = "not yet sourced",
+                             fitMeltingK: Double? = nil, enabled: Bool = false,
                              source: String, url: String, note: String) -> MaterialHeat {
         MaterialHeat(specificHeat: .init(cp, cpStatus), melting: .init(celsius(meltsC), meltStatus),
                      softeningExponent: .init(m, m == nil ? "not yet sourced" : jcStatus),
                      rateConstant: .init(c, c == nil ? "not yet sourced" : jcStatus),
                      heatFraction: MaterialHeat.assumedHeatFraction,
+                     softening: (m != nil && c != nil && fitMeltingK != nil)
+                         ? .init(exponent: m!, rateConstant: c!, referenceTemperature: MaterialHeat.referenceTemperature,
+                                 meltingTemperature: fitMeltingK!, isEnabled: enabled) : nil,
                      sourceName: source, source: URL(string: url)!, note: note)
     }
 
@@ -74,10 +92,10 @@ extension MaterialProfile {
 
     static let heatData: [String: MaterialHeat] = [
         "structural-steel-a36": heat(cp: 478, "typical value", meltsC: 1425, "typical value",
-            m: 1.00, c: 0.022, "estimated", source: toolbox, url: toolboxURL,
+            m: 1.00, c: 0.022, "estimated", fitMeltingK: 1811, source: toolbox, url: toolboxURL,
             note: steelNote + " Softening constants are Johnson and Cook's 1983 values for 1006 steel, a close mild-steel relative."),
         "steel-1045-hot-rolled": heat(cp: 478, "typical value", meltsC: 1425, "typical value",
-            m: 1.00, c: 0.022, "estimated", source: toolbox, url: toolboxURL,
+            m: 1.00, c: 0.022, "estimated", fitMeltingK: 1811, source: toolbox, url: toolboxURL,
             note: steelNote + " Softening constants borrowed from 1006 steel (Johnson and Cook 1983); 1045 has more carbon, so treat them as a rough guide."),
         "stainless-304-annealed": heat(cp: 500, "typical value", meltsC: 1400, "typical value",
             source: "Wikipedia SAE 304 stainless steel", url: "https://en.wikipedia.org/wiki/SAE_304_stainless_steel",
@@ -92,7 +110,7 @@ extension MaterialProfile {
             source: "Wikipedia 5052 aluminium alloy; Engineering ToolBox", url: "https://en.wikipedia.org/wiki/5052_aluminium_alloy",
             note: "Specific heat 880 J/kg·K (Wikipedia 5052; general aluminium 897-910). Starts to melt at 607 °C from one source; MISUMI lists aluminium alloys at 640 °C."),
         "copper-c11000-annealed": heat(cp: 385, "sourced", meltsC: 1065, "sourced",
-            m: 1.09, c: 0.025, "sourced", source: "Copper Development Association C11000; Johnson and Cook 1983",
+            m: 1.09, c: 0.025, "sourced", fitMeltingK: 1356, enabled: true, source: "Copper Development Association C11000; Johnson and Cook 1983",
             url: "https://alloys.copper.org/alloy/C11000",
             note: "Specific heat 0.092 Btu/lb·°F = 385 J/kg·K (CDA; Wikipedia 385, HyperPhysics 386). Starts to melt at 1065 °C, fully at 1083 °C (CDA; pure copper 1084-1085 °C elsewhere). Softening constants for OFHC copper from Johnson and Cook 1983, repeated by Banerjee 2005."),
         "brass-c26000-annealed": heat(cp: 377, "sourced", meltsC: 916, "sourced",

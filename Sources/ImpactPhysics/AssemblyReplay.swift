@@ -17,6 +17,8 @@ public struct AssemblyReplayBody: Sendable {
     public let cracks: [CrackFace]
     public let fracture: MaterialFractureReading?
     public let pieces: [MaterialPiece]
+    /// Temperature of each element (K) when heat softening is on; empty otherwise.
+    public var temperature: [Double] = []
     /// Gas pocket heat per reference volume (J/m³): the released energy booked as heat, shared out evenly over
     /// the triangles touching the pocket wall. Empty for a body without a pocket. Display only.
     public var pocketHeat: [Double] = []
@@ -44,7 +46,7 @@ public struct AssemblyReplayFrame: Sendable {
     var fieldPayloadBytes: Int {
         bodies.reduce(0) { total, item in
             total + (item.body.position.count + item.body.velocity.count) * MemoryLayout<Point>.stride
-                + (item.strain.count + item.plasticStrain.count + item.plasticWork.count + item.dissipation.count + item.damage.count) * MemoryLayout<Double>.stride
+                + (item.strain.count + item.plasticStrain.count + item.plasticWork.count + item.dissipation.count + item.damage.count + item.temperature.count) * MemoryLayout<Double>.stride
                 + item.stress.count * MemoryLayout<AssemblyStress>.stride
         }
     }

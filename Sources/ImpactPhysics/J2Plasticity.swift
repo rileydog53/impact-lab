@@ -30,7 +30,10 @@ package struct J2Response {
     package let history: J2History
     package let piolaX, piolaY: Point
     package let cauchyZZ, equivalentStress: Double
-    package let elasticEnergy, hardeningEnergy, dissipation: Double
+    package let elasticEnergy: Double
+    package var hardeningEnergy, dissipation: Double
+    /// New thermal state when heat softening is on for this model, else nil.
+    package var thermal: ThermalPoint? = nil
 }
 
 package struct J2Model: Sendable {
@@ -38,6 +41,8 @@ package struct J2Model: Sendable {
     let yieldStress: Double?
     let hardening: Double
     private let table: HardeningTable?
+    /// Heat softening and rate hardening (heating plan stage H3), or nil: then nothing below changes, to the bit.
+    package let softening: HeatSoftening?
     /// True for a valid table (first row at zero strain, stresses never falling). Then a trial stress at or
     /// below the first row can never yield and an element that never yielded stores no hardening energy, so
     /// both are answered without walking the table. Same results to the bit, only fewer operations.
@@ -50,6 +55,7 @@ package struct J2Model: Sendable {
         self.hardening = hardening
         table = nil
         tableShortcuts = false
+        softening = nil
     }
 
     package init(material: Material, table: HardeningTable) {
@@ -59,6 +65,19 @@ package struct J2Model: Sendable {
         hardening = 0
         self.table = table
         tableShortcuts = table.isValid
+        softening = nil
+    }
+
+    private init(copying other: J2Model, softening: HeatSoftening?) {
+        shear = other.shear; bulk = other.bulk; yieldStress = other.yieldStress; hardening = other.hardening
+        table = other.table; tableShortcuts = other.tableShortcuts; self.softening = softening
+    }
+
+    /// The same model with heat softening switched on. Only a model with a hardening table can use it;
+    /// any other model comes back unchanged.
+    package func softened(_ law: HeatSoftening?) -> J2Model {
+        guard let law, table != nil else { return self }
+        return J2Model(copying: self, softening: law)
     }
 
     /// Plastic work per reference volume (J/m³) at accumulated equivalent plastic strain `alpha`, using the
@@ -76,6 +95,7 @@ package struct J2Model: Sendable {
     func sameParameters(as other: J2Model) -> Bool {
         shear == other.shear && bulk == other.bulk && yieldStress == other.yieldStress && hardening == other.hardening
             && table == other.table
+            && softening == other.softening
     }
 
     private func plasticIncrement(trial: Double, strain: Double) -> Double {
@@ -88,6 +108,13 @@ package struct J2Model: Sendable {
     }
 
     package func update(x: Point, y: Point, from old: J2History) -> J2Response? {
+        update(x: x, y: y, from: old, thermal: nil, dt: 0)
+    }
+
+    /// `thermal` is the element's temperature state and `dt` the step length; both are used only when this
+    /// model has heat softening. The flow stress is the table stress times a factor taken from the temperature
+    /// and plastic strain rate at the START of the step (staggered), so the return map stays a scalar radial return.
+    package func update(x: Point, y: Point, from old: J2History, thermal: ThermalPoint?, dt: Double) -> J2Response? {
         let jacobian = cross2D(x, y)
         guard jacobian > 0 && jacobian.isFinite else { return nil }
         let trial = old.inversePlasticMetric.pushed(x: x, y: y)
@@ -114,7 +141,18 @@ package struct J2Model: Sendable {
         var scale = 1.0
         // The Hencky law returns Kirchhoff stress. Cauchy stress is tau/J;
         // these tabulated flow stresses are interpreted as Kirchhoff values.
-        let increment = plasticIncrement(trial: trialStress, strain: old.equivalentStrain)
+        var factor = 1.0
+        var increment: Double
+        if let softening, let thermal, let table {
+            factor = softening.factor(temperature: thermal.temperature, rate: thermal.rate)
+            // table stress x factor = trial - 3G d_alpha  is the plain table equation with trial/factor and 3G/factor.
+            let scaled = trialStress / factor
+            if tableShortcuts && scaled <= table.points[0].stress { increment = 0 } else {
+                increment = table.plasticIncrement(trial: scaled, oldStrain: old.equivalentStrain, threeShear: 3 * shear / factor)
+            }
+        } else {
+            increment = plasticIncrement(trial: trialStress, strain: old.equivalentStrain)
+        }
         if increment > 0 {
             history.equivalentStrain += increment
             scale = max(0, 1 - 3 * shear * increment / trialStress)
@@ -140,12 +178,37 @@ package struct J2Model: Sendable {
         let alpha = history.equivalentStrain
         let columnX = tau.applied(to: Point(inverseX.x, inverseY.x))
         let columnY = tau.applied(to: Point(inverseX.y, inverseY.y))
+        var newThermal: ThermalPoint?
+        if let softening, var point = thermal, let table {
+            point.rate = dt > 0 ? increment / dt : 0
+            point.factor = factor
+            if increment > 0 {
+                // Plastic work of this step: mean of the stress at the start and at the end of the step times the
+                // strain increment. This is the number that closes the energy ledger (work of the internal forces
+                // less the change in elastic energy). The hardening part (the table's own stored energy) stays in
+                // the metal; whatever is left heats it.
+                let work = 0.5 * (point.stress + scale * trialStress) * increment
+                let stored = min(work, table.storedEnergy(at: alpha) - table.storedEnergy(at: old.equivalentStrain))
+                let heat = work - stored
+                point.storedWork += stored
+                point.heatWork += heat
+                point.temperature += heat / (softening.density * softening.specificHeat)
+            }
+            point.stress = scale * trialStress
+            newThermal = point
+        }
         guard (elastic + alpha + tau.zz + columnX.x + columnX.y + columnY.x + columnY.y).isFinite
         else { return nil }
-        return J2Response(history: history, piolaX: columnX, piolaY: columnY, cauchyZZ: tau.zz / jacobian,
+        var response = J2Response(history: history, piolaX: columnX, piolaY: columnY, cauchyZZ: tau.zz / jacobian,
                           equivalentStress: scale * trialStress, elasticEnergy: elastic,
                           hardeningEnergy: table.map { tableShortcuts && alpha == 0 ? 0 : $0.storedEnergy(at: alpha) }
                               ?? 0.5 * hardening * alpha * alpha,
                           dissipation: (yieldStress ?? 0) * alpha)
+        if let newThermal {
+            response.thermal = newThermal
+            response.hardeningEnergy = newThermal.storedWork
+            response.dissipation = newThermal.heatWork
+        }
+        return response
     }
 }

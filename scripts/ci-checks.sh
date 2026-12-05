@@ -23,6 +23,7 @@ CHECKS=(
   "layered-bodies|ImpactCheck --layered-bodies quick"
   "materials|ImpactCheck --materials"
   "bulk-viscosity|ImpactCheck --bulk-viscosity"
+  "heat-softening|ImpactCheck --heat-softening"
   "fracture-guard|ImpactCheck --fracture-guard"
   "metal-profiles|ImpactCheck --metal-profiles"
   "showcases|ImpactCheck --showcases"
@@ -58,7 +59,7 @@ est() {
     outline-fracture) echo 437;; bend-rig) echo 301;; locking) echo 179;; spall) echo 125;;
     test-machine) echo 112;; legacy-replay) echo 110;; regression) echo 96;; supports-gravity) echo 56;;
     real-lab-examples) echo 240;; lab-examples) echo 45;; scene-documents|taylor-trend) echo 16;; plasticity|plate-impact|metal-plate-vtk) echo 10;;
-    layered-bodies) echo 8;; assembly-replay) echo 6;; materials) echo 4;; bulk-viscosity) echo 2;; *) echo 5;;
+    layered-bodies) echo 8;; heat-softening) echo 60;; assembly-replay) echo 6;; materials) echo 4;; bulk-viscosity) echo 2;; *) echo 5;;
   esac
 }
 SHARDS="${CI_SHARDS:-1}"; SHARD="${CI_SHARD:-1}"

@@ -524,7 +524,7 @@ struct LabView: View {
                 }
                 reading("Peak plastic strain", simulation.peakPlasticStrain * 100, "%", "%.3f")
                 reading("Peak |σzz|", d.peakOutOfPlaneStress / 1000, "kPa", "%.2f")
-                reading("Modelled plastic dissipation", d.plasticDissipation, "J/m", "%.3f")
+                reading("Energy spent bending for good", d.plasticDissipation, "J/m", "%.3f")
                 reading("Stored hardening", d.hardening, "J/m", "%.3f")
             }
             if let seam = simulation.seamReadings {

@@ -516,6 +516,10 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
     public static let gravityRange = 0.0...50.0
     /// Artificial bulk viscosity (shock smoothing, see `BulkViscosity`). nil keeps it off, bit for bit as before.
     public var bulkViscosity: BulkViscosity?
+    /// "Heat softening" (heating plan stage H3): bending for good warms the metal, hot metal is weaker, faster loading
+    /// is stronger. nil (absent on disk) keeps it off, bit for bit as before; true switches it on. Copper only for now.
+    public var heatSoftening: Bool?
+    public var heatSofteningOn: Bool { heatSoftening == true }
     public static let standardGravity = 9.80665
     public var monitor: UUID?
     public var relativeTo: UUID?

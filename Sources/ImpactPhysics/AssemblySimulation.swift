@@ -302,6 +302,7 @@ public struct AssemblySimulation: Sendable {
             dissipation: dissipationDensity(index), damage: materialDamage(index),
             stress: step.body.mesh.elements.indices.map(step.replayStress),
             cracks: crackFaces(index), fracture: fractureReading(index), pieces: materialPieces(index),
+            temperature: steps[index].history?.temperatures ?? [],
             pocketHeat: pocketHeatDensity(index))
     }
 
@@ -339,6 +340,22 @@ public struct AssemblySimulation: Sendable {
     }
 
     public var bodyCount: Int { steps.count }
+    /// Temperature (K) of each element of body `index` when heat softening is on, else empty.
+    public func temperatureField(_ index: Int) -> [Double] { steps[index].history?.temperatures ?? [] }
+    /// Hottest element (K) over all bodies, nil when heat softening is off or no body can heat.
+    public var peakTemperature: Double? {
+        steps.compactMap { $0.history?.temperatures.max() }.max()
+    }
+    /// True when some element is at or past where the Library says melting starts.
+    public var anyPastMelting: Bool {
+        for step in steps {
+            guard let history = step.history, !history.thermal.isEmpty else { continue }
+            for (i, point) in history.thermal.enumerated() {
+                if let law = history.model(for: i)?.softening, law.isPastMelting(point.temperature) { return true }
+            }
+        }
+        return false
+    }
     public func body(_ index: Int) -> Body { steps[index].body }
     public func strain(_ index: Int) -> [Double] { steps[index].strain }
     public func plasticStrain(_ index: Int) -> [Double] {
@@ -467,11 +484,21 @@ public struct AssemblySimulation: Sendable {
         self.surfaces = surfaces
         steps = zip(zip(bodies, made), scene.parts).map { pair, part in
             let (body, made) = pair
-            let elementJ2 = part.elementPlasticity(layers: made.layers)
-                ?? (perElementPlasticity && part.plasticity.response == .elastoplastic
-                    ? Array(repeating: part.plasticity.model(for: body.material), count: body.mesh.elements.count) : nil)
+            let heat = scene.heatSofteningOn
+            func model(_ material: Material) -> J2Model {
+                let plain = part.plasticity.model(for: material)
+                return heat ? plain.softened(HeatSoftening.law(for: material)) : plain
+            }
+            var elementJ2 = part.elementPlasticity(layers: made.layers)
+            if heat, let layered = elementJ2 {
+                elementJ2 = layered.enumerated().map { i, base in
+                    base?.softened(HeatSoftening.law(for: body.elementMaterials?[i] ?? body.material))
+                }
+            }
+            elementJ2 = elementJ2 ?? (perElementPlasticity && part.plasticity.response == .elastoplastic
+                    ? Array(repeating: model(body.material), count: body.mesh.elements.count) : nil)
             var step = BodyStep(body, j2: elementJ2 == nil && part.plasticity.response == .elastoplastic
-                                    ? part.plasticity.model(for: body.material) : nil,
+                                    ? model(body.material) : nil,
                                 recordsTraction: part.fracture != nil, elementJ2: elementJ2)
             if let support = part.support {
                 step.fixture = support.isFixture
@@ -592,6 +619,9 @@ public struct AssemblySimulation: Sendable {
         // Artificial bulk viscosity damps the highest mode, which shortens the stable step by √(1 + ξ²) − ξ;
         // the linear part of ξ is known now, the quadratic part is checked on every step.
         dt = min(stepLimit, stepScale * 0.8 / frequency.squareRoot() * (scene.bulkViscosity?.startingStepFactor ?? 1))
+        if scene.heatSofteningOn {
+            for i in steps.indices { steps[i].history?.stepTime = dt }
+        }
         if let model = scene.bulkViscosity {
             for i in steps.indices where !steps[i].fixture {
                 steps[i].viscous = ViscousState(model: model, dt: dt, elements: steps[i].strain.count)

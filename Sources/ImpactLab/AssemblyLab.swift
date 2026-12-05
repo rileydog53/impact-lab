@@ -820,7 +820,7 @@ struct AssemblyLab: View {
                     metric("Elastic", e.elastic, "J/m")
                     metric("Contact", e.contact, "J/m")
                     metric("Stored hardening", e.hardening, "J/m")
-                    metric("Modelled plastic dissipation", e.plastic, "J/m")
+                    metric("Energy spent bending for good", e.plastic, "J/m")
                 }
                 GridRow {
                     metric("Fracture", e.fracture, "J/m")
@@ -834,6 +834,13 @@ struct AssemblyLab: View {
                     metric("Momentum Y", (frame?.momentum ?? s.momentum).y, "N·s/m")
                     metric("Angular momentum", frame?.angularMomentum ?? s.angularMomentum, "N·m·s/m")
                     metric("Energy error", error, "%")
+                }
+                if experiment.scene.heatSofteningOn {
+                    let hottest = (frame?.bodies.flatMap(\.temperature).max()) ?? s.peakTemperature
+                    GridRow {
+                        metric("Hottest spot (copper)", hottest.map { String(format: "%.0f °C", $0 - 273.15) } ?? "no copper that bends")
+                        metric("Heat softening", HeatSofteningNote.status(scene: experiment.scene, pastMelting: s.anyPastMelting))
+                    }
                 }
                 if experiment.scene.parts.contains(where: { $0.gasPocket?.enabled == true }) {
                     GridRow {
@@ -895,6 +902,7 @@ struct AssemblyLab: View {
             Text(name).font(.caption2).foregroundStyle(.secondary)
             Text(value).font(.caption.monospacedDigit()).lineLimit(1)
         }.frame(maxWidth: .infinity, alignment: .leading)
+            .help(name == MeasurementHonesty.plasticDissipationLabel ? MeasurementHonesty.modelledPlasticDissipation : "")
     }
 
     private var trace: some View {
@@ -904,7 +912,7 @@ struct AssemblyLab: View {
             ("Relative X", "mm", \.values.x), ("Body kinetic", "J/m", \.values.y),
             ("Link energy", "J/m", \.connectionEnergy), ("Material fracture", "J/m", \.materialFracture),
             ("Crack length", "mm", \.crackLength), ("Face separation", "mm", \.crackSeparation),
-            ("Sampled peak stress", "kPa", \.peakStress), ("Modelled plastic dissipation", "J/m", \.plasticDissipation)
+            ("Sampled peak stress", "kPa", \.peakStress), ("Energy spent bending for good", "J/m", \.plasticDissipation)
         ]
         let (_, unit, field) = traceSignals[signal]
         let color = signal == 0 ? assemblyMint : assemblyAmber

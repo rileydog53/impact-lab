@@ -36,7 +36,7 @@ public struct Material: Codable, Equatable, Sendable {
 public struct Triangle: Sendable {
     public let a, b, c: Int
     let g0, g1, g2: Point
-    let area: Double
+    package let area: Double
 
     init(_ a: Int, _ b: Int, _ c: Int, _ reference: [Point]) {
         let u = reference[b] - reference[a]
@@ -206,6 +206,11 @@ struct ElementHistory: Sendable {
     let regionModels: [J2Model]
     var current: [J2History]
     var next: [J2History]
+    /// Temperature state per element and the step length it uses. Both stay empty / zero unless some model has heat
+    /// softening on, so with the switch off nothing below runs and results are bit-identical.
+    var thermal: [ThermalPoint] = []
+    var thermalNext: [ThermalPoint] = []
+    var stepTime = 0.0
 
     init(model: J2Model, count: Int) {
         self.model = model
@@ -213,6 +218,13 @@ struct ElementHistory: Sendable {
         regionModels = []
         current = Array(repeating: J2History(), count: count)
         next = current
+        startThermal(count: count)
+    }
+
+    private mutating func startThermal(count: Int) {
+        guard regionModels.contains(where: { $0.softening != nil }) || (elementModel == nil && model.softening != nil) else { return }
+        thermal = Array(repeating: ThermalPoint(temperature: MaterialHeat.referenceTemperature), count: count)
+        thermalNext = thermal
     }
 
     /// One optional J2 model per element. Elements with nil use the body's elastic law.
@@ -236,6 +248,7 @@ struct ElementHistory: Sendable {
         regionModels = regions
         current = Array(repeating: J2History(), count: elementModels.count)
         next = current
+        startThermal(count: elementModels.count)
     }
 
     /// The J2 model of element `i`, or nil when that element is elastic.
@@ -248,17 +261,27 @@ struct ElementHistory: Sendable {
     /// Number of elements that carry plastic history.
     var plasticCount: Int { elementModel.map { $0.reduce(0) { $0 + ($1 < 0 ? 0 : 1) } } ?? current.count }
 
-    mutating func accept() { swap(&current, &next) }
+    mutating func accept() {
+        swap(&current, &next)
+        if !thermal.isEmpty { swap(&thermal, &thermalNext) }
+    }
+
+    func thermalInput(_ i: Int) -> ThermalPoint? { thermal.isEmpty ? nil : thermal[i] }
+
+    /// Temperature (K) of each element, or empty when heat softening is off.
+    var temperatures: [Double] { thermal.map(\.temperature) }
 
     /// Accumulated plastic work per reference volume (J/m³) of each element; 0 for elastic elements.
     var plasticWorkDensity: [Double] {
-        current.indices.map { i in model(for: i)?.plasticWork(at: current[i].equivalentStrain) ?? 0 }
+        if !thermal.isEmpty { return thermal.map { $0.storedWork + $0.heatWork } }
+        return current.indices.map { i in model(for: i)?.plasticWork(at: current[i].equivalentStrain) ?? 0 }
     }
 
     /// The modelled plastic dissipation per reference volume (J/m³) of each element: initial yield × plastic
     /// strain, the same number the energy ledger books as dissipated. Display only (illustrative heating).
     var dissipationDensity: [Double] {
-        current.indices.map { i in model(for: i)?.dissipation(at: current[i].equivalentStrain) ?? 0 }
+        if !thermal.isEmpty { return thermal.map(\.heatWork) }
+        return current.indices.map { i in model(for: i)?.dissipation(at: current[i].equivalentStrain) ?? 0 }
     }
 }
 
@@ -929,7 +952,17 @@ public struct Simulation: Sendable {
             let kinematicsEnd = timing.mark()
             var stress: ElementPiola
             if let model = history?.model(for: i) {
-                guard let response = model.update(x: fx, y: fy, from: history!.current[i]) else { return nil }
+                let response: J2Response
+                if model.softening != nil, !history!.thermal.isEmpty {
+                    guard let softened = model.update(x: fx, y: fy, from: history!.current[i], thermal: history!.thermal[i],
+                                                      dt: history!.stepTime) else { return nil }
+                    response = softened
+                    history!.thermalNext[i] = softened.thermal!
+                } else {
+                    guard let plain = model.update(x: fx, y: fy, from: history!.current[i]) else { return nil }
+                    response = plain
+                    if !history!.thermal.isEmpty { history!.thermalNext[i] = history!.thermal[i] }
+                }
                 history!.next[i] = response.history
                 stress = ElementPiola(response.piolaX, response.piolaY)
                 let alpha = response.history.equivalentStrain
@@ -996,7 +1029,7 @@ extension BodyStep {
         let y = u * e.g1.y + v * e.g2.y
         let j = cross2D(x, y)
         let xx, yy, xy, zz: Double
-        if let history, let model = history.model(for: index), let response = model.update(x: x, y: y, from: history.current[index]) {
+        if let history, let model = history.model(for: index), let response = model.update(x: x, y: y, from: history.current[index], thermal: history.thermalInput(index), dt: history.stepTime) {
             // Cauchy stress is P Fᵀ / J. Average the two shear components
             // to remove floating-point asymmetry.
             let px = response.piolaX, py = response.piolaY
@@ -1035,7 +1068,7 @@ extension BodyStep {
         if let history, let model = history.model(for: index) {
             let pressure = includePressure ? -model.bulk * log(jacobian) / jacobian : 0
             let equivalent = includeEquivalent
-                ? (model.update(x: x, y: y, from: history.current[index])?.equivalentStress ?? 0) / jacobian : 0
+                ? (model.update(x: x, y: y, from: history.current[index], thermal: history.thermalInput(index), dt: history.stepTime)?.equivalentStress ?? 0) / jacobian : 0
             return (pressure, equivalent)
         }
         let material = body.elementMaterials?[index] ?? body.material
