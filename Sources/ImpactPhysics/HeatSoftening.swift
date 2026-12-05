@@ -1,6 +1,6 @@
 import Foundation
 
-/// Heating plan stage H3 (copper only for now): heat softening plus rate hardening, applied as ONE multiplier on the
+/// Heating plan stage H3 (copper, steel, 6061 aluminium): heat softening plus rate hardening, applied as ONE multiplier on the
 /// shipped stress table. The table is the room-temperature curve at the reference strain rate, so with the
 /// switch off (no `HeatSoftening` on the model) nothing here runs and every result is unchanged to the bit.
 ///
@@ -54,7 +54,7 @@ package struct ThermalPoint: Equatable, Sendable {
 }
 
 extension HeatSoftening {
-    /// The law for a material, or nil when heat softening has no effect on it yet (only copper is enabled).
+    /// The law for a material, or nil when heat softening has no effect on it yet (every metal that bends has one).
     package static func law(for material: Material) -> HeatSoftening? {
         guard let profile = MaterialProfile.libraryProfile(for: material.provenance), let heat = profile.heat,
               let fit = heat.softening, fit.isEnabled, let cp = heat.specificHeat.number,

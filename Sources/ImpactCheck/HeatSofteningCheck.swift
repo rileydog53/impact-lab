@@ -143,19 +143,19 @@ func heatSofteningCheck() throws {
     let onJSON = try JSONEncoder().encode(onScene)
     let back = try JSONDecoder().decode(AssemblyScene.self, from: onJSON)
     require(back.heatSofteningOn, "heatSoftening did not round-trip")
-    // Steel only: the switch has no effect.
+    // 7075 aluminium only (no constants yet): the switch has no effect.
     var steelScene = AssemblyScene()
     var plate = AssemblyPart("Steel plate", size: Point(0.04, 0.03)); plate.center = Point(0.02, 0)
-    MaterialProfile.structuralSteel.apply(to: &plate)
+    MaterialProfile.alumina.apply(to: &plate)
     var ball = AssemblyPart("Steel ball", size: Point(0.02, 0.02)); ball.shape = .round; ball.center = Point(-0.012, 0); ball.velocity = Point(120, 0)
-    MaterialProfile.structuralSteel.apply(to: &ball)
+    MaterialProfile.alumina.apply(to: &ball)
     steelScene.parts = [plate, ball]; steelScene.duration = 0.0001
     var steelOn = steelScene; steelOn.heatSoftening = true
     let (_, steelPosOff, steelPlOff) = try finish(steelScene)
     let (steelSimOn, steelPosOn, steelPlOn) = try finish(steelOn)
-    require(steelPosOff == steelPosOn && steelPlOff == steelPlOn, "Switch on changed a steel-only scene")
-    require(steelSimOn.peakTemperature == nil, "A steel-only scene must not report a temperature")
-    print("  6. Switch off and absent are bit-identical (positions, plastic strain, energy); the key is not written when off; steel-only scene identical with the switch on")
+    require(steelPosOff == steelPosOn && steelPlOff == steelPlOn, "Switch on changed a ceramic-only scene")
+    require(steelSimOn.peakTemperature == nil, "A scene with no enabled metal must not report a temperature")
+    print("  6. Switch off and absent are bit-identical (positions, plastic strain, energy); the key is not written when off; ceramic-only scene identical with the switch on")
 
     // 7. Steel ball on a copper plate (backed by steel), switch on vs off, at 100 and 300 m/s.
     func ballOnCopper(speed: Double, on: Bool) -> AssemblyScene {
@@ -214,4 +214,57 @@ func heatSofteningCheck() throws {
     }
     print("  7. Steel ball (elastic) on copper plate, 30 mm ball, 0.3 ms:")
     report.forEach { print($0) }
+
+    // 8. Steel and 6061 aluminium: laws exist with the Library constants, follow the formula, warm and weaken; 7075,
+    // stainless, brass and iron stay "no effect yet". Numerical checks only; the constants are estimates.
+    func lawFor(_ profile: MaterialProfile) -> HeatSoftening? {
+        var part = AssemblyPart("p"); profile.apply(to: &part); return HeatSoftening.law(for: part.material)
+    }
+    for (name, profile, m, c, tm, cp) in [("A36 steel", MaterialProfile.structuralSteel, 1.00, 0.022, 1811.0, 478.0),
+                                         ("6061 aluminium", MaterialProfile.aluminum6061, 1.34, 0.002, 925.0, 897.0)] {
+        guard let l = lawFor(profile) else { require(false, "\(name) has no heat-softening law"); continue }
+        require(l.exponent == m && l.rateConstant == c && l.meltingTemperature == tm && l.specificHeat == cp && l.referenceTemperature == 294,
+                "\(name) constants differ from the Library")
+        for (T, rate) in [(294.0, 0.0), (294, 1e4), (600, 0), (900, 1e3), (tm, 1)] {
+            let star = min(1, max(0, (T - 294) / (tm - 294)))
+            let want = max(0.03, (1 - pow(star, m)) * (rate > 0 ? max(1, 1 + c * log(rate)) : 1))
+            require(abs(l.factor(temperature: T, rate: rate) - want) < 1e-12, "\(name) factor off at \(T) K, \(rate)/s")
+        }
+        var part = AssemblyPart(name, size: Point(0.02, 0.02)); profile.apply(to: &part)
+        let md = part.plasticity.model(for: part.material).softened(l)
+        var h = J2History(); var th = ThermalPoint(temperature: 294)
+        for i in 1...400 {
+            guard let r = md.update(x: Point(1 + 0.0004 * Double(i), 0), y: Point(0, 1), from: h, thermal: th, dt: 1e-6) else { require(false, "\(name) update failed"); break }
+            h = r.history; th = r.thermal ?? th
+        }
+        require(th.temperature > 294 && th.heatWork > 0, "\(name) must warm when it bends")
+        require(abs((th.temperature - 294) - th.heatWork / (part.material.density * cp)) < 1e-9 * max(1, th.temperature), "\(name) dT is not Q/(rho cp)")
+        print(String(format: "  8. %@: law matches the formula; bending to %.1f%% strain warmed it %.1f K and dT = Q/(rho cp)", name, 100 * h.equivalentStrain, th.temperature - 294))
+    }
+    // Metals without their own constants get the labelled class-typical placeholder (m 1.0, C 0.02, Tm = starts to melt);
+    // glass, ceramics, plastics, rubber, wood and fibre (springs back only) never get a law.
+    for (name, profile) in [("7075 aluminium", MaterialProfile.aluminium7075), ("5052 aluminium", MaterialProfile.aluminium5052),
+                            ("stainless 304", MaterialProfile.stainless304), ("titanium", MaterialProfile.titanium64)] {
+        guard let l = lawFor(profile) else { require(false, "\(name) should get the class-typical law"); continue }
+        require(l.exponent == 1.0 && l.rateConstant == 0.02 && l.meltingTemperature == l.libraryMelting, "\(name) class-typical constants wrong")
+        require(profile.heat?.softeningExponent.status == "estimated", "\(name) class-typical constants must be labelled estimated")
+    }
+    for (name, profile, m, c) in [("brass", MaterialProfile.brassC260, 1.68, 0.009), ("ductile iron", MaterialProfile.ductileIron, 0.55, 0.060)] {
+        guard let l = lawFor(profile) else { require(false, "\(name) has no law"); continue }
+        require(l.exponent == m && l.rateConstant == c, "\(name) must keep its own constants, not the class placeholder")
+    }
+    for (name, profile) in [("alumina", MaterialProfile.alumina), ("soda-lime glass", MaterialProfile.sodaLimeGlass),
+                            ("polycarbonate", MaterialProfile.polycarbonate), ("rubber", MaterialProfile.naturalRubber)] {
+        require(lawFor(profile) == nil && profile.heat == nil, "\(name) springs back only: no heat-softening law")
+    }
+    // Whole scene: steel ball hitting a 6061 plate, switch on: hotter than start and reports a temperature.
+    var alScene = AssemblyScene()
+    var alPlate = AssemblyPart("Plate", size: Point(0.04, 0.03)); alPlate.center = Point(0.02, 0)
+    MaterialProfile.aluminum6061.apply(to: &alPlate)
+    var alBall = AssemblyPart("Ball", size: Point(0.02, 0.02)); alBall.shape = .round; alBall.center = Point(-0.012, 0); alBall.velocity = Point(200, 0)
+    MaterialProfile.structuralSteel.apply(to: &alBall)
+    alScene.parts = [alPlate, alBall]; alScene.duration = 0.0001; alScene.heatSoftening = true
+    let (alSim, _, _) = try finish(alScene)
+    require((alSim.peakTemperature ?? 0) > 294, "Whole-scene steel-on-aluminium run must report a temperature above start")
+    print(String(format: "     whole scene, steel ball on 6061 plate at 200 m/s, switch on: hottest %.0f K; glass, ceramics, plastics, rubber, wood and fibre never get a law", alSim.peakTemperature ?? 0))
 }

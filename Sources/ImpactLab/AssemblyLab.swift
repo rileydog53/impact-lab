@@ -838,7 +838,7 @@ struct AssemblyLab: View {
                 if experiment.scene.heatSofteningOn {
                     let hottest = (frame?.bodies.flatMap(\.temperature).max()) ?? s.peakTemperature
                     GridRow {
-                        metric("Hottest spot (copper)", hottest.map { String(format: "%.0f °C", $0 - 273.15) } ?? "no copper that bends")
+                        metric("Hottest spot", hottest.map { String(format: "%.0f °C", $0 - 273.15) } ?? "no metal that bends and heats")
                         metric("Heat softening", HeatSofteningNote.status(scene: experiment.scene, pastMelting: s.anyPastMelting))
                     }
                 }
