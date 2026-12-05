@@ -28,6 +28,7 @@ public enum IllustrativeHeating {
     /// body's share of the ledger's modelled plastic dissipation.
     public static func heat(_ item: AssemblyReplayBody) -> Double {
         zip(item.body.mesh.elements, item.dissipation).reduce(0) { $0 + $1.0.area * $1.1 }
+            + zip(item.body.mesh.elements, item.pocketHeat).reduce(0) { $0 + $1.0.area * $1.1 }
     }
 
     /// Lowest "starts to melt" temperature (K) among the materials of a body, or nil when none is known.
@@ -42,9 +43,13 @@ public enum IllustrativeHeating {
     /// guessing a value).
     public static func temperatureRise(_ item: AssemblyReplayBody) -> [Double] {
         let body = item.body
-        guard item.dissipation.count == body.mesh.elements.count else { return [] }
-        var rise = [Double](repeating: 0, count: item.dissipation.count)
-        for (i, heat) in item.dissipation.enumerated() where heat > 0 {
+        var source = item.dissipation
+        if item.pocketHeat.count == body.mesh.elements.count {
+            source = source.count == item.pocketHeat.count ? zip(source, item.pocketHeat).map(+) : item.pocketHeat
+        }
+        guard source.count == body.mesh.elements.count else { return [] }
+        var rise = [Double](repeating: 0, count: source.count)
+        for (i, heat) in source.enumerated() where heat > 0 {
             let material = Self.material(of: body, element: i)
             guard let cp = specificHeat(material), cp > 0, material.density > 0 else { return [] }
             rise[i] = heat / (material.density * cp)

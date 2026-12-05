@@ -19,6 +19,9 @@ public struct AssemblyReplayBody: Sendable {
     public let pieces: [MaterialPiece]
     /// Temperature of each element (K) when heat softening is on; empty otherwise.
     public var temperature: [Double] = []
+    /// Gas pocket heat per reference volume (J/m³): the released energy booked as heat, shared out evenly over
+    /// the triangles touching the pocket wall. Empty for a body without a pocket. Display only.
+    public var pocketHeat: [Double] = []
 }
 
 public struct AssemblyReplayContact: Sendable {

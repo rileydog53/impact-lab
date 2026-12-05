@@ -842,6 +842,16 @@ struct AssemblyLab: View {
                         metric("Heat softening", HeatSofteningNote.status(scene: experiment.scene, pastMelting: s.anyPastMelting))
                     }
                 }
+                if experiment.scene.parts.contains(where: { $0.gasPocket?.enabled == true }) {
+                    GridRow {
+                        metric("Gas pocket (gas + outside air)", e.pocketGas, "J/m")
+                        metric("Released into pocket", e.pocketReleased, "J/m")
+                        metric("Released as heat in wall", e.pocketHeat, "J/m")
+                        if let pocket = s.gasPocketReadings.first {
+                            metric("Pocket pressure at end", pocket.pressure / 1e6, "MPa")
+                        }
+                    }
+                }
                 if experiment.scene.bulkViscosity != nil {
                     GridRow {
                         metric("Bulk viscosity (numerical)", e.viscous, "J/m")

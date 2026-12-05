@@ -247,6 +247,9 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
     /// The body's geometry when `shape` is `.outline`: outer boundary and holes in the body frame. Its bounding
     /// box is stretched to `size` and centred on `center`. nil for the legacy shapes.
     public var outline: BodyOutline?
+    /// A sealed gas pocket in one of the outline's holes. nil (the default, and every scene saved before
+    /// pockets existed) leaves the body exactly as before.
+    public var gasPocket: GasPocket?
 
     public init(_ name: String, shape: Shape = .block, center: Point = .zero,
                 size: Point = Point(0.06, 0.06)) {
@@ -286,12 +289,23 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
         return nil
     }
 
+    /// Why the gas pocket cannot be used with the body's other settings, or nil when it can.
+    public var gasPocketConflict: String? {
+        guard let pocket = gasPocket, pocket.enabled else { return nil }
+        if shape != .outline { return "A gas pocket needs a drawn outline body with a hole to hold the gas." }
+        guard let outline, outline.holes.indices.contains(pocket.hole) else { return "The gas pocket names a hole the outline does not have." }
+        if fracture != nil { return "A gas pocket cannot be combined with cracking yet (gas would need to leak through cracks)." }
+        if support?.isFixture == true { return "A fixed support never deforms, so a gas pocket in it has no effect." }
+        if !pocket.isValid { return "Gas pocket settings are out of range." }
+        return nil
+    }
+
     var isValid: Bool { isValid(resolution: .standard) }
 
     /// `resolution` is the mesh this body is actually calculated on (its own override, else the assembly mesh).
     func isValid(resolution: AssemblyScene.Resolution) -> Bool {
         widthRange(resolution: resolution).contains(size.x) && sizeRange(resolution: resolution).contains(size.y)
-            && supportConflict == nil && gripConflict == nil
+            && supportConflict == nil && gripConflict == nil && gasPocketConflict == nil
             && Self.centerRange.contains(center.x) && Self.centerRange.contains(center.y)
             && (-360...360).contains(angle)
             && Self.velocityRange.contains(velocity.x) && Self.velocityRange.contains(velocity.y)

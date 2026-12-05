@@ -322,8 +322,10 @@ enum SceneDocument {
             guard let part = object(raw, path) else { return [:] }
             if let name = part["name"] as? String { path += " \"\(name)\"" }
             keys(part, path, allowed: ["id", "name", "shape", "center", "size", "wall", "angle", "velocity", "material",
-                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "grip", "outline", "description"])
+                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "grip", "outline", "gasPocket", "description"])
             var out: Object = ["id": id]
+            // Passed through as written; its fields are checked when the part is decoded and validated.
+            if let pocket = object(part["gasPocket"], path + ".gasPocket") { out["gasPocket"] = pocket }
             if let name = string(part["name"], path + ".name") { out["name"] = name }
             else { fail(path + ".name", "every body needs a name"); out["name"] = "" }
             out["shape"] = part["shape"].map {
