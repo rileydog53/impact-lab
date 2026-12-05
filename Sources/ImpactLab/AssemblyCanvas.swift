@@ -11,6 +11,7 @@ let assemblyPanel = Color(red: 0.085, green: 0.125, blue: 0.17)
 private let crackColor = Color(red: 1, green: 0.39, blue: 0.33)
 
 enum AssemblyField: String, CaseIterable {
+    case temperature = "Heat (temperature, °C above room)"
     case strain = "Stretch or squash (axial strain)"
     case stress = "Overall stress (von Mises)"
     case maximum = "Pulling stress (max principal)"
@@ -23,11 +24,14 @@ enum AssemblyField: String, CaseIterable {
     case separation = "Crack opening (crack separation)"
     case speed = "Speed of the material"
 
+    /// Fields drawn with the heat palette (dark slate, red, orange, yellow, white) rather than the blue/amber pair.
+    var usesHeatColours: Bool { self == .temperature || self == .warming }
     var signed: Bool { self == .strain || self == .pressure || self == .maximum || self == .minimum }
     var isStress: Bool { self == .stress || self == .pressure || self == .maximum || self == .minimum }
 
     var definition: String {
         switch self {
+        case .temperature: "How hot each triangle is, as degrees above room temperature, drawn from dark slate (cold) through red and orange to white (hot). With Heat softening on this is the temperature the solver tracks (bending and impact energy turned to heat, and hot metal gets weaker). With it off it is the illustrative warming estimate instead. " + IllustrativeHeating.assumption
         case .strain: "How much each triangle is stretched (positive) or squashed (negative) along the body (Green–Lagrange axial strain)."
         case .stress: "How hard the material is being loaded overall, whatever the direction (von Mises equivalent stress, plane strain)."
         case .maximum: "The strongest pull in each triangle. Positive means it is being pulled apart (largest principal stress)."
@@ -44,6 +48,7 @@ enum AssemblyField: String, CaseIterable {
 
     var provenance: String {
         switch self {
+        case .temperature: "Solver output with Heat softening on; illustrative estimate otherwise"
         case .strain, .plastic, .damage, .separation: "Solver output"
         case .plasticWork: "Derived from the solver's plastic history; integrates to the plastic + hardening ledger"
         case .warming: "Illustrative: derived after the run, not fed back into the physics"
@@ -60,6 +65,9 @@ enum AssemblyField: String, CaseIterable {
 
     func values(_ result: AssemblyReplayBody) -> [Double] {
         switch self {
+        case .temperature:
+            if !result.temperature.isEmpty { return result.temperature.map { $0 - IllustrativeHeating.roomTemperature } }
+            return IllustrativeHeating.temperatureRise(result)
         case .strain: return result.strain
         case .stress: return result.stress.map(\.equivalent)
         case .maximum: return result.stress.map(\.maximumPrincipal)
@@ -83,6 +91,7 @@ enum AssemblyField: String, CaseIterable {
         case .plastic: metal ? 0.025 : 0.08
         case .plasticWork: metal ? 10e6 : 5e3
         case .warming: 50
+        case .temperature: 400
         case .damage: 1
         case .separation: 0.010
         case .speed: metal ? 30 : 1.5
@@ -100,12 +109,16 @@ enum AssemblyField: String, CaseIterable {
             let mega = limit >= 1e6
             return String(format: "%.3g %@", value / (mega ? 1e6 : 1e3), mega ? "MJ/m³" : "kJ/m³")
         case .speed: return String(format: "%.3g m/s", value)
-        case .warming: return String(format: "+%.3g °C", value)
+        case .warming, .temperature: return String(format: "+%.3g °C", value)
         case .damage: return String(format: "%.3g", value)
         }
     }
 
     func shade(_ bin: Int) -> Color {
+        if usesHeatColours {
+            let c = FieldColormap.heat.color(Double(abs(bin)) / 6)
+            return Color(red: c.x, green: c.y, blue: c.z)
+        }
         let strength = Double(abs(bin)) / 6
         let base = (r: 0.16, g: 0.21, b: 0.26)
         let end = bin < 0 ? (r: 0.34, g: 0.67, b: 0.98)
@@ -868,7 +881,8 @@ struct AssemblyCanvas: View {
            let raster = FieldRaster.render(screen: nodes,
                                            triangles: body.mesh.elements.map { SIMD3($0.a, $0.b, $0.c) },
                                            corners: body.scalarField(elementValues: values, at: positions).recoveredCorners(),
-                                           limit: limit, signed: field.signed, scale: displayScale) {
+                                           limit: limit, signed: field.signed, scale: displayScale,
+                                           map: field.usesHeatColours ? .heat : nil) {
             context.draw(Image(decorative: raster.image, scale: displayScale), in: raster.rect)
             if showMesh {
                 var mesh = Path()
@@ -919,8 +933,14 @@ struct AssemblyCanvas: View {
             context.stroke(bond, with: .color(assemblyInk.opacity(0.85)),
                            style: StrokeStyle(lineWidth: 1.4, dash: [4, 3]))
         }
+        drawFragments(i, body: body, nodes: nodes, context: context, projection: projection)
         let cracks = experiment.frame?.bodies[i].cracks ?? []
         for crack in cracks {
+            if crack.failed {
+                // A broken face reads as a dark gap with a lit edge, so breakup is visible even when the opening is small.
+                context.stroke(edgePath([crack.first, crack.second], nodes: nodes), with: .color(.black.opacity(0.55)),
+                               style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+            }
             let shade = field == .separation ? field.shade(field.bin(crack.separation, limit: limit)) : crackColor
             let faces = edgePath([crack.first, crack.second], nodes: nodes)
             context.stroke(faces, with: .color(shade.opacity(crack.failed ? 1 : 0.45 + 0.5 * crack.damage)),
@@ -945,6 +965,47 @@ struct AssemblyCanvas: View {
             let tag = Text(status.tag).font(.caption2.weight(.semibold))
                 .foregroundStyle(status == .on ? assemblyAmber : assemblyInk.opacity(0.75))
             context.draw(tag, at: CGPoint(x: labelPosition.x, y: labelPosition.y + (topLabel ? -12 : 12)))
+        }
+    }
+
+    /// Pieces that have come apart get a faint tint each (drawn from the solver's piece labels), and the small ones
+    /// that are flying off get a streak along their own velocity, brighter when the piece is hotter.
+    /// The streak length and glow are an illustration of the piece's calculated speed and temperature.
+    private func drawFragments(_ i: Int, body: ImpactPhysics.Body, nodes: [CGPoint], context: GraphicsContext, projection: AssemblyProjection) {
+        guard let state = experiment.frame?.bodies[i] else { return }
+        if !state.elementPieces.isEmpty {
+            var sizes: [Int: Int] = [:]
+            for id in state.elementPieces { sizes[id, default: 0] += 1 }
+            let largest = sizes.max { $0.value < $1.value }?.key
+            var paths: [Int: Path] = [:]
+            for (e, id) in state.elementPieces.enumerated() where id != largest {
+                let t = body.mesh.elements[e]
+                var path = paths[id] ?? Path()
+                path.move(to: nodes[t.a]); path.addLine(to: nodes[t.b]); path.addLine(to: nodes[t.c]); path.closeSubpath()
+                paths[id] = path
+            }
+            for (id, path) in paths {
+                let hue = Double((id &* 2654435761) & 0xffff) / 65535
+                context.fill(path, with: .color(Color(hue: hue, saturation: 0.55, brightness: 1).opacity(0.22)))
+            }
+        }
+        for spark in FragmentSparks.sparks(in: state, melting: IllustrativeHeating.melting(body)) {
+            let head = projection.screen(spark.position)
+            let direction = spark.velocity / spark.speed
+            let length = min(48.0, 4 + 0.35 * spark.speed)
+            let tail = CGPoint(x: head.x - direction.x * length, y: head.y + direction.y * length)
+            // A piece with no calculated temperature (no heat data, or Heat softening off) is plain debris: pale, not glowing.
+            let c = FieldColormap.heat.color(0.35 + 0.65 * spark.glow)
+            let colour = spark.temperature == nil ? assemblyInk.opacity(0.8) : Color(red: c.x, green: c.y, blue: c.z)
+            for step in 0..<4 {
+                let a = CGFloat(step) / 4, b = CGFloat(step + 1) / 4
+                let from = CGPoint(x: tail.x + (head.x - tail.x) * a, y: tail.y + (head.y - tail.y) * a)
+                let to = CGPoint(x: tail.x + (head.x - tail.x) * b, y: tail.y + (head.y - tail.y) * b)
+                context.stroke(Path { $0.move(to: from); $0.addLine(to: to) },
+                               with: .color(colour.opacity(0.2 + 0.2 * Double(step + 1))),
+                               style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+            }
+            context.fill(Path(ellipseIn: CGRect(x: head.x - 2, y: head.y - 2, width: 4, height: 4)), with: .color(colour))
         }
     }
 

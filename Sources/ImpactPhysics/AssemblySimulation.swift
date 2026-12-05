@@ -303,7 +303,7 @@ public struct AssemblySimulation: Sendable {
             stress: step.body.mesh.elements.indices.map(step.replayStress),
             cracks: crackFaces(index), fracture: fractureReading(index), pieces: materialPieces(index),
             temperature: steps[index].history?.temperatures ?? [],
-            pocketHeat: pocketHeatDensity(index))
+            pocketHeat: pocketHeatDensity(index), elementPieces: elementPieces(index))
     }
 
     /// The gas pocket in body `part`, or nil if it has none.
@@ -390,7 +390,14 @@ public struct AssemblySimulation: Sendable {
         fractures[index]?.crackFaces(position: steps[index].body.position) ?? []
     }
     public func materialDamage(_ index: Int) -> [Double] { fractures[index]?.elementDamage() ?? [] }
-    public func materialPieces(_ index: Int) -> [MaterialPiece] { fractures[index]?.pieceMotion(body(index)) ?? [] }
+    public func materialPieces(_ index: Int) -> [MaterialPiece] {
+        fractures[index]?.pieceMotion(body(index), temperatures: steps[index].history?.temperatures ?? []) ?? []
+    }
+    /// Which piece each triangle belongs to, only for a body that has broken into more than one piece (else empty).
+    public func elementPieces(_ index: Int) -> [Int] {
+        guard let fracture = fractures[index], fracture.reading.pieces > 1 else { return [] }
+        return fracture.elementPieces
+    }
 
     package func normalLoad(_ a: Int, _ b: Int) -> Double { normalLoads[SIMD2(min(a, b), max(a, b)), default: 0] }
 

@@ -420,6 +420,11 @@ if CommandLine.arguments.dropFirst().contains("--heat-softening") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--playback-pacing") {
+    try playbackPacingCheck()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--bulk-viscosity") {
     try bulkViscosityCheck()
     exit(EXIT_SUCCESS)

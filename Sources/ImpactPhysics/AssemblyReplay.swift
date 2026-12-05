@@ -22,6 +22,8 @@ public struct AssemblyReplayBody: Sendable {
     /// Gas pocket heat per reference volume (J/m³): the released energy booked as heat, shared out evenly over
     /// the triangles touching the pocket wall. Empty for a body without a pocket. Display only.
     public var pocketHeat: [Double] = []
+    /// Piece of each triangle (root triangle index) once the body has broken into several; empty otherwise. Display only.
+    public var elementPieces: [Int] = []
 }
 
 public struct AssemblyReplayContact: Sendable {

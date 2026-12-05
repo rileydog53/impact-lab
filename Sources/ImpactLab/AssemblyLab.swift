@@ -32,6 +32,8 @@ struct AssemblyLab: View {
     @State private var scenarioResults = false
     @State private var confirmScenario = false
     @State private var confirmLongRun: RunCostEstimate?
+    @State private var showStart = true
+    @State private var startChoice: StartExample?
 
     private struct Replacement {
         let scene: AssemblyScene
@@ -52,7 +54,7 @@ struct AssemblyLab: View {
                         .frame(minHeight: experiment.frame == nil ? 230 : 170, maxHeight: .infinity)
                     indicators
                     trace
-                    if experiment.frames.count > 1 { timeline }
+                    if experiment.frames.count > 1 { timeline; stepStrip }
                     if experiment.clip != nil || experiment.slowing || experiment.slowNote != nil { slowMotionBanner }
                     if scenario != nil { scenarioBanner }
                     AssemblyComputationStatus(experiment: experiment)
@@ -64,6 +66,14 @@ struct AssemblyLab: View {
         .padding(20)
         .background(Color(red: 0.055, green: 0.085, blue: 0.116))
         .foregroundStyle(assemblyInk)
+        .overlay {
+            if showStart, experiment.frame == nil, experiment.canEdit {
+                ZStack {
+                    Color.black.opacity(0.55)
+                    StartScreen(chosen: startChoice, choose: chooseStart, fire: fireStart) { showStart = false }
+                }
+            }
+        }
         .onReceive(timer) { _ in experiment.tick() }
         .onDisappear { experiment.pause() }
         .task { await startup() }
@@ -137,6 +147,20 @@ struct AssemblyLab: View {
     }
 
     // MARK: Run cost
+
+    private func chooseStart(_ example: StartExample) {
+        do {
+            let picked = try example.scene()
+            startChoice = example
+            replacement = Replacement(scene: picked.scene, title: picked.title, field: picked.field)
+            applyReplacement()
+        } catch { experiment.error = error.localizedDescription }
+    }
+
+    private func fireStart() {
+        showStart = false
+        requestCalculate()
+    }
 
     private func requestCalculate() {
         let estimate = experiment.estimate
@@ -323,9 +347,13 @@ struct AssemblyLab: View {
         guard let next = replacement else { return }
         replacement = nil
         do {
-            let scene = if refreshFile, let url = next.url { try AssemblyScene.open(url) } else { next.scene }
+            let builtIn = next.url == nil && !refreshFile
+            let opened = if refreshFile, let url = next.url { try AssemblyScene.open(url) } else { next.scene }
+            // Examples built inside the app start with heat softening on; anything opened from a file keeps its own setting.
+            let scene = builtIn ? opened.withHeatDefault() : opened
             try experiment.load(scene, title: next.title, url: next.url)
-            field = next.field
+            let heats = scene.heatSofteningOn && scene.parts.contains { HeatSoftening.law(for: $0.material) != nil }
+            field = heats && next.field == .stress ? .temperature : next.field
             signal = next.signal
         } catch { experiment.error = error.localizedDescription }
     }
@@ -439,7 +467,38 @@ struct AssemblyLab: View {
         }
     }
 
-    private var fieldLimit: Double { field.limit(for: range, frame: experiment.frame, metal: metalScale) }
+    private var fieldLimit: Double {
+        if field == .temperature, range == .standard, experiment.frames.count > 1 { return experiment.runHeatPeak }
+        return field.limit(for: range, frame: experiment.frame, metal: metalScale)
+    }
+
+    /// Slow-motion controls: play speed chips down to 1/50 and frame stepping, one frame or ten at a time.
+    private var stepStrip: some View {
+        HStack(spacing: 6) {
+            Text("Speed").font(.caption).foregroundStyle(.secondary)
+            ForEach([0.02, 0.1, 0.25, 0.5, 1.0], id: \.self) { speed in
+                Button(speed == 1 ? "1×" : "1/\(Int((1 / speed).rounded()))×") { experiment.playbackSpeed = speed }
+                    .buttonStyle(.bordered)
+                    .tint(experiment.playbackSpeed == speed ? assemblyMint : nil)
+            }
+            Divider().frame(height: 14)
+            Button("−10", systemImage: "backward.fill") { experiment.stepFrame(by: -10) }
+                .hoverHelp("Back ten calculated frames")
+            Button("−1", systemImage: "backward.frame.fill") { experiment.stepFrame(by: -1) }
+                .hoverHelp("Back one calculated frame")
+            Button(experiment.running ? "Pause" : "Play", systemImage: experiment.running ? "pause.fill" : "play.fill") { experiment.toggle() }
+                .labelStyle(.iconOnly)
+            Button("+1", systemImage: "forward.frame.fill") { experiment.stepFrame(by: 1) }
+                .hoverHelp("Forward one calculated frame")
+            Button("+10", systemImage: "forward.fill") { experiment.stepFrame(by: 10) }
+                .hoverHelp("Forward ten calculated frames")
+            Text("frame \(experiment.frameIndex + 1) of \(experiment.playbackFrames.count)")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+            Spacer()
+        }
+        .controlSize(.small)
+        .disabled(experiment.solving)
+    }
 
     private var timeline: some View {
         HStack(spacing: 7) {
@@ -529,7 +588,7 @@ struct AssemblyLab: View {
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.space, modifiers: [])
                 Picker("Replay speed", selection: Binding(get: { experiment.playbackSpeed }, set: { experiment.playbackSpeed = $0 })) {
-                    ForEach([0.25, 0.5, 1, 2, 4], id: \.self) { Text("\($0.formatted())×").tag($0) }
+                    ForEach([0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 4], id: \.self) { Text("\($0.formatted())×").tag($0) }
                 }.labelsHidden().fixedSize()
                 .hoverHelp("At 1×, replay takes five seconds to show the recorded interval.")
                 if experiment.canRun { Button("Resume Calculation", action: requestCalculate) }
@@ -1034,6 +1093,21 @@ struct AssemblyLab: View {
 
     private func startup() async {
         let args = CommandLine.arguments
+        if args.dropFirst().contains(where: { $0.hasPrefix("--") }) { showStart = false }
+        if let index = args.firstIndex(of: "--start-example"), args.indices.contains(index + 1),
+           let example = StartExample(rawValue: args[index + 1]) {
+            // Verification hook: pick a start-screen example, calculate it, and park the replay at a fraction of the run.
+            chooseStart(example)
+            experiment.calculate()
+            for _ in 0..<3000 where experiment.solving || experiment.frames.count < 2 { try? await Task.sleep(for: .milliseconds(100)) }
+            if let at = args.firstIndex(of: "--at"), args.indices.contains(at + 1), let fraction = Double(args[at + 1]) {
+                experiment.seek(to: experiment.playbackStart + fraction * (experiment.playbackDuration - experiment.playbackStart))
+            }
+            if let named = args.firstIndex(of: "--field"), args.indices.contains(named + 1),
+               let requested = AssemblyField.allCases.first(where: { "\($0)" == args[named + 1] }) { field = requested }
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            return
+        }
         if let index = args.firstIndex(of: "--assembly-inspect"), args.indices.contains(index + 2) {
             do {
                 let scene = try AssemblyScene.open(URL(fileURLWithPath: args[index + 1]))
