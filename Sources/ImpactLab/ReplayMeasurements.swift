@@ -160,7 +160,7 @@ struct ReplayMeasurements: View {
 
     private var note: String {
         switch group {
-        case .energy: "Recoverable energy includes elastic, hardening, contact, link and cohesive storage. Dissipated energy is modelled plastic dissipation (initial yield × plastic strain, not heat) plus fracture. Stored hardening is the J2 model's hardening-table energy. No temperatures are computed, except for copper with Heat softening on. Calculated; ledger verified by numerical balance checks. Lines connect recorded values."
+        case .energy: "Recoverable energy includes elastic, hardening, contact, link and cohesive storage. Dissipated energy is modelled plastic dissipation (initial yield × plastic strain, not heat) plus fracture. Stored hardening is the J2 model's hardening-table energy. No temperatures are computed, except for metals with Heat softening on. Calculated; ledger verified by numerical balance checks. Lines connect recorded values."
         case .balance: "Changes are measured against frame zero. The closed assembly has zero external work. Dashed lines mark recorded events."
         case .gauge: "The gauge follows its reference triangle. Position and velocity use the gauge’s material weights. Stress, strain and damage are element values."
         case .contact: "The load sums compressive contributions at the active contacts. Impulse integrates that scalar load over solver steps."

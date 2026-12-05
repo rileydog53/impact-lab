@@ -19,8 +19,8 @@ enum MeasurementHonesty {
     /// Plain label for the modelled plastic dissipation; the technical name stays in its tooltip.
     static let plasticDissipationLabel = "Energy spent bending for good"
     static let modelledPlasticDissipation =
-        "Modelled plastic dissipation: initial yield × accumulated plastic strain. The illustrative Warming view counts all of it as heat (no extra heat fraction). With Heat softening on (copper only) the solver carries a temperature and this is the part of the bending work that heats the metal, the rest staying stored as hardening."
-    static let noTemperature = "Temperatures are illustrative only: computed after the run from the modelled plastic dissipation, never fed back into the physics (except copper with Heat softening on)."
+        "Modelled plastic dissipation: initial yield × accumulated plastic strain. The illustrative Warming view counts all of it as heat (no extra heat fraction). With Heat softening on (metals) the solver carries a temperature and this is the part of the bending work that heats the metal, the rest staying stored as hardening."
+    static let noTemperature = "Temperatures are illustrative only: computed after the run from the modelled plastic dissipation, never fed back into the physics (except metals with Heat softening on)."
 
     static let energyTag = EvidenceTag.verified
     static let fractureTag = EvidenceTag.agentReported

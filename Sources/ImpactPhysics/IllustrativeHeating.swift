@@ -9,7 +9,7 @@ import Foundation
 /// applied. The stored hardening energy is treated as kept in the metal, not heat. Hot metal does not get
 /// softer here: temperature never feeds back into stress.
 public enum IllustrativeHeating {
-    public static let assumption = "Illustrative, not fed back into the physics: the energy the solver books as spent bending for good (initial yield × plastic strain) is all counted as heat, kept in the triangle that made it, with no spreading or cooling. Hot metal does not get softer here (copper with Heat softening on is the one exception: there the warming does weaken it)."
+    public static let assumption = "Illustrative, not fed back into the physics: the energy the solver books as spent bending for good (initial yield × plastic strain) is all counted as heat, kept in the triangle that made it, with no spreading or cooling. Hot metal does not get softer here (metals with Heat softening on are the exception: there the warming does weaken it)."
 
     /// Room temperature the warming is added to, kelvin (the Library's reference temperature).
     public static let roomTemperature = MaterialHeat.referenceTemperature
