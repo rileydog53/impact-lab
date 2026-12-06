@@ -765,7 +765,7 @@ public struct AssemblySimulation: Sendable {
         return lengths.isEmpty ? 0 : lengths[lengths.count / 2]
     }
 
-    package static let fastHitOverlapTarget = 0.02
+    package static let fastHitOverlapTarget = 0.015
     package static let fastHitCalibration = 0.6
     package static let fastHitScaleCap = 16.0
 
