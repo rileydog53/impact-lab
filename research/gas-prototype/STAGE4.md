@@ -178,6 +178,30 @@ the measured wall; that row would need a note.)
    band would be tuning, so I haven't.
 3. Hoop-direction strength and the thinnest wall are not in the paper, so neither can be checked.
 
+**Figure 5, read off a screenshot you sent (added 2026-12-06):**
+
+The SCH-40 curve ("Run 1 0.154") jumps to about 451 MPa at 0.4% strain, sags slightly to about 449 MPa,
+then hardens gently to its 470 MPa peak at about 5% strain and stays nearly flat to about 20%. It breaks
+at about 36%. The two thicker pipes show a flat yield step to about 2% and then harden much more, which is
+the difference the paper calls unexplained.
+
+I read six points by eye (engineering strain, MPa): 0.0038 451, 0.0088 449, 0.020 456, 0.030 463,
+0.040 468, 0.050 470. The screenshot is slightly blurry, so I take the stresses as good to about ±3 MPa.
+Turned into true stress and strain, this curve's peak at 5% strain implies a hardening exponent of about
+0.049, a little below the paper's estimated 0.062.
+
+This model's exact burst pressure with that curve (von Mises, plane strain, the same calculation as
+`PipeCase.modelExact`, done in a one-off script; past 5% strain the curve is continued as a power law,
+which barely matters because the peak comes at 3.7% bore strain):
+
+- Measured 3.73 mm wall: 69.6 MPa (+4.7%), or 69.2 to 70.1 MPa (+4.0% to +5.4%) across the ±3 MPa reading.
+- Nominal 3.91 mm wall: 73.2 MPa (+10.1%).
+
+So the real curve puts the model right at the edge of the 5% band. The solver's runs landed within 0.2%
+to 0.7% of the model's exact answer, so a rerun with this curve would land on either side of the line
+depending on the reading. What's left is the yield rule: a von Mises solid reads about 4 to 5% high on
+this pipe, which fits the paper's own finding that von Mises predictions run high by up to 10%.
+
 Nothing in the code or the band was changed by this section.
 
 ## What changed after the first runs (disclosed)
