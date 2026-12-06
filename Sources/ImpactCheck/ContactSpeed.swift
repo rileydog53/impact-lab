@@ -17,6 +17,8 @@ func contactSpeedCheck(_ arguments: [String]) throws -> Bool {
     let scale = value("--scale")
     if let friction = value("--friction") { AssemblySimulation.frictionOverride = friction }
     if let damping = value("--damping") { AssemblySimulation.approachDamping = damping }
+    if arguments.contains("--no-heat") { AssemblySimulation.contactHeatOn = false }
+    let trace = value("--trace").map(Int.init)
     print("Fast-hit contact check. Numerical robustness only, not physical validation.")
     func scaled(_ scene: AssemblyScene, part: Int, speed: Double) -> AssemblyScene {
         var scene = scene
@@ -52,6 +54,11 @@ func contactSpeedCheck(_ arguments: [String]) throws -> Bool {
             guard sim.step() else { failure = sim.failure ?? "step rejected"; break }
             steps += 1
             worst = max(worst, abs(sim.energies.total - initial) / initial)
+            if let trace, steps % trace == 0 {
+                let e = sim.energies
+                print(String(format: "    t %.3f µs residual %+.4g kinetic %.6g elastic %.4g contact %.4g plastic %.4g hardening %.4g fracture %.4g cohesive %.4g loss %.4g",
+                             1e6 * sim.time, e.total - initial, e.kinetic, e.elastic, e.contact, e.plastic, e.hardening, e.fracture, e.cohesive, e.contactLoss))
+            }
         }
         let pieces = (0..<sim.bodyCount).compactMap { sim.fractureReading($0)?.pieces }.reduce(0, +)
         let hot = sim.peakTemperature.map { String(format: ", hottest %.0f K", $0) } ?? ""

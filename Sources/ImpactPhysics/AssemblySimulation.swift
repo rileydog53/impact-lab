@@ -766,7 +766,7 @@ public struct AssemblySimulation: Sendable {
     }
 
     package static let fastHitOverlapTarget = 0.02
-    package static let fastHitCalibration = 1.0
+    package static let fastHitCalibration = 0.6
     package static let fastHitScaleCap = 16.0
 
     private func interbodyPotential(part i: Int, fracture: MaterialFracture, position: [Point]) -> Double {
@@ -978,6 +978,7 @@ public struct AssemblySimulation: Sendable {
 
     package nonisolated(unsafe) static var frictionOverride: Double?
     package nonisolated(unsafe) static var approachDamping = 0.0
+    package nonisolated(unsafe) static var contactHeatOn = true
 
     private func contactDissipation(_ a: Int, _ b: Int, left: ContactMotion, right: ContactMotion) -> ContactDissipation {
         ContactDissipation(dt: dt, friction: contactFriction(a, b), damping: Self.approachDamping, left: left, right: right)
@@ -1001,7 +1002,7 @@ public struct AssemblySimulation: Sendable {
     /// Puts contact heat (J per metre of depth) into the elements around a surface node, shared equally, when the body
     /// tracks temperature. Bodies without temperature only book the work (AssemblyEnergy.contactLoss).
     private mutating func depositContactHeat(part: Int, node: Int, energy: Double) {
-        guard energy > 0, steps[part].history?.thermalNext.isEmpty == false else { return }
+        guard Self.contactHeatOn, energy > 0, steps[part].history?.thermalNext.isEmpty == false else { return }
         let mesh = steps[part].body.mesh
         if contactHeatAdjacency[part]?.nodes != mesh.reference.count || contactHeatAdjacency[part]?.elements != mesh.elements.count
             || contactHeatAdjacency[part]?.version != meshVersion[part] {
