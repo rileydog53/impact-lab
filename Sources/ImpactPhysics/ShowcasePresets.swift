@@ -57,13 +57,13 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
         case .edgeChip:
             "A drawn grey cast-iron block is clamped at its base. A steel ball hits the top of its right edge and chips break away. Grey iron springs back and cracks without bending, so nothing heats: the small flying pieces are drawn as pale streaks from their calculated speed."
         case .gasPocket:
-            "A drawn aluminium block holds a sealed air pocket. A steel ball lands on top; when the wall near the pocket feels 150 MPa, a simplified release adds stored energy to the pocket over 20 µs. Watch the pocket swell to nearly three times its size as the wall bulges and flows outward, and the wall warm up. Cracking is switched off here by design: a gas pocket cannot be combined with fracture yet."
+            "A drawn aluminium block holds a sealed air pocket. A steel ball lands on top; when the wall near the pocket feels 150 MPa, a propellant fill (smokeless powder, energy per kilogram from the materials sheet) releases its energy into the pocket over 20 µs. Watch the pocket swell to nearly three times its size as the wall bulges and flows outward, and the wall warm up. Cracking is switched off here by design: a gas pocket cannot be combined with fracture yet."
         }
     }
 
     public var limitations: String {
         if self == .gasPocket {
-            return "Simplified release: a placeholder stored energy (4 MJ/kg of fill, the 1 MJ/kg default barely moved this wall) added at a steady rate, 60% into the gas and 40% booked as heat in the wall. Real energy accounting, illustrative cause: no chemistry, no shock fronts, no gas flow. 2D plane strain."
+            return "Simplified release: the fill's energy per kilogram (4.0 MJ/kg) is from the materials sheet; it is added at a steady rate, 60% into the gas and 40% booked as heat in the wall (typical split, not from the sheet). Real energy accounting, illustrative cause: no chemistry, no shock fronts, no gas flow. 2D plane strain."
         }
         return "2D plane strain, so each round striker is really a long rod seen end on. Cracks follow element edges of the generated mesh, and toughness values are experimental. Numerical results, not physical validation."
     }
@@ -196,7 +196,10 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
                     ["name": "Block with gas pocket", "shape": "outline", "center": [0, 0], "support": "clampBottom",
                      "outline": ["outer": block, "holes": [pocket], "meshSize": 0.002],
                      "material": ["profile": "aluminum-6061-t6", "elasticOnly": false],
-                     "gasPocket": ["release": ["trigger": "wallStress", "triggerValue": 1.5e8, "duration": 2e-5, "energyPerKilogram": 4e6, "gasShare": 0.6]]],
+                     // Smokeless powder from the materials sheet (4.0 MJ/kg, 1600 kg/m³) filling 62.5% of the pocket: the same fill energy
+                     // as the earlier placeholder (4 MJ/kg at 1000 kg/m³). Gas share 0.6 is the fill's typical value, as before.
+                     "gasPocket": ["release": ["trigger": "wallStress", "triggerValue": 1.5e8, "duration": 2e-5,
+                                               "fill": "nitrocellulose-propellant", "fillFraction": 0.625]]],
                     Self.steelBall(diameter: 0.012, center: [0, 0.0262], velocity: [0, -30])
                 ]
             ]
