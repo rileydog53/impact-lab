@@ -934,8 +934,9 @@ public struct Simulation: Sendable {
         // so the loop holds each buffer uniquely and never copies an ElementHistory or a J2Model (no reference
         // counting per element). The hot arrays are read and written through unsafe buffers whose sizes are
         // checked once here instead of per element.
+        // Work, not triangle count, decides: a plastic triangle costs about four elastic ones (BENCHMARKS.md).
         if Timing.self == UnmeasuredElementKernel.self, Simulation.elementThreads > 1,
-           body.mesh.elements.count >= Simulation.elementThreadMinimum {
+           body.mesh.elements.count * (history == nil ? 1 : 4) >= Simulation.elementThreadMinimum {
             return assembleElementsThreaded(body: body, position: position, forces: &forces, strain: &strain,
                                             history: &history, piola: &piola, viscous: &viscous,
                                             threads: Simulation.elementThreads)
@@ -1109,9 +1110,12 @@ public struct Simulation: Sendable {
     /// terms are kept per element and summed in element order. So every number is bit-identical to the serial
     /// loop for any thread count. A failed element stops the step as before, but other chunks may already have
     /// written their (discarded) trial history.
-    nonisolated(unsafe) package static var elementThreads = 1
-    /// Bodies with fewer elements stay serial: dispatch costs a few microseconds per step.
-    nonisolated(unsafe) package static var elementThreadMinimum = 1_000
+    /// On by default since the Mac check (M4 Air, 2026-12-06): 2.4x on a 3,870-triangle plastic plate at 4 threads,
+    /// identical hashes at 1 and 4 threads. Four threads matches the M4's performance cores.
+    nonisolated(unsafe) package static var elementThreads = min(4, ProcessInfo.processInfo.activeProcessorCount)
+    /// Bodies below this much work (triangles, x4 for plastic ones) stay serial: dispatch costs a few microseconds
+    /// per step. A 3,330-triangle elastic bar gained nothing on the Mac; a 3,870-triangle plastic plate gained 2.4x.
+    nonisolated(unsafe) package static var elementThreadMinimum = 12_000
 
     private struct PlasticTerms {
         var plastic = false
