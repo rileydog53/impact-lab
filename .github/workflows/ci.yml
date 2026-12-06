@@ -16,6 +16,7 @@ on:
 permissions:
   contents: read
   issues: write
+  actions: read   # lets the queue step read other PR runs
 
 concurrency:
   # PRs: a newer push replaces the older run. Main, nightly and manual runs are never cancelled, because a docs-only
@@ -30,7 +31,7 @@ jobs:
   where:
     name: pick runner
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 80   # includes the queue wait below (capped at 60 min)
     outputs:
       runs_on: ${{ steps.pick.outputs.runs_on }}
       tier: ${{ steps.tier.outputs.tier }}
@@ -63,6 +64,36 @@ jobs:
           if [ "$tier" = pr ] || [ "$tier" = quick ]; then shards='[1]'; else shards='[1,2,3]'; fi
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
           echo "tier=$tier" >> "$GITHUB_OUTPUT"; echo "Test tier: $tier" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Wait for earlier PR checks (one PR's checks at a time, oldest first)
+        # Scheduling only; no check is skipped or weakened. A PR run starts its build only after every older PR run
+        # (a different PR, older run id) has finished, so PRs finish one after another instead of all fighting for
+        # the same runners. Not a concurrency group on purpose: a group keeps only one waiting run and CANCELS the
+        # rest, which would silently drop checks. A newer push to the same PR still cancels this run (group above).
+        # Docs-only runs skip the wait. Cap 60 min: then it goes ahead anyway, so a stuck older run can never block
+        # the queue forever. Post-merge (main), nightly and manual runs are not queued here.
+        if: github.event_name == 'pull_request' && steps.tier.outputs.tier != 'docs'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ME: ${{ github.run_id }}
+          MY_BRANCH: ${{ github.event.pull_request.head.ref }}
+          MY_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          start=$SECONDS; announced=""
+          while :; do
+            ahead=""
+            for st in queued in_progress waiting pending; do
+              ids=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&status=$st&per_page=100" \
+                --jq ".workflow_runs[] | select(.id < $ME) | select(.head_branch != \"$MY_BRANCH\" or .head_repository.full_name != \"$MY_REPO\") | .id" 2>/dev/null) || ids=""
+              ahead="$ahead $ids"
+            done
+            ahead=$(echo $ahead)
+            if [ -z "$ahead" ]; then echo "Queue: nothing ahead, starting (waited $((SECONDS-start))s)" | tee -a "$GITHUB_STEP_SUMMARY"; break; fi
+            if [ "$ahead" != "$announced" ]; then echo "Queue: waiting for older PR runs: $ahead"; announced="$ahead"; fi
+            if [ $((SECONDS-start)) -ge 3600 ]; then echo "Queue: waited 60 min, starting anyway (older runs still active: $ahead)" | tee -a "$GITHUB_STEP_SUMMARY"; break; fi
+            sleep 30
+          done
       - id: pick
         shell: bash
         env:
