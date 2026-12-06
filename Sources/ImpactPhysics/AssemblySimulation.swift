@@ -286,6 +286,14 @@ public struct AssemblySimulation: Sendable {
     /// so the energy ledger matches what the time stepping actually did (the per-contact estimate over-counted on
     /// resting contacts that jiggle).
     private var frictionForce: [[Point]] = []
+    /// Contact heat of this step (where it goes, by weight); turned into temperature once the step's booked friction
+    /// loss is known, so the heat put into the bodies is exactly the work friction took out (see depositStepHeat).
+    private var stepHeat: [(part: Int, node: Int, energy: Double)] = []
+    /// The last step's heat weights, used when booked work arrives on a step with no touching nodes (the trailing
+    /// half step after faces separate).
+    private var lastStepHeat: [(part: Int, node: Int, energy: Double)] = []
+    /// Booked friction work not yet turned into heat (J per metre of depth).
+    private var contactHeatOwed = 0.0
     private var nextFrictionForce: [[Point]] = []
     private let hasFracture: Bool
     private let hasGrips: Bool
@@ -945,7 +953,7 @@ public struct AssemblySimulation: Sendable {
                 steps[domain.part].nextApplied = domain.force
             }
         }
-        for item in heat { depositContactHeat(part: item.part, node: item.node, energy: item.energy) }
+        stepHeat = heat
         for hit in frictionHits { nextFrictionForce[hit.part][hit.node] += hit.force }
 
     }
@@ -1014,15 +1022,17 @@ public struct AssemblySimulation: Sendable {
         nextFrictionForce = any ? steps.map { Array(repeating: .zero, count: $0.nextPosition.count) } : []
     }
 
-    /// Work lost to friction over this step by the trapezoid rule (J per metre of depth). A body whose node count
-    /// changed this step (a crack opened) counts its old forces as zero.
-    private func frictionStepLoss() -> Double {
+    /// Work lost to friction over this step by the trapezoid rule (J per metre of depth). On a body where a crack
+    /// opened this step, `remapped` carries last step's forces moved onto the new nodes exactly as the integrator
+    /// moved them (BodyStep.splitNodes), so the first half of the step is still booked.
+    private func frictionStepLoss(remapped: [Int: [Point]] = [:]) -> Double {
         guard !nextFrictionForce.isEmpty else { return 0 }
         var work = 0.0
         for i in steps.indices {
             let start = steps[i].body.position, end = steps[i].nextPosition, now = nextFrictionForce[i]
             guard start.count == end.count, now.count == end.count else { continue }
-            let old = frictionForce.indices.contains(i) && frictionForce[i].count == now.count ? frictionForce[i] : nil
+            let previous = remapped[i] ?? (frictionForce.indices.contains(i) ? frictionForce[i] : [])
+            let old = previous.count == now.count ? previous : nil
             for k in now.indices {
                 let force = old.map { 0.5 * ($0[k] + now[k]) } ?? 0.5 * now[k]
                 work += simd_dot(force, end[k] - start[k])
@@ -1045,14 +1055,17 @@ public struct AssemblySimulation: Sendable {
         }
         let rate = 1 / dt
         let velocity = zip(start, end).map { rate * ($1 - $0) }
-        let mass = step.fixture || !step.clamped.isEmpty
-            ? step.body.mass.indices.map { step.fixture || step.clamped.contains($0) ? 1e30 : step.body.mass[$0] }
+        // Held and gripped nodes follow a prescribed motion, so they act as infinitely heavy too.
+        let held = Set(step.clamped + (step.grip?.nodes ?? []))
+        let mass = step.fixture || !held.isEmpty
+            ? step.body.mass.indices.map { step.fixture || held.contains($0) ? 1e30 : step.body.mass[$0] }
             : step.body.mass
         return ContactMotion(velocity: velocity, mass: mass)
     }
 
-    /// Puts contact heat (J per metre of depth) into the elements around a surface node, shared equally, when the body
-    /// tracks temperature. Bodies without temperature only book the work (AssemblyEnergy.contactLoss).
+    /// Puts contact heat (J per metre of depth) into the elements around a surface node, shared by heat capacity so they
+    /// all warm by the same amount, when the body tracks temperature. Bodies without temperature only book the work
+    /// (AssemblyEnergy.contactLoss).
     private mutating func depositContactHeat(part: Int, node: Int, energy: Double) {
         guard Self.contactHeatOn, energy > 0, steps[part].history?.thermalNext.isEmpty == false else { return }
         let mesh = steps[part].body.mesh
@@ -1069,9 +1082,25 @@ public struct AssemblySimulation: Sendable {
             guard let law = steps[part].history?.model(for: e)?.softening, mesh.elements[e].area > 0 else { return nil }
             return (e, law.density * law.specificHeat * mesh.elements[e].area)
         }
-        guard !heated.isEmpty else { return }
-        let share = energy / Double(heated.count)
-        for (e, capacity) in heated { steps[part].history!.thermalNext[e].temperature += share / capacity }
+        let capacity = heated.reduce(0) { $0 + $1.capacity }
+        guard capacity > 0 else { return }
+        let rise = energy / capacity
+        for (e, _) in heated { steps[part].history!.thermalNext[e].temperature += rise }
+    }
+
+    /// Turns this step's booked friction (and damper) work into heat, spread over the touching nodes in proportion to
+    /// each one's share of the sliding work. Booked work that arrives with no touching nodes, or a step where friction
+    /// handed energy back, is carried to the next step, so over a run the heat matches the booked loss.
+    private mutating func depositStepHeat(booked: Double) -> Double {
+        var owed = contactHeatOwed + booked
+        let items = stepHeat.isEmpty ? lastStepHeat : stepHeat
+        let weight = items.reduce(0) { $0 + $1.energy }
+        if owed > 0, weight > 0 {
+            let scale = owed / weight
+            for item in items { depositContactHeat(part: item.part, node: item.node, energy: scale * item.energy) }
+            owed = 0
+        }
+        return owed
     }
 
     private mutating func intactContact(energy: inout AssemblyEnergy, penetration: inout Double, depth: inout Double,
@@ -1114,7 +1143,7 @@ public struct AssemblySimulation: Sendable {
                 }
             }
         }
-        for (part, item) in heat { depositContactHeat(part: part, node: item.node, energy: item.energy) }
+        stepHeat = heat.map { ($0.part, $0.item.node, $0.item.energy) }
         for hit in frictionHits { nextFrictionForce[hit.part][hit.node] += hit.force }
     }
 
@@ -1210,6 +1239,7 @@ public struct AssemblySimulation: Sendable {
         var fragmentLoads: [FragmentPair: FragmentLoad] = [:]
         var nextMaxima = maxima
         var beforeSplit: [(Int, BodyStep)] = []
+        var remappedFriction: [Int: [Point]] = [:]
         var accepted = false
         defer {
             if !accepted {
@@ -1233,6 +1263,13 @@ public struct AssemblySimulation: Sendable {
                     contactWorkspaces[i].origin.removeAll()
                     let balance = steps[i].splitNodes(mesh: split.mesh, sources: split.sources, dt: dt)
                     nextFractures[i]!.record(balance)
+                    if frictionForce.indices.contains(i), !frictionForce[i].isEmpty {
+                        // Same move as the integrator's applied force, so the friction work stays booked.
+                        let old = frictionForce[i], former = beforeSplit.last!.1.body.mass, mass = steps[i].body.mass
+                        remappedFriction[i] = split.sources.enumerated().map { k, source in
+                            source < old.count ? old[source] * (mass[k] / former[source]) : .zero
+                        }
+                    }
                 }
                 let newPosition = steps[i].nextPosition
                 let reference = steps[i].body.mesh.reference
@@ -1290,7 +1327,8 @@ public struct AssemblySimulation: Sendable {
         }
 
         work?.end(\.contact)
-        trial.contactLoss = energy.contactLoss + frictionStepLoss()
+        trial.contactLoss = energy.contactLoss + frictionStepLoss(remapped: remappedFriction)
+        let nextHeatOwed = Self.contactHeatOn ? depositStepHeat(booked: trial.contactLoss - energy.contactLoss) : 0
         var nextPadCompression = padPeakCompression
         if let pad = strikerPad {
             let meshA = steps[0].body.mesh, meshB = steps[1].body.mesh
@@ -1410,6 +1448,8 @@ public struct AssemblySimulation: Sendable {
         }
         for i in steps.indices { steps[i].accept() }
         frictionForce = nextFrictionForce
+        contactHeatOwed = nextHeatOwed
+        if !stepHeat.isEmpty { lastStepHeat = stepHeat }
         if !pockets.isEmpty { pockets = nextPockets }
         fractures = nextFractures
         maxima = nextMaxima
