@@ -182,12 +182,32 @@ Read in full (or a full companion version):
   - Takeaway: stage 2 can use either this blend-and-redistribute method or our 1D merge-small-cells
     approach. Both conserve.
 - **Rallu, PhD thesis, Stanford (2009),** "A multiphase fluid-structure computational framework for
-  underwater implosion problems" (link from Joey).
-  - I could only read the first part. The text extraction stopped before chapter 5, which has the staggered
-    gas-solid stepping, and a direct download was blocked.
-  - What I read: the coupled solver is described as provably second-order in time, with an exact local
-    fluid-structure Riemann solver for embedded walls. Crack growth is explicitly out of scope.
-  - Chapter 5 is still worth reading for the stepping details. It probably overlaps Farhat et al. 2010.
+  underwater implosion problems". Full PDF from Joey. I read chapter 5, the gas-solid stepping.
+  - Setting: the gas mesh bends to follow the solid (ALE, body-fitted), with an explicit gas step (RK2) and
+    an explicit solid step (central difference). It covers the early stage before any cracking; cracks are
+    out of scope.
+  - The usual "move wall, step gas, pass load, step solid" loop is only first-order accurate in time where
+    the two meet.
+  - The fix that makes it second order:
+    - Run the gas half a step offset from the solid.
+    - Predict the wall's position at the half step from its last two speeds:
+      u(n+½) ≈ u(n) + 7Δt/8·v(n−½) − 3Δt/8·v(n−3/2).
+    - Give the solid the average of the gas loads at n−½ and n+½.
+  - Measured orders of accuracy:
+    - Full method: 1.85 to 2.07, also with geometric nonlinearity.
+    - No predictor and no corrector: first order in the gas, though the solid stays second order.
+    - Wrong corrector: first order in both.
+  - Limits:
+    - Gas and solid use the same step (no sub-cycling).
+    - There is no stability analysis for the nonlinear case, and no light-wall (added-mass) treatment.
+    - The load transfer is energy-conserving by construction, the same goal as our exact hand-over.
+  - Takeaway: our 1D loop is the plain first-order kind. The tests still came out within 0.003% at these
+    step sizes, but the predictor plus averaged-load corrector is a cheap upgrade to try in stage 3. It
+    has to be checked against our sub-cycling and impedance correction, which this thesis does not
+    combine with it.
+  - The thesis says this builds on Farhat, van der Zee and Geuzaine (2006), which used implicit
+    integrators. It is very likely the derivation behind Farhat, Rallu, Wang and Belytschko (2010), but I
+    could not confirm that paper's contents.
 - **Wang, Rallu, Gerbeau and Farhat (2011),** Int. J. Numer. Meth. Fluids, "Algorithms for interface treatment
   and load computation in embedded boundary methods":
   - The one-sided Riemann problem is solved where grid edges cross the wall, which is what our wall
@@ -209,10 +229,9 @@ Papers I could not read in full (Joey may be able to get them with a university 
 
 1. Farhat, Rallu, Wang & Belytschko (2010), "Robust and provably second-order explicit–explicit and
    implicit–explicit staggered time-integrators for highly non-linear compressible fluid–structure
-   interaction problems", Int. J. Numer. Meth. Engng 84, doi 10.1002/nme.2883 (citation from memory). This is
-   how to step gas and solid in turn without losing accuracy.
-2. Rallu (2009) Stanford PhD thesis, chapter 5 on staggered gas-solid stepping (only the first part was
-   readable here).
+   interaction problems", Int. J. Numer. Meth. Engng 84, doi 10.1002/nme.2883 (citation from memory).
+   Optional now: Rallu's thesis chapter 5 covers the second-order stepping. This paper would only add its
+   stability ("robust") results, which matter by stage 4.
 
 ## How it would fit the app (proposal, not approved)
 
