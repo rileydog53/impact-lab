@@ -932,6 +932,9 @@ struct AssemblyLab: View {
                         GridRow {
                             metric("Gas temperature at end", pocket.temperature - 273.15, "°C")
                                 .help("The gas warms when squeezed or when energy is released into it, and cools as it expands (ideal gas, no heat flow to the walls).")
+                            if pocket.isNonUniform {
+                                metric("Note", String(format: "Sound needs %.1f× the time the pocket took to change to cross it, so real pressure would not be even. The pocket pressure shown is an average.", pocket.peakNonUniformity))
+                            }
                             if let release = experiment.scene.parts[pocket.part].gasPocket?.release {
                                 metric("Pocket fill", release.fillDescription)
                                     .help("Energy per kilogram and density come from the materials sheet when a fill is named. The gas it makes and the share of energy that goes into the gas are typical values, not from the sheet.")
@@ -943,7 +946,11 @@ struct AssemblyLab: View {
                             metric("Wall broke open at", breach * 1e6, "µs")
                             metric("Pressure when it opened", (pocket.breachPressure ?? 0) / 1e6, "MPa")
                             metric("Gas energy vented", e.pocketVented, "J/m")
-                                .help("Once a crack runs right through the wall, the pocket pressure falls to the outside level over a guessed time (20 µs unless set). The energy carried out by the escaping gas is counted here. No gas flow is calculated.")
+                                .help("Once a crack runs right through the wall, gas escapes through the narrowest gap on the widest crack path, at the rate a short nozzle of that width would pass (choked flow at high pressure). The energy carried out by the escaping gas is counted here. No gas flow inside the pocket or crack is calculated.")
+                            if let width = pocket.ventWidth {
+                                metric("Escape gap now", width * 1000, "mm")
+                                    .help("Narrowest opening on the widest crack path from the pocket to the outside. Discharge coefficient 0.6 (typical for a sharp-edged hole, not measured for cracks).")
+                            }
                         }
                     }
                 }

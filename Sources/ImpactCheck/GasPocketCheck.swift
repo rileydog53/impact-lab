@@ -98,5 +98,54 @@ func gasPocketCheck() throws {
     let change = abs(results[0].0.volume / results[1].0.volume - 1)
     print(String(format: "Gas pocket release: halving the step changes the final pocket volume by %.2e (relative).", change))
     require(change < 0.01, "gas pocket release: result depends on the step size (\(change))")
+
+    // 4. Blowdown through a fixed gap, rigid pocket: the escape step must follow the exact isentropic choked-blowdown
+    //    solution  (n/n0)^(-(γ-1)/2) = 1 + (γ-1)/2 k t,  k = Cd w ψ* √(R T0 / M) / V,  p/p0 = (n/n0)^γ, while choked.
+    do {
+        var settings = GasPocket()
+        settings.outsidePressure = GasPocket.ambientPressure
+        let g = settings.gamma, V = 1e-4, width = 1e-4, T0 = 293.15, p0 = 50 * GasPocket.ambientPressure
+        var n = p0 * V / (GasPocket.gasConstant * T0), U = p0 * V / (g - 1)
+        let n0 = n
+        let psi = g.squareRoot() * pow(2 / (g + 1), (g + 1) / (2 * (g - 1)))
+        let k = settings.dischargeCoefficient * width * psi * (GasPocket.gasConstant * T0 / settings.molarMass).squareRoot() / V
+        let dt = 1e-7
+        var t = 0.0, worst = 0.0
+        while (g - 1) * U / V > 5 * GasPocket.ambientPressure {
+            let step = GasPocket.ventStep(internalEnergy: U, amount: n, volume: V, width: width, dt: dt, settings: settings)
+            U = step.internalEnergy; n = step.amount; t += dt
+            let exact = pow(1 + 0.5 * (g - 1) * k * t, -2 / (g - 1))
+            worst = max(worst, abs(n / n0 / exact - 1))
+        }
+        require(worst < 1e-3, "gas pocket blowdown: escape step off the exact choked solution by \(worst)")
+        // Subsonic end: the pocket must settle at the outside pressure, never below it.
+        var steps = 0
+        while (g - 1) * U / V > GasPocket.ambientPressure * (1 + 1e-9), steps < 10_000_000 {
+            let step = GasPocket.ventStep(internalEnergy: U, amount: n, volume: V, width: width, dt: dt, settings: settings)
+            U = step.internalEnergy; n = step.amount; steps += 1
+        }
+        let pEnd = (g - 1) * U / V
+        require(pEnd >= GasPocket.ambientPressure * (1 - 1e-12), "gas pocket blowdown: pressure fell below outside air")
+        print(String(format: "Gas pocket blowdown (rigid, 0.1 mm gap, 50 atm): matches the exact choked solution to %.1e while choked (%.2f ms to fall to 5 atm); settles at outside pressure %.0f Pa without overshoot.",
+                     worst, t * 1000, pEnd))
+    }
+
+    // 5. Gas pushing on crack faces: block split with crack loading on and off. Ledger must close in both; the
+    //    difference is reported, not asserted (feedback between pressure and cracking is the risk to watch).
+    for loading in [true, false] {
+        var scene = try VesselExample.blockSplit.scene()
+        scene.parts[0].gasPocket!.crackLoading = loading
+        var worst = 0.0, peakCrack = 0.0
+        let s = try run(scene) { s in
+            worst = max(worst, ledgerError(s))
+            peakCrack = max(peakCrack, s.gasPocketReading(0)?.crackVolume ?? 0)
+        }
+        let p = s.gasPocketReading(0)!
+        require(worst < 0.02, "gas pocket crack loading \(loading): ledger off by \(100 * worst)%")
+        print(String(format: "Block split, gas on crack faces %@: breach %@, gas in cracks up to %.2f mm², vent gap %@, vented %.0f J/m, %d pieces, sound-crossing ratio %.2f, worst ledger error %.1e.",
+                     loading ? "ON " : "OFF", p.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", peakCrack * 1e6,
+                     p.ventWidth.map { String(format: "%.3f mm", $0 * 1000) } ?? "n/a", p.vented, s.fractureReading(0)?.pieces ?? 1,
+                     p.peakNonUniformity, worst))
+    }
     print("Gas pocket checks passed (numerical correctness only; the release is a simplified, illustrative cause).")
 }
