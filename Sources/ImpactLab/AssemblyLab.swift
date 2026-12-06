@@ -920,6 +920,14 @@ struct AssemblyLab: View {
                             metric("Pocket pressure at end", pocket.pressure / 1e6, "MPa")
                         }
                     }
+                    if let pocket = s.gasPocketReadings.first(where: { $0.breachTime != nil }), let breach = pocket.breachTime {
+                        GridRow {
+                            metric("Wall broke open at", breach * 1e6, "µs")
+                            metric("Pressure when it opened", (pocket.breachPressure ?? 0) / 1e6, "MPa")
+                            metric("Gas energy vented", e.pocketVented, "J/m")
+                                .help("Once a crack runs right through the wall, the pocket pressure falls to the outside level over a guessed time (20 µs unless set). The energy carried out by the escaping gas is counted here. No gas flow is calculated.")
+                        }
+                    }
                 }
                 if experiment.scene.bulkViscosity != nil {
                     GridRow {

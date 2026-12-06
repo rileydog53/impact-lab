@@ -11,8 +11,16 @@ import simd
 ///    a set time. A share goes into the gas (raising p and T), the rest is booked as heat passed to the
 ///    surrounding material. No reaction chemistry, no shock fronts, no gas flow.
 ///
-/// What is not modelled: gas flow or waves inside the pocket, leaks through cracks (fracture and a pocket
-/// cannot be combined yet), heat flow from the gas into the walls during the run, real-gas effects.
+///  - Breach (venting): when a continuous chain of fully opened crack faces joins the pocket wall to any other
+///    surface of the body, the pocket is "breached". From then on the gas pressure relaxes toward the outside
+///    pressure on a set time scale (`ventTime`, a labelled guess): each step the gas energy above the outside
+///    level shrinks by exp(-dt / ventTime). The energy that leaves is booked as "vented" (carried away by the
+///    escaping gas), so the ledger still closes. The gas left behind cools as it expands (isentropic).
+///    No gas solver: no jet, no flow through the crack, no push on the crack faces themselves.
+///
+/// What is not modelled: gas flow or waves inside the pocket, gas pressure inside a crack before it breaks
+/// through, how the escape rate depends on the size of the opening, heat flow from the gas into the walls,
+/// real-gas effects.
 /// Off by default: a part without `gasPocket` (or with `enabled: false`) runs bit-identically to before.
 public struct GasPocket: Codable, Equatable, Sendable {
     public enum Trigger: String, Codable, Sendable {
@@ -81,10 +89,14 @@ public struct GasPocket: Codable, Equatable, Sendable {
     /// Absolute pressure of the air outside the body, Pa. The wall feels the difference.
     public var outsidePressure = ambientPressure
     public var release: Release?
+    /// Time scale for the pressure to fall to the outside level once a crack breaks through the wall, s.
+    /// A labelled GUESS (20 µs): a real escape rate depends on the size of the opening and the gas.
+    public static let typicalVentTime = 20e-6
+    public var ventTime = typicalVentTime
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case enabled, hole, pressure, temperature, gamma, outsidePressure, release }
+    private enum CodingKeys: String, CodingKey { case enabled, hole, pressure, temperature, gamma, outsidePressure, release, ventTime }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
@@ -94,11 +106,13 @@ public struct GasPocket: Codable, Equatable, Sendable {
         gamma = try c.decodeIfPresent(Double.self, forKey: .gamma) ?? gamma
         outsidePressure = try c.decodeIfPresent(Double.self, forKey: .outsidePressure) ?? outsidePressure
         release = try c.decodeIfPresent(Release.self, forKey: .release)
+        ventTime = try c.decodeIfPresent(Double.self, forKey: .ventTime) ?? ventTime
     }
 
     var isValid: Bool {
         hole >= 0 && (1...1e10).contains(pressure) && (1...10_000).contains(temperature)
             && (1.01...1.7).contains(gamma) && (0...1e8).contains(outsidePressure) && (release?.isValid ?? true)
+            && (1e-8...1).contains(ventTime)
     }
 }
 
@@ -118,6 +132,12 @@ public struct GasPocketReading: Sendable {
     public let released, releasedToGas, releasedAsHeat: Double
     /// When the release started, or nil if it has not.
     public let releaseStart: Double?
+    /// When a crack first broke through the wall, or nil while the pocket is sealed.
+    public let breachTime: Double?
+    /// Gas energy carried out through the breach so far (J/m). Negative would mean outside air drawn in.
+    public let vented: Double
+    /// Pressure at the moment of breach, Pa (nil while sealed).
+    public let breachPressure: Double?
     /// Pressure an ideal adiabatic gas would have at this volume with nothing released: p0 (V0/V)^γ.
     /// Only meaningful before any release.
     public var adiabaticPressure: Double { startPressure * pow(startVolume / volume, gamma) }
@@ -143,12 +163,24 @@ struct GasPocketState: Sendable {
     var released = 0.0
     var releasedToGas = 0.0
     var releaseStart: Double?
+    /// Breach bookkeeping. `originalCorners[3e + k]` is the starting-mesh node at corner k of element e (node ids of
+    /// the starting mesh survive crack splits); `wallNodes` and `otherNodes` are the starting-mesh nodes on the pocket
+    /// wall and on every other surface of the body.
+    let originalCorners: [Int]
+    let wallNodes: Set<Int>
+    let otherNodes: Set<Int>
+    var breachTime: Double?
+    var breachPressure: Double?
+    var vented = 0.0
+    /// True once the gas has fully escaped (or the wall loop stopped making sense after breach): no more force.
+    var spent = false
+    var checkedFailedFaces = 0
 
     var cv: Double { GasPocket.gasConstant / (settings.gamma - 1) }
     var temperature: Double { internalEnergy / (amount * cv) }
     var pressure: Double { (settings.gamma - 1) * internalEnergy / volume }
     /// Ledger entry: gas internal energy plus work done against the outside air, U + p_out V (J/m).
-    var storedEnergy: Double { internalEnergy + settings.outsidePressure * volume }
+    var storedEnergy: Double { spent ? 0 : internalEnergy + settings.outsidePressure * volume }
 
     init(part: Int, settings: GasPocket, mesh: Mesh, reference hole: [Point], position: [Point]) throws {
         self.part = part
@@ -172,6 +204,37 @@ struct GasPocketState: Sendable {
         fillGas = settings.release.map { $0.gasPerKilogram * $0.fillDensity * volume } ?? 0
         internalEnergy = settings.pressure * volume / (settings.gamma - 1)
         fillEnergy = settings.release.map { $0.energyPerKilogram * $0.fillDensity * volume } ?? 0
+        originalCorners = mesh.elements.flatMap { [$0.a, $0.b, $0.c] }
+        wallNodes = nodes
+        otherNodes = Set(mesh.boundary.flatMap { [$0.a, $0.b] }).subtracting(nodes)
+    }
+
+    /// Mark the pocket breached if fully opened crack faces (given as element-corner pairs) form a continuous chain
+    /// from the pocket wall to any other surface. Returns true on the step the breach is found.
+    mutating func checkBreach(failedFaces: [Edge], time: Double) -> Bool {
+        guard breachTime == nil, failedFaces.count > checkedFailedFaces else { return false }
+        checkedFailedFaces = failedFaces.count
+        var parent: [Int: Int] = [:]
+        func root(_ x: Int) -> Int {
+            var r = x
+            while let p = parent[r], p != r { r = p }
+            var y = x
+            while let p = parent[y], p != r { parent[y] = r; y = p }
+            return r
+        }
+        for face in failedFaces {
+            let a = root(originalCorners[face.a]), b = root(originalCorners[face.b])
+            if a != b { parent[a] = b }
+        }
+        var wallRoots = Set<Int>()
+        for node in wallNodes where parent[node] != nil { wallRoots.insert(root(node)) }
+        guard !wallRoots.isEmpty else { return false }
+        for node in otherNodes where parent[node] != nil && wallRoots.contains(root(node)) {
+            breachTime = time
+            breachPressure = pressure
+            return true
+        }
+        return false
     }
 
     static func signedArea(_ loop: [Int], _ x: [Point]) -> Double {
@@ -228,8 +291,13 @@ struct GasPocketState: Sendable {
     /// Move the gas to the new wall positions (exact adiabat), add any released energy, and add the wall
     /// forces (p - p_out) dV/dx to `force`.
     mutating func advance(position: [Point], time: Double, dt: Double, force: inout [Point]) -> Bool {
+        if spent { return true }
         let newVolume = sign * Self.signedArea(loop, position)
-        guard newVolume > 0, newVolume.isFinite else { return false }
+        guard newVolume > 0, newVolume.isFinite else {
+            // After a breach the wall may fly apart and the loop stop enclosing anything: the gas is gone.
+            if breachTime != nil { vent(all: true); return true }
+            return false
+        }
         internalEnergy *= pow(volume / newVolume, settings.gamma - 1)
         volume = newVolume
         let delivered = releaseDuring(time, dt)
@@ -240,11 +308,35 @@ struct GasPocketState: Sendable {
             internalEnergy += share * delivered
             if fillEnergy > 0 { amount += fillGas * delivered / fillEnergy }
         }
+        if let start = breachPressure {
+            let ambient = settings.outsidePressure * volume / (settings.gamma - 1)
+            let before = pressure
+            let next = ambient + (internalEnergy - ambient) * exp(-dt / settings.ventTime)
+            vented += internalEnergy - next
+            internalEnergy = next
+            // The gas left inside expands isentropically as the rest escapes: T falls with (p/p0)^((γ-1)/γ).
+            if before > 0, pressure > 0 {
+                let t = temperature * pow(pressure / before, (settings.gamma - 1) / settings.gamma)
+                amount = pressure * volume / (GasPocket.gasConstant * t)
+            }
+            let drive = max(abs(start - settings.outsidePressure), 1)
+            if abs(pressure - settings.outsidePressure) < 1e-3 * drive, releaseDuring(time + dt, dt) == 0 {
+                vent(all: true)
+                return true
+            }
+        }
         applyForces(position: position, to: &force)
         return internalEnergy.isFinite
     }
 
+    /// Book everything still stored as vented and stop the pocket (no more wall force).
+    mutating func vent(all: Bool) {
+        vented += storedEnergy
+        spent = true
+    }
+
     func applyForces(position: [Point], to force: inout [Point]) {
+        if spent { return }
         let load = (pressure - settings.outsidePressure) * sign * 0.5
         let n = loop.count
         for k in 0..<n {
@@ -254,9 +346,9 @@ struct GasPocketState: Sendable {
     }
 
     func reading(time: Double) -> GasPocketReading {
-        GasPocketReading(part: part, volume: volume, pressure: pressure, temperature: temperature, amount: amount,
+        GasPocketReading(part: part, volume: volume, pressure: spent ? settings.outsidePressure : pressure, temperature: temperature, amount: amount,
                          startVolume: startVolume, startPressure: settings.pressure, gamma: settings.gamma,
                          released: released, releasedToGas: releasedToGas, releasedAsHeat: released - releasedToGas,
-                         releaseStart: releaseStart)
+                         releaseStart: releaseStart, breachTime: breachTime, vented: vented, breachPressure: breachPressure)
     }
 }

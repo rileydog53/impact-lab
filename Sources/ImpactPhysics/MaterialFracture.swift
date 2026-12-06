@@ -603,6 +603,9 @@ package struct MaterialFracture: Sendable {
         return features
     }
 
+    /// Fully opened faces as element-corner pairs (corner = 3 × element + k), in insertion order.
+    package var failedFaceCorners: [Edge] { interfaces.filter(\.failed).map { faces[$0.face].left } }
+
     func crackFaces(position: [Point]) -> [CrackFace] {
         interfaces.map { seam in
             let damage = 0.5 * (seam.law.progress(seam.maxima.x) + seam.law.progress(seam.maxima.y))
