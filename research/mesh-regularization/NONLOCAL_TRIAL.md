@@ -85,3 +85,9 @@ Tank, best variant (1.4 / 1.0 / 0.7 mm): all three runs stopped at the 2% energy
 
 ### Gates
 Copper converges better than the baseline: no (better on the first step only). Ball punches through: no (fails at x5–x7, quietly wrong). Tank settles: no. Energy closes in copper: yes. Feature off bit-identical: yes. `--ductile-tearing quick`: passes. **Feature stays OFF.** The guard narrowing stays in, because it changes nothing for runs that never hit the guard and only rescues closed faces.
+
+### Also fixed: frame-rotation force on the wrong edge (from PR 105/108)
+When a face's left edge is squashed, the face is measured along its right edge. The frame-rotation force still went on the left edge's nodes, so the force was not the slope of the stored energy. It now goes on the right edge's nodes. Runs that never use this fallback are unchanged to the bit (copper and tank feature-off numbers above were rechecked after the fix: identical).
+
+### Vessel burst (main's full suite), bisected headlessly
+`--vessel-burst` passes at PR 95, 100 and 102. It first fails at PR 101 (gas escapes through the real crack opening): "A cohesive face collapsed in Steel tank". From PR 108 on, the right-edge fallback lets the run live past that face, and it then stops at the 2% energy guard. That is the same failure caught by a different guard. The root cause is in PR 101's gas path and is not fixed here. The force fix above does not change it.
