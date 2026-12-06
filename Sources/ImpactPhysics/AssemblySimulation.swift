@@ -984,13 +984,18 @@ public struct AssemblySimulation: Sendable {
             for i in [pair.a, pair.b] where motions[i] == nil { motions[i] = contactMotion(i) }
         }
         var heat: [(part: Int, item: ContactHeat)] = []
+        var dissipation: [SIMD2<Int>: ContactDissipation] = [:]
+        for pair in contacts {
+            if let left = motions[pair.a], let right = motions[pair.b] {
+                dissipation[SIMD2(pair.a, pair.b)] = contactDissipation(pair.a, pair.b, left: left, right: right)
+            }
+        }
         steps.withUnsafeMutableBufferPointer { buffer in
             for pair in contacts where bounds[pair.a].intersects(bounds[pair.b]) {
                 // The two indices always differ, so the force buffers are disjoint.
                 let a = buffer.baseAddress!.advanced(by: pair.a)
                 let b = buffer.baseAddress!.advanced(by: pair.b)
-                let losses = motions[pair.a].flatMap { left in motions[pair.b].map { right in
-                    contactDissipation(pair.a, pair.b, left: left, right: right) } }
+                let losses = dissipation[SIMD2(pair.a, pair.b)]
                 let result = pair.contact.accumulate(left: a.pointee.nextPosition, right: b.pointee.nextPosition,
                                                      leftBounds: bounds[pair.a], rightBounds: bounds[pair.b],
                                                      leftForce: &a.pointee.nextApplied, rightForce: &b.pointee.nextApplied,
