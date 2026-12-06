@@ -130,6 +130,56 @@ that could explain 6 to 7%, none of them tested:
 - **The 2D slice.** A cross-section can't show the wall thinning in a short stretch along the pipe, which
   is how a real burst starts. In 2D the whole ring thins evenly.
 
+## Looking into the steel (added 2026-12-06, after you chose to look into it)
+
+Source: X.-K. Zhu, "Experimental Validation of Exact Burst Pressure Solutions for Thick-Walled Cylindrical
+Pressure Vessels", Applied Mechanics 6(1) (2025) 20, https://doi.org/10.3390/applmech6010020 (open access;
+also https://www.osti.gov/servlets/purl/2549282). Read through a web reader on 2026-12-06; the figures are
+images and could not be read here.
+
+**What the paper says (established, from the paper):**
+
+- The paper's own finding: the von Mises flow solution is an upper bound, up to +10% above the measured
+  bursts, and the Tresca solution a lower bound, down to −10%. Its Zhu–Leis rule sits in between.
+- The steel was tested in the pipe's long direction only, two specimens per pipe. Around the pipe (the
+  direction that bursts) was not tested; the paper says such specimens are impractical to machine.
+- SCH-40: yield 450 MPa (taken at 0.5% total strain, not the usual 0.2% offset), tensile strength 470 MPa,
+  hardening exponent n "estimated as 0.062", elongation 37%. No method is given for n and no uniform
+  elongation.
+- The SCH-40 stress-strain curve is "significantly different" from the two thicker pipes, and the paper says
+  the reason is unknown. The curve is only in Figure 5, which I could not read.
+- Wall: nominal 3.91 mm, measured 3.73 mm. One value; the paper doesn't say how it was measured or whether it
+  is a minimum or an average.
+
+**What I worked out (computed here, not printed in the paper):**
+
+The solver's steel follows von Mises. With the pure power law, this model's exact burst pressure equals the
+paper's own von Mises formula (Eq. 10) to 0.01 MPa, which cross-checks both.
+
+At the measured 3.73 mm wall:
+
+- Tresca formula: 59.5 MPa (−10.5% from the measured 66.5).
+- Zhu–Leis formula: 64.4 MPa (−3.2%).
+- von Mises formula, which is also this model with a pure power law: 69.3 MPa (+4.2%).
+- This model as run, with the curve fitted through the 450 MPa yield: 70.7 MPa (+6.3%).
+
+At the nominal 3.91 mm wall, the Zhu–Leis formula gives 67.7 MPa, which is exactly the paper's printed
+prediction. So the paper's printed prediction seems to use the nominal wall, though the paper doesn't say
+so. With the measured wall it would be 64.4 MPa. (The same 67.7 MPa is in `research/vessel-data` next to
+the measured wall; that row would need a note.)
+
+**What this means (likely, not tested):**
+
+1. Most of the gap is the yield rule. A von Mises solid reads high on this test by the paper's own account,
+   and the solver is a von Mises solid. The pure von Mises answer is +4.2%.
+2. The rest (+4.2% to +6.3%) is how the curve between yield and peak is drawn. The fit I used goes through
+   the 450 MPa yield and makes the early curve stronger than a pure power law. Which one is closer to the
+   real steel can only be read off the paper's Figure 5. Choosing between them by which one lands inside the
+   band would be tuning, so I haven't.
+3. Hoop-direction strength and the thinnest wall are not in the paper, so neither can be checked.
+
+Nothing in the code or the band was changed by this section.
+
 ## What changed after the first runs (disclosed)
 
 1. **def-still test setup.** The first run failed (gas speed 0.09 of the sound speed). The test held the
