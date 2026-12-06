@@ -16,6 +16,7 @@ import simd
 ///   nonlocal[=mm] average each element's damage increment over a fixed radius (report step 3.2, default 3 mm)
 ///   gate          with nonlocal: an element takes the average only when its own increment is positive
 ///   gate=stress   with nonlocal: an element takes the average only while it is not in strong compression
+///   levels=a,b    copper meshes to run (default 4,5,6,7)
 /// `gf=<value>` overrides every metal's G_f (J/m²) for a sensitivity row.
 ///
 /// Numbers are reported, not asserted: this is a trend study, one mesh per size, no random jitter (so no seed spread).
@@ -50,6 +51,9 @@ func tearingMeshTrend(arguments: [String]) throws {
         let clock = Date()
         var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
         var row = Row(label: label)
+        func centre(_ b: Body) -> Point { b.position.reduce(Point.zero, +) / Double(b.position.count) }
+        let ballStart = s.bodyCount > 1 ? centre(s.body(1)) : .zero
+        let plateStart = s.body(0).position
         while s.step() {
             let e = s.energies
             row.ledger = max(row.ledger, abs(e.total - s.initialEnergy) / (s.initialEnergy + e.pocketReleased))
@@ -72,10 +76,8 @@ func tearingMeshTrend(arguments: [String]) throws {
         row.crushed = reading?.peakCrushedFaces ?? 0
         if s.bodyCount > 1 {
             // Explicit perforation check: how far the striker's centre ended past the plate's far (unstrained) face,
-            // along its starting direction of travel. Positive = it went through.
-            func centre(_ b: Body) -> Point { b.position.reduce(Point.zero, +) / Double(b.position.count) }
-            let plate = s.body(0).mesh.reference, ball = s.body(1)
-            let start = ball.mesh.reference.reduce(Point.zero, +) / Double(ball.mesh.reference.count)
+            // along its starting direction of travel, from positions at the start of the run. Positive = it went through.
+            let plate = plateStart, ball = s.body(1), start = ballStart
             let plateCentre = plate.reduce(Point.zero, +) / Double(plate.count)
             let travel = simd_normalize(plateCentre - start)
             let far = plate.map { simd_dot($0 - plateCentre, travel) }.max() ?? 0
@@ -114,7 +116,8 @@ func tearingMeshTrend(arguments: [String]) throws {
     if wantCopper {
         print("Copper plate (8 x 60 mm) struck by a 10 mm elastic steel ball at 500 m/s:")
         var rows: [Row] = []
-        for level in [4, 5, 6, 7] {
+        let levels = arguments.first(where: { $0.hasPrefix("levels=") }).map { $0.dropFirst(7).split(separator: ",").compactMap { Int($0) } } ?? [4, 5, 6, 7]
+        for level in levels {
             let scene = DuctileTearingScene.copperPlate(speed: 500, resolution: level)
             let r = try run(scene, label: String(format: "x%d (%.2f mm)", level, 9.0 / Double(level)), timeout: 900)
             show(r); rows.append(r)
