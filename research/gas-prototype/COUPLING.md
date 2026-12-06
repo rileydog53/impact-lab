@@ -105,6 +105,38 @@ Read in full (or a full companion version):
   solid when the solid is denser than the gas, and near-vacuum gas inside cracks gets a more robust flux.
   Tests include a steel cylinder breaking up under internal pressure, gas flowing through opening cracks,
   and a cube with moving walls. *This is the closest precedent to what the app would need.*
+- **Puscas, Monasse, Ern, Tenaud and Mariotti (2015),** "A conservative Embedded Boundary method for an inviscid
+  compressible flow coupled with a fragmenting structure", Int. J. Numer. Meth. Engng 103(13), 970-995,
+  doi 10.1002/nme.4921 (HAL hal-01071619v2; PDF from Joey).
+  - This is the most direct precedent for the app's case.
+  - Gas grid and cut cells: a fixed gas grid with cut cells. Small cut cells are mixed with neighbours, so
+    the time step stays normal.
+  - Solid: made of particles, and a link breaks past a set stretch (1% in their steel-cylinder test).
+  - Conservation: the exchange of momentum and energy across the wall balances exactly, apart from
+    round-off. Measured errors were mass 0.003% and energy 0.01 to 0.1% of the energy exchanged, mostly
+    from round-off in cut-cell geometry.
+  - Vacuum inside cracks is the new point that matters here:
+    - A crack can open faster than gas can rush in. Air's escape speed is about 1,700 m/s against about
+      3,000 m/s crack speed in their example, so new cracks start empty.
+    - They switch to a very robust (Lax–Friedrichs) flux only in those near-vacuum cells, until the gas
+      fills them.
+    - Our gas-only `stress` test showed near-vacuum cells come out too hot with the normal flux, so this is
+      the fix to copy.
+  - Limits to note:
+    - Every solid piece must be at least 2 gas cells thick, and the wall may move at most 1 gas cell per
+      step. The app's slivers are thinner than that, so slivers need the orifice model or must be left out
+      of the gas wall.
+    - Gas and solid take the same step (the smaller of the two). They do not sub-cycle the solid, so our
+      tested sub-cycling with exact hand-over goes a step beyond them.
+    - They assume added-mass effects are small, which is our light-wall case.
+    - No fragment contact.
+  - Tests:
+    - Gas rushing into an opening gap converged across three grids, and the crack stayed partly empty
+      until about 0.06 s.
+    - A 2D steel cylinder (5 m radius, 0.2 m wall) burst by internal pressure: the cracks formed in the
+      same areas at 50, 100 and 200 particles.
+    - A cube with moving walls leaking through the gaps.
+    - No comparison with experiment.
 - **Cirak, Deiterding and Mauch (2007),** Computers & Structures 85, doi 10.1016/j.compstruc.2006.11.014.
   I read the authors' preprint of the journal paper (link from Joey), plus a companion report by the same
   group with Meiron.
@@ -181,7 +213,6 @@ Papers I could not read in full (Joey may be able to get them with a university 
    how to step gas and solid in turn without losing accuracy.
 2. Rallu (2009) Stanford PhD thesis, chapter 5 on staggered gas-solid stepping (only the first part was
    readable here).
-3. HAL hal-01071619v1 (the site blocked me, title unknown).
 
 ## How it would fit the app (proposal, not approved)
 
@@ -197,9 +228,12 @@ Papers I could not read in full (Joey may be able to get them with a university 
   5. Use the impedance correction on boundary nodes, so thin or light pieces (foil, slivers) stay stable.
 - **Cracks:**
   - While a crack is narrower than about 2 gas cells, gas leaks through it by the Path 1 orifice (choked
-    flow) model.
-  - Once it is wider, the grid resolves the flow through it. Near-vacuum cells in cracks get the more robust
-    flux, as Puscas did.
+    flow) model, sized by the real crack width.
+  - Once it is wider, the grid resolves the flow through it.
+  - Near-vacuum cells in fresh cracks get the robust Lax–Friedrichs flux until gas fills them, as in Puscas
+    et al. 2015. Their result says fresh cracks really do start empty.
+  - Pieces thinner than 2 gas cells are not cut into the gas grid; they count only through the orifice
+    model.
 - **Thin walls:**
   - A wall thinner than about 2 gas cells needs both sides handled separately, as Wang et al. do, or it
     leaks.
