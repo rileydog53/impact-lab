@@ -4,12 +4,13 @@ import SwiftUI
 /// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
-    case copperFlatten, castIronChip, ironShatter, gasPocket, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
 
     var id: String { rawValue }
 
     var job: String {
         switch self {
+        case .copperTear: "Steel ball tears a copper plate"
         case .copperFlatten: "Watch copper flatten and heat up"
         case .castIronChip: "Chip the edge off a cast-iron block"
         case .ironShatter: "Shatter a cast-iron block with a steel slab"
@@ -25,6 +26,7 @@ enum StartExample: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .copperTear: "Steel ball at 500 m/s through an 8 mm copper plate. The metal tears and hot fragments fly off; open the Heat view. About a minute to calculate."
         case .copperFlatten: "Steel striker at 150 m/s into a copper block. Heat colours show where the metal warms."
         case .castIronChip: "Chips break away and fly off, drawn as streaks from their calculated speed."
         case .ironShatter: "Wear-plate slab at 150 m/s, about 80 pieces. Slow to calculate (a few minutes) and the contact is rough."
@@ -40,6 +42,7 @@ enum StartExample: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .copperTear: "bolt"
         case .copperFlatten: "flame"
         case .castIronChip: "scissors"
         case .ironShatter: "burst"
@@ -56,6 +59,7 @@ enum StartExample: String, CaseIterable, Identifiable {
     /// The scene, and the result view to open it in.
     func scene() throws -> (scene: AssemblyScene, title: String, field: AssemblyField) {
         switch self {
+        case .copperTear: return (AssemblyScene.copperTearExample(), "Steel ball tears a copper plate", .temperature)
         case .copperFlatten:
             // The library example is a gentle 24 m/s tap that barely warms the copper; this one is a hard hit.
             var scene = AssemblyScene.metalImpactExample()

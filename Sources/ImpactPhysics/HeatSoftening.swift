@@ -24,6 +24,9 @@ package struct HeatSoftening: Equatable, Sendable {
     package let strengthFloor: Double
     /// Ductile tearing criterion (damage from plastic strain), or nil: then no damage is counted, to the bit.
     package var ductile: DuctileDamage? = nil
+    /// Taylor-Quinney heat share: the part of each step's plastic work that turns into heat; the rest stays in the
+    /// metal as stored (cold-work) energy. From the Library (usually the assumed 0.9).
+    package var heatShare = MaterialHeat.assumedHeatFraction.number ?? 0.9
 
     /// Homologous temperature T* of the fit, clamped to 0…1.
     package func homologous(_ temperature: Double) -> Double {
@@ -75,9 +78,11 @@ extension HeatSoftening {
         guard let profile = MaterialProfile.libraryProfile(for: material.provenance), let heat = profile.heat,
               let fit = heat.softening, fit.isEnabled, let cp = heat.specificHeat.number,
               let melting = heat.melting.number, material.density > 0 else { return nil }
-        return HeatSoftening(referenceTemperature: fit.referenceTemperature, meltingTemperature: fit.meltingTemperature,
-                             exponent: fit.exponent, rateConstant: fit.rateConstant, referenceRate: defaultReferenceRate,
-                             libraryMelting: melting, density: material.density, specificHeat: cp, strengthFloor: defaultFloor)
+        var law = HeatSoftening(referenceTemperature: fit.referenceTemperature, meltingTemperature: fit.meltingTemperature,
+                                exponent: fit.exponent, rateConstant: fit.rateConstant, referenceRate: fit.referenceRate ?? defaultReferenceRate,
+                                libraryMelting: melting, density: material.density, specificHeat: cp, strengthFloor: defaultFloor)
+        if let share = heat.heatFraction.number, (0...1).contains(share) { law.heatShare = share }
+        return law
     }
 
     /// True when the Library has heat-softening constants for this material but they are not switched on yet.

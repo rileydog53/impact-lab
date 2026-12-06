@@ -24,7 +24,7 @@ The recovery plan started at checkpoint `15e8a6d`. The [original recovery cards]
 - The criterion is local, so the tear time and the fragment count depend on the mesh. This is reported, not hidden.
 - The final face opening uses a guessed 0.05 mm tearing length.
 - With shock smoothing on, crushing a torn sliver trips the smoothing step guard and the run stops. This is a loud stop, not a wrong answer. Without tearing, a copper plate at 600 m/s also trips the same guard.
-- Fragments warm by about 100-170 K at 500 m/s. That is not glowing: a red glow needs roughly 800 K or more.
+- Heat share fixed 2026-12-06: the solver had booked all work-hardening work as stored, so only about 38% of copper's plastic work became heat. It now uses the Library's Taylor-Quinney share (0.9). At 500 m/s the hottest fragments are now 518 / 553 / 894 K at the three mesh sizes (dull red glow at the finest), but this is strongly mesh dependent, and the finest run's energy error rose to 0.69%.
 
 **Out of scope.** MPM in production, a gas solver, new constitutive laws.
 ## Feedback backlog (Dec 5 hands-on, docs/FEEDBACK.md findings 40 to 46)

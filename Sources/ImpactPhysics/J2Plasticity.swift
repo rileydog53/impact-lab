@@ -185,11 +185,12 @@ package struct J2Model: Sendable {
             if increment > 0 {
                 // Plastic work of this step: mean of the stress at the start and at the end of the step times the
                 // strain increment. This is the number that closes the energy ledger (work of the internal forces
-                // less the change in elastic energy). The hardening part (the table's own stored energy) stays in
-                // the metal; whatever is left heats it.
+                // less the change in elastic energy). The Taylor-Quinney heat share of it heats the metal; the rest
+                // stays as stored cold-work energy. (Before 2026-12-06 the whole hardening part was kept as stored,
+                // which left only about 40% of copper's work as heat.)
                 let work = 0.5 * (point.stress + scale * trialStress) * increment
-                let stored = min(work, table.storedEnergy(at: alpha) - table.storedEnergy(at: old.equivalentStrain))
-                let heat = work - stored
+                let heat = softening.heatShare * work
+                let stored = work - heat
                 point.storedWork += stored
                 point.heatWork += heat
                 point.temperature += heat / (softening.density * softening.specificHeat)
