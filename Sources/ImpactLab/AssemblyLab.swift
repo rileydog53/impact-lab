@@ -952,7 +952,7 @@ struct AssemblyLab: View {
                             metric("Wall broke open at", breach * 1e6, "µs")
                             metric("Pressure when it opened", (pocket.breachPressure ?? 0) / 1e6, "MPa")
                             metric("Gas energy vented", e.pocketVented, "J/m")
-                                .help("Once a crack runs right through the wall, gas escapes through the narrowest gap on the widest crack path, at the rate a short nozzle of that width would pass (choked flow at high pressure). The energy carried out by the escaping gas is counted here. No gas flow inside the pocket or crack is calculated.")
+                                .help("Once a crack runs right through the wall, the pocket pressure falls to the outside level over a guessed time (20 µs unless set). The energy carried out by the escaping gas is counted here. No gas flow is calculated.")
                             if let width = pocket.ventWidth {
                                 metric("Escape gap now", width * 1000, "mm")
                                     .help("Narrowest opening on the widest crack path from the pocket to the outside. Discharge coefficient 0.6 (typical for a sharp-edged hole, not measured for cracks).")

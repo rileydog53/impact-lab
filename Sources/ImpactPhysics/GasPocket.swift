@@ -20,12 +20,12 @@ import simd
 ///    (p - outside air), so pressure helps drive a crack before it breaks through. Forces are the exact derivative of
 ///    the volume, so the ledger stays closed. (`crackLoading`, on by default.)
 ///  - Breach (venting): when a continuous chain of fully opened crack faces joins the pocket wall to any other
-///    surface of the body, the pocket is "breached". With the default `ventModel` "opening", gas then escapes through
+///    surface of the body, the pocket is "breached". With `ventModel` "opening" (experimental), gas escapes through
 ///    the narrowest gap on the widest crack path (its width x 1 m of depth x a discharge coefficient), by the standard
 ///    orifice formula: choked (sonic) flow while the pressure ratio is high, subsonic below. A hairline crack leaks
 ///    slowly, a wide tear empties the pocket fast. The gas left behind expands isentropically (cools). The energy
-///    that leaves is booked as "vented", so the ledger closes. "timed" keeps the older rule: the gas energy above the
-///    outside level shrinks by exp(-dt / ventTime) (a labelled guess).
+///    that leaves is booked as "vented", so the ledger closes. The default "timed" rule: the gas energy above the
+///    outside level shrinks by exp(-dt / ventTime) (a labelled guess, 20 µs).
 ///  - Uniform-gas check: the reading reports how fast the pocket changes compared with the time sound needs to cross
 ///    it. Above 0.5 the app shows a note: real pressure would not be uniform; treat the pocket pressure as an average.
 ///
@@ -139,12 +139,14 @@ public struct GasPocket: Codable, Equatable, Sendable {
     public var ventTime = typicalVentTime
 
     public enum VentModel: String, Codable, Sendable {
-        /// Escape rate from the real crack opening (orifice flow). Default.
+        /// Escape rate from the real crack opening (orifice flow). EXPERIMENTAL: in the full suite (2026-12-06) the steel
+        /// tank and aluminium can stopped with the energy books off by more than 2% under this rule, even with the wide-open
+        /// rule, because high pressure lasts while torn pieces turn and the wall outline folds.
         case opening
-        /// Older rule: pressure falls to outside air over `ventTime`.
+        /// Pressure falls to outside air over `ventTime` (a labelled guess). Default: runs every example cleanly.
         case timed
     }
-    public var ventModel: VentModel = .opening
+    public var ventModel: VentModel = .timed
     /// Discharge coefficient of the crack gap: 0.6 is the textbook value for a sharp-edged orifice. A ragged crack
     /// differs; TYPICAL, not measured for cracks.
     public static let typicalDischargeCoefficient = 0.6

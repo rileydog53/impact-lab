@@ -38,10 +38,10 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         let common = " 2D plane strain (a long cylinder or slab seen end on). Typical values, to be replaced by the vessel data sheet."
         switch self {
         case .tankBurst, .canBurst:
-            return "Gas is a uniform ideal gas; added gas energy is a simplified ramp. Once a tear runs through the wall, gas escapes through the narrowest gap on the widest crack path (short-nozzle formula, discharge coefficient 0.6, typical); once the gap is a tenth of the pocket size the gas empties over the time sound needs to cross it. No gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
+            return "Gas is a uniform ideal gas; added gas energy is a simplified ramp. Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs (an escape rate from the real crack width exists but is experimental). No gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
                 + (self == .canBurst ? " The wall is 1 mm thick, about ten times a real drinks can, so the mesh can resolve it." : "")
         case .blockSplit:
-            return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack (that option is experimental and off); after breakthrough gas escapes through the narrowest crack gap (short-nozzle formula, discharge coefficient 0.6, typical)." + common
+            return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack (that option is experimental and off); after breakthrough the pressure falls over a guessed 20 µs." + common
         case .airBumper:
             return "Air is a uniform ideal gas that warms when squeezed and cools when it expands (no heat flow into the rubber, no gas flow). The rubber stiffness is a low-confidence Library value." + common
         case .gasActuator:
