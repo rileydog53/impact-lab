@@ -108,9 +108,12 @@ jobs:
           elif [ "$SWITCH" = off ]; then why="IMPACTLAB_MAC=off"
           elif [ -z "$GH_TOKEN" ]; then why="no STATUS_TOKEN secret"
           else
-            status=$(gh api "repos/${{ github.repository }}/actions/runners" --jq '.runners[]|select(.name=="impactlab-mac")|"\(.status) \(.busy)"' 2>/dev/null || echo error)
-            # Free Mac takes the run; a busy or offline Mac sends it to GitHub at once instead of queueing.
-            if [ "$status" = "online false" ]; then pick=$mac; why="Mac free"; else why="Mac: ${status:-not found}"; fi
+            # Two Macs can take the run: the M4 (impactlab-mac) and the 8 GB M1 (impactlab-m1, which also carries the
+            # impactlab-mac label). Prefer the M4 when free, else the M1 when free; a busy or offline pair goes to GitHub at once.
+            st=$(gh api "repos/${{ github.repository }}/actions/runners" --paginate --jq '.runners[]|"\(.name) \(.status) \(.busy)"' 2>/dev/null || echo error)
+            if echo "$st" | grep -qx 'impactlab-mac online false'; then pick=$mac; why="M4 free"
+            elif echo "$st" | grep -qx 'impactlab-m1 online false'; then pick='["self-hosted","impactlab-m1"]'; why="M1 free"
+            else why="Macs busy or offline: $(echo $st | tr '\n' ';')"; fi
           fi
           echo "runs_on=$pick" >> "$GITHUB_OUTPUT"
           echo "Runner: $pick ($why)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -162,11 +165,11 @@ jobs:
         timeout-minutes: 120
         shell: bash
         env:
-          # Joseph's Mac (10 cores, passively cooled): 3 at a time. GitHub-hosted: one at a time, as before.
+          # Joseph's M4 Mac (10 cores, passively cooled): 3 at a time. The M1 (8 cores, 8 GB): 2 at a time. GitHub-hosted: one at a time.
           CI_TIER: ${{ needs.where.outputs.tier }}
           CI_SHARDS: ${{ needs.where.outputs.tier == 'pr' && 1 || needs.where.outputs.tier == 'quick' && 1 || 3 }}
           CI_SHARD: ${{ matrix.shard }}
-          CI_PARALLEL: ${{ runner.environment == 'github-hosted' && '1' || '3' }}
+          CI_PARALLEL: ${{ runner.environment == 'github-hosted' && '1' || runner.name == 'impactlab-m1' && '2' || '3' }}
         run: scripts/ci-checks.sh
       - name: Timings
         if: always()
