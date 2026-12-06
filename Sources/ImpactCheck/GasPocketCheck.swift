@@ -130,6 +130,40 @@ func gasPocketCheck(quick: Bool = false) throws {
                      worst, t * 1000, pEnd))
     }
 
+    // 4b. Pressure decay vent (the default timed vent, and the wide-open crack vent), rigid pocket: the gas left inside
+    //     must follow the isentrope, n/n0 = (p/p0)^(1/γ), U/U0 = (n/n0)^γ, T/T0 = (p/p0)^((γ-1)/γ). The pre-2026-12-06
+    //     update (new energy, old amount) is replayed for one 20% drop so the report shows the bug this guards against.
+    do {
+        var settings = GasPocket()
+        settings.outsidePressure = GasPocket.ambientPressure
+        let g = settings.gamma, V = 1e-4, T0 = 293.15, p0 = 10 * GasPocket.ambientPressure, cv = GasPocket.gasConstant / (g - 1)
+        let n0 = p0 * V / (GasPocket.gasConstant * T0), U0 = p0 * V / (g - 1)
+        // One step that drops pressure by 20% (outside pressure zero so the drop is exactly the decay factor).
+        var vacuum = settings
+        vacuum.outsidePressure = 0
+        let one = GasPocket.decayStep(internalEnergy: U0, amount: n0, volume: V, dt: -log(0.8), time: 1, settings: vacuum)
+        let oldT = one.internalEnergy / (n0 * cv) * pow(0.8, (g - 1) / g)
+        let oldAmount = 0.8 * p0 * V / (GasPocket.gasConstant * oldT)
+        require(abs(one.amount / n0 - pow(0.8, 1 / g)) < 1e-12, "gas pocket decay vent: amount off the isentrope")
+        print(String(format: "Gas pocket decay vent, one 20%% pressure drop: amount x%.4f (isentrope x%.4f); the old update gave x%.4f.",
+                     one.amount / n0, pow(0.8, 1 / g), oldAmount / n0))
+        var U = U0, n = n0, worst = 0.0, out = 0.0
+        for _ in 0..<2000 {
+            let step = GasPocket.decayStep(internalEnergy: U, amount: n, volume: V, dt: 1e-7, time: 2e-5, settings: settings)
+            require(step.amount <= n, "gas pocket decay vent: amount rose while gas was leaving")
+            out += n - step.amount
+            U = step.internalEnergy; n = step.amount
+            let p = (g - 1) * U / V
+            worst = max(worst, abs(n / n0 / pow(p / p0, 1 / g) - 1), abs(U / U0 / pow(n / n0, g) - 1),
+                        abs(U / (n * cv) / (T0 * pow(p / p0, (g - 1) / g)) - 1))
+        }
+        require(worst < 1e-9, "gas pocket decay vent: off the isentrope by \(worst)")
+        require(abs(n + out - n0) < 1e-12 * n0, "gas pocket decay vent: amount books do not close")
+        let pEnd = (g - 1) * U / V
+        print(String(format: "Gas pocket decay vent (rigid, 10 atm, 20 µs): on the isentrope to %.1e over 200 µs; ends at %.0f Pa, %.0f K, %.1f%% of the gas left.",
+                     worst, pEnd, U / (n * cv), 100 * n / n0))
+    }
+
     if quick { print("Gas pocket quick checks passed (crack-loading block split runs only in the full suite)."); return }
     // 5. Gas pushing on crack faces (experimental, off by default): block split with crack loading on and off. Ledger must close in both; the
     //    difference is reported, not asserted (feedback between pressure and cracking is the risk to watch).

@@ -189,6 +189,18 @@ public struct GasPocket: Codable, Equatable, Sendable {
 }
 
 extension GasPocket {
+    /// Pressure decay toward the outside air over `time` (the timed vent, and the wide-open crack vent), at fixed volume.
+    /// The gas left inside expands isentropically as the rest leaves, so at fixed volume p ∝ n^γ: the amount left is
+    /// n (p'/p)^(1/γ) and the energy left U (n'/n)^γ. (Before 2026-12-06 the amount was worked out from the new energy
+    /// and the old amount, which made the reported amount RISE as gas left; pressure and wall forces were not affected.)
+    package static func decayStep(internalEnergy: Double, amount: Double, volume: Double, dt: Double, time: Double,
+                                  settings: GasPocket) -> (internalEnergy: Double, amount: Double) {
+        let ambient = settings.outsidePressure * volume / (settings.gamma - 1)
+        let next = ambient + (internalEnergy - ambient) * exp(-dt / time)
+        guard internalEnergy > 0, next > 0 else { return (next, amount) }
+        return (next, amount * pow(next / internalEnergy, 1 / settings.gamma))
+    }
+
     /// One step of gas escaping through a gap `width` wide (per metre of depth) by the orifice formula: choked (sonic)
     /// flow while outside/inside pressure is below (2/(γ+1))^(γ/(γ-1)), subsonic above. The gas left inside expands
     /// isentropically at fixed volume (U and p scale as (n'/n)^γ), never below the outside pressure (no inflow).
@@ -547,30 +559,21 @@ struct GasPocketState: Sendable {
             let outside = settings.outsidePressure
             switch settings.ventModel {
             case .timed:
-                let ambient = outside * volume / (settings.gamma - 1)
-                let before = pressure
-                let next = ambient + (internalEnergy - ambient) * exp(-dt / settings.ventTime)
-                vented += internalEnergy - next
-                internalEnergy = next
-                // The gas left inside expands isentropically as the rest escapes: T falls with (p/p0)^((γ-1)/γ).
-                if before > 0, pressure > 0 {
-                    let t = temperature * pow(pressure / before, (settings.gamma - 1) / settings.gamma)
-                    amount = pressure * volume / (GasPocket.gasConstant * t)
-                }
+                let step = GasPocket.decayStep(internalEnergy: internalEnergy, amount: amount, volume: volume,
+                                               dt: dt, time: settings.ventTime, settings: settings)
+                vented += internalEnergy - step.internalEnergy
+                internalEnergy = step.internalEnergy
+                amount = step.amount
                 peakNonUniformity = max(peakNonUniformity, crossing / settings.ventTime)
             case .opening:
                 ventWidth = throatWidth(openFaces, position)
                 if let width = ventWidth, width >= GasPocket.wideOpenShare * span {
                     // Wide open: empties over the sound-crossing time (same decay form as the timed rule).
-                    let ambient = outside * volume / (settings.gamma - 1)
-                    let before = pressure
-                    let next = ambient + (internalEnergy - ambient) * exp(-dt / max(crossing, 1e-9))
-                    vented += internalEnergy - next
-                    internalEnergy = next
-                    if before > 0, pressure > 0 {
-                        let t = temperature * pow(pressure / before, (settings.gamma - 1) / settings.gamma)
-                        amount = pressure * volume / (GasPocket.gasConstant * t)
-                    }
+                    let step = GasPocket.decayStep(internalEnergy: internalEnergy, amount: amount, volume: volume,
+                                                   dt: dt, time: max(crossing, 1e-9), settings: settings)
+                    vented += internalEnergy - step.internalEnergy
+                    internalEnergy = step.internalEnergy
+                    amount = step.amount
                     peakNonUniformity = max(peakNonUniformity, 1)
                 } else if let width = ventWidth {
                     let step = GasPocket.ventStep(internalEnergy: internalEnergy, amount: amount, volume: volume, width: width,
