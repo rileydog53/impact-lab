@@ -597,6 +597,14 @@ struct AssemblyLab: View {
                 }.labelsHidden().fixedSize()
                 .hoverHelp("At 1×, replay takes five seconds to show the recorded interval.")
                 if experiment.canRun { Button("Resume Calculation", action: requestCalculate) }
+                Menu("Run Again", systemImage: "arrow.triangle.2.circlepath") {
+                    ForEach([(0.5, "Half speed"), (2.0, "Double speed"), (0.8, "20% slower"), (1.25, "25% faster")], id: \.0) { factor, label in
+                        Button(label) { if experiment.prepareRerun(speedFactor: factor) { requestCalculate() } }
+                    }
+                }
+                .fixedSize()
+                .disabled(experiment.samples.count < 2 || experiment.solving)
+                .hoverHelp("Keep this run pinned, change every moving body's speed, and calculate again. Then press Compare to see the two side by side. Speeds stop at 1000 m/s.")
                 Button("Edit a Copy", systemImage: "square.and.pencil", action: experiment.editCopy)
                     .disabled(experiment.samples.count < 2)
                     .hoverHelp("Keep this result as the comparison reference and return to editing a copy of its setup. Nothing is lost.")

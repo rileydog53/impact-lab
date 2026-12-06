@@ -206,6 +206,14 @@ struct AssemblyEditor: View {
                     .fixedSize()
                     .disabled(!experiment.canEdit || experiment.selectedParts.isEmpty)
                     .hoverHelp("Duplicate, group, delete, or reorder selected bodies. Copies carry internal links. With two bodies selected, Cut removes the second body's material from the first (highlighted) one, and Join merges them; both results are outline bodies.")
+                    libraryMenu("Swap Material") { profile in
+                        for id in experiment.selectedParts {
+                            experiment.assignMaterial(profile, to: id, target: .body, elasticOnly: false)
+                        }
+                    }
+                    .fixedSize()
+                    .disabled(!experiment.canEdit || experiment.selectedParts.isEmpty)
+                    .hoverHelp("Give every selected body the same material in one step. Changes each body's material only, not its size or speed. Undo brings the old ones back.")
                 }
                 Button("Limits", systemImage: "ruler") { showWorkshopLimits.toggle() }
                     .hoverHelp("Which numbers the app will not accept (hard limits), and which notes are only advice")
