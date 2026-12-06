@@ -3,14 +3,16 @@
 Research prototype only. It is **not** part of the Impact Lab app, is not referenced by the root
 `Package.swift`, and nothing in `Sources/`, `scripts/` or `.github/` uses it. Coupling to the app is not
 approved. See `REPORT.md` for the gas-only results and recommendation, and `COUPLING.md` for the
-1D gas-plus-solid coupling tests and the staged plan for full coupling, and `STAGE2.md` for stage 2
-(2D gas around fixed solid shapes cut into the grid).
+1D gas-plus-solid coupling tests and the staged plan for full coupling, `STAGE2.md` for stage 2
+(2D gas around fixed solid shapes cut into the grid), and `STAGE3.md` for stage 3 (one moving rigid body
+in the 2D grid).
 
 ## What it is
 
 A compressible ideal-gas (Euler equations) solver on a uniform 2D grid, in plain Swift with Foundation only
 (no `simd`, no SwiftUI). Finite volume, MUSCL-Hancock with the van Leer limiter, HLLC fluxes, CFL 0.8,
-dimensional splitting (x then y, order alternating each step), reflecting-wall and outflow edges. Plus an
+dimensional splitting (x then y, order alternating each step), reflecting-wall and outflow edges. The stage 3 cut-cell
+tests use an optional unsplit update instead (both directions at once; see `STAGE3.md`). Plus an
 exact Riemann solver used as the reference answer.
 
 ## Build and run
@@ -21,12 +23,18 @@ exact Riemann solver used as the reference answer.
     swift run -c release GasProto <couple-spring | couple-light | couple-bar>   # 1D gas + solid coupling
     swift run -c release GasProto <eb-box | eb-wedge>   # stage 2: fixed solid shapes cut into the 2D grid
     EB_ANGLE=45 swift run -c release GasProto eb-wedge   # same wedge check at another wall angle (diagnostic)
+    swift run -c release GasProto <eb-slide | eb-piston | eb-lid>   # stage 3: one moving rigid body
+    EB_ANGLE=45 swift run -c release GasProto eb-piston  # piston channel at another angle (diagnostic)
+    EB_SPLIT=1 swift run -c release GasProto eb-piston   # piston with the stage 2 split sweeps (diagnostic)
+    EB_UNSPLIT=1 swift run -c release GasProto eb-wedge  # stage 2 tests with the stage 3 unsplit update (diagnostic)
 
 Each test prints mass, momentum and energy totals at start and end, how often the positivity guard fired,
 its numbers, and PASS or FAIL against a tolerance stated in the code. The process exits 1 if anything fails.
 `results/run-linux.txt` is the full output of `all` from the run `REPORT.md` quotes;
 `results/run-linux-coupled.txt` is the later `all` run (now including the coupling tests) that `COUPLING.md` quotes;
-`results/run-linux-stage2.txt` is the `all` run including the stage 2 tests that `STAGE2.md` quotes.
+`results/run-linux-stage2.txt` is the `all` run including the stage 2 tests that `STAGE2.md` quotes;
+`results/run-linux-stage3.txt` is the `all` run including the stage 3 tests that `STAGE3.md` quotes
+(about 9 minutes on a 4-core Linux VM, most of it the heavy-lid runs in `eb-lid`).
 
 Tested on Linux (Ubuntu 24.04, Swift 6.1.3). **macOS 14 build is untested** (no Mac was available to this
 session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` for the CPU name, with a
@@ -43,6 +51,10 @@ session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` fo
 - `Sources/GasProto/EB2D.swift`: stage 2 gas grid with fixed convex solid shapes cut in (exact volume and
   face fractions, wall pressure from the reflection problem, small cells merged with neighbours).
 - `Sources/GasProto/EBTests.swift`: the `eb-*` tests (closed box with a tilted block, shock off a 30° wall).
+- `Sources/GasProto/Moving2D.swift`: stage 3 rigid body sliding in the cut-cell grid (piston or lid),
+  coupled with the impedance scheme, and the tilted-channel builder. `EB2D.swift` holds the moving-face
+  geometry, the conservative remap after each move, and the optional unsplit update.
+- `Sources/GasProto/MovingTests.swift`: the stage 3 tests (`eb-slide`, `eb-piston`, `eb-lid`).
 
 ## CREDITS
 
