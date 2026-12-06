@@ -135,6 +135,27 @@ Read in full (or a full companion version):
   - Takeaway for the app: its tearing removes or opens whole triangles, which is close to deletion. So gas
     venting should follow the real crack width through the orifice model, not the size of the missing
     triangle, or vents will flow too much at first.
+- **Colella, Graves, Keen and Modiano,** "A Cartesian grid embedded boundary method for hyperbolic
+  conservation laws". I read the LBNL preprint (2004, eScholarship, link from Joey). I believe it was
+  published in J. Comput. Phys. 211 (2006), but that is from memory.
+  - Gas only, with fixed walls. This is the standard answer to the 2D tiny cut-cell problem (stage 2 below).
+  - Cells are full, cut or covered, described by volume and face fractions.
+  - Cut cells take a blend of a conservative and a non-conservative update, weighted by how full they are.
+    The mass that the blend misses is handed to neighbouring cells, so conservation still holds exactly.
+  - Wall fluxes come from a boundary Riemann solver.
+  - Accuracy is about second order away from walls and first order at them. On smooth flow the measured
+    L1 order is 1.8 to 2.3.
+  - It assumes covered (solid) regions have a minimum thickness. Walls thinner than a grid cell are left as
+    possible future work, so thin walls need the two-sided treatment in our plan.
+  - Takeaway: stage 2 can use either this blend-and-redistribute method or our 1D merge-small-cells
+    approach. Both conserve.
+- **Rallu, PhD thesis, Stanford (2009),** "A multiphase fluid-structure computational framework for
+  underwater implosion problems" (link from Joey).
+  - I could only read the first part. The text extraction stopped before chapter 5, which has the staggered
+    gas-solid stepping, and a direct download was blocked.
+  - What I read: the coupled solver is described as provably second-order in time, with an exact local
+    fluid-structure Riemann solver for embedded walls. Crack growth is explicitly out of scope.
+  - Chapter 5 is still worth reading for the stepping details. It probably overlaps Farhat et al. 2010.
 - **Wang, Rallu, Gerbeau and Farhat (2011),** Int. J. Numer. Meth. Fluids, "Algorithms for interface treatment
   and load computation in embedded boundary methods":
   - The one-sided Riemann problem is solved where grid edges cross the wall, which is what our wall
@@ -158,9 +179,8 @@ Papers I could not read in full (Joey may be able to get them with a university 
    implicit–explicit staggered time-integrators for highly non-linear compressible fluid–structure
    interaction problems", Int. J. Numer. Meth. Engng 84, doi 10.1002/nme.2883 (citation from memory). This is
    how to step gas and solid in turn without losing accuracy.
-2. Colella, Graves, Keen & Modiano (2006), "A Cartesian grid embedded boundary method for hyperbolic
-   conservation laws", J. Comput. Phys. 211, doi 10.1016/j.jcp.2005.05.026 (citation from memory). This is the
-   standard fix for tiny cut cells in 2D.
+2. Rallu (2009) Stanford PhD thesis, chapter 5 on staggered gas-solid stepping (only the first part was
+   readable here).
 3. HAL hal-01071619v1 (the site blocked me, title unknown).
 
 ## How it would fit the app (proposal, not approved)
