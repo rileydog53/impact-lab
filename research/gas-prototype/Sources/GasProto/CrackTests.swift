@@ -180,6 +180,63 @@ func orificeBlow(sharp: Bool) {
     verdict(name, dmTot < 1e-12 && deTot < 1e-12, "gas mass and energy kept to 1e-12")
 }
 
+// Added Dec 6 while choosing the cutoff: a 3 mm crack (6 cells) held in orifice mode with the cutoff set to
+// 48 for this test (the default is 6, which would switch it to the grid at once). Same check as
+// orifice-blow-slit on a crack wide enough that the mouth stencils must grow with the gap.
+func testOrificeWide() {
+    print("== orifice-wide: vessel empties through a 3 mm crack held in orifice mode (cutoff set to 48 for this test) ==")
+    let cc = CrackCase()
+    let (solid, seam) = cc.build(CrackCase.steel)
+    let gap = 2 * asin(3e-3 / (2 * cc.ri))
+    cc.openHeld(solid, seam, gap: gap)
+    seam.mode = .orifice
+    seam.openCells = 48
+    seam.cdLog = []
+    let g = cc.box(h: 0.5e-3)
+    let cp = DeformCoupler(gas: g, solid: solid)
+    cp.seam = seam
+    cp.holdSolid = true
+    let gm = g.gamma
+    fillVessel(g, cp, seam, inside: PrimState(rho: 11.61, u: 0, p: 1e6), outside: PrimState(rho: 1.161, u: 0, p: 1e5))
+    let t0 = g.totals()
+    let st0 = cp.insideState(seam)
+    let m0 = cp.regionMass(seam).inside
+    let w = seam.width(solid)
+    let c0 = (gm * st0.p / st0.rho).squareRoot()
+    let phi = pow(2 / (gm + 1), (gm + 1) / (2 * (gm - 1)))
+    let tau = st0.volume / (w * phi * c0)
+    func stepped(to tEnd: Double) -> Double {
+        let log = seam.cdLog ?? []
+        var m = 1.0
+        for (i, e) in log.enumerated() where e.t < tEnd {
+            let t1 = i + 1 < log.count ? min(log[i + 1].t, tEnd) : tEnd
+            let c = c0 * pow(m, 0.5 * (gm - 1))
+            m *= pow(1 + 0.5 * (gm - 1) * (t1 - e.t) * e.cd * w * phi * c / st0.volume, -2 / (gm - 1))
+        }
+        return m
+    }
+    print("  grid \(g.nx) x \(g.ny), crack \(fmt(w * 1e3, 4)) mm at the bore (\(fmt(w / g.dx, 3)) cells, cutoff \(fmt(seam.openCells, 3))), time constant (coefficient 1) \(fmtE(tau)) s")
+    var checks: [(t: Double, m: Double, ref: Double, cd: Double)] = []
+    for target in [0.5 * tau, tau] {
+        while g.time < target && !cp.broken { cp.step(maxDt: target - g.time) }
+        checks.append((target, cp.regionMass(seam).inside / m0, stepped(to: target), seam.lastCd))
+    }
+    let t1 = g.totals()
+    let lost = m0 - cp.regionMass(seam).inside
+    let dmTot = abs(t1.mass - t0.mass) / t0.mass, deTot = abs(t1.energy - t0.energy) / t0.energy
+    print("  \(g.steps) gas steps; mode \(seam.mode); choked steps \(seam.chokedSteps), subsonic \(seam.subsonicSteps), reverse \(seam.reverseSteps), 20% limit hits \(seam.limitHits), bad cells \(seam.badCells)")
+    for c in checks {
+        print("  t = \(fmtE(c.t)) s: gas left inside \(fmt(c.m, 6)), exact step by step with the coefficient used \(fmt(c.ref, 6)) (\(fmt(100 * (c.m / c.ref - 1), 3))%); coefficient \(fmt(c.cd, 4)); with the grid's 0.970 it would be \(fmt(pow(1 + 0.5 * (gm - 1) * c.t * 0.970 / tau, -2 / (gm - 1)), 6))")
+    }
+    print("  orifice booked \(fmtE(seam.orificeMass)) kg/m, vessel lost \(fmtE(lost)) kg/m, difference \(fmtE(abs(seam.orificeMass - lost) / m0)) of the starting mass")
+    print("  total mass change \(fmtE(dmTot)), total energy change \(fmtE(deTot)); floor clamps \(g.floorClamps)")
+    verdict("orifice-wide", !cp.broken && seam.mode == .orifice, "ran without blowing up, stayed in orifice mode")
+    verdict("orifice-wide", seam.subsonicSteps == 0 && seam.reverseSteps == 0 && seam.limitHits == 0, "choked throughout, no reverse flow, no limit hits")
+    verdict("orifice-wide", checks.allSatisfy { abs($0.m / $0.ref - 1) < 0.01 }, "gas left inside within 1% of the exact blowdown with the coefficient used")
+    verdict("orifice-wide", abs(seam.orificeMass - lost) / m0 < 1e-12, "orifice books match the vessel's loss to 1e-12")
+    verdict("orifice-wide", dmTot < 1e-12 && deTot < 1e-12, "gas mass and energy kept to 1e-12")
+}
+
 // Added Dec 6: the sharp-slit coefficient reproduces the papers' numbers it is built from.
 func testOrificeCd() {
     print("== orifice-cd: the sharp-slit coefficient against its sources ==")
@@ -274,6 +331,9 @@ func testTearVent() {
     let mat = SolidMaterial(rho: 7850, E: 200e9, nu: 0.3, flow: { _ in (100e6, 0) })
     let (solid, seam) = cc.build(mat)
     seam.releaseStrain = 0.05
+    // Diagnostic (added while choosing the cutoff): TEAR_VENT_CUTOFF sets the cutoff in cells for a comparison run.
+    if let c = Double(ProcessInfo.processInfo.environment["TEAR_VENT_CUTOFF"] ?? "") { seam.openCells = c }
+    print("  orifice-to-grid cutoff \(fmt(seam.openCells, 3)) cells")
     let g = cc.box(h: 0.5e-3)
     let cp = DeformCoupler(gas: g, solid: solid)
     cp.seam = seam

@@ -5,13 +5,23 @@ approved.
 
 ## The answer in plain words
 
+**Decision (2026-12-06, yours): record and close.** You approved closing once the side thread's last run
+was in and the cutoff was on this PR. Stage 5 is closed on this basis: the gate passes (a crack opens by
+the orifice model then by flow on the grid; the orifice outflow matches the choked-flow formula; no gas
+gets through a closed crack). The orifice uses the papers' sharp-slit coefficient up to a crack 6 cells
+across, then the grid. The wide crack's own number is recorded, not settled: on the grid it comes down
+with finer cells toward about 0.83 ± 0.01 (the side thread's estimate, inferred), and `resolved-slit`
+still reports FAIL on its guessed 0.75 to 0.95 band; neither the test nor the band was changed. Left open:
+the ring test reading about 7% above steady flow, and the grid passing too much gas between 6 and about
+48 cells. The draft PR stays unmerged until you say.
+
 Most of the stage 5 gate from `COUPLING.md` passes on Linux. The one miss is the flow through a wide crack,
 which reads above a band I had to guess. A thin-slit check against published theory, added to test the
 solver itself, passes within 0.9%.
 
 - **Gate part 1 passes. A crack opens, first by the orifice model, then by flow on the grid:** in the
   tear-and-vent demonstration a pressurised ring yields, its seam splits at a strain limit, gas leaves
-  through the orifice model while the crack is under 2 cells wide, then the crack becomes part of the grid
+  through the orifice model while the crack is narrow (under 2 cells in the first runs, 6 now), then the crack becomes part of the grid
   and the gas flows out through it. Mass is kept to 4e-13 and the gas-solid energy books close to 3e-15.
 - **Gate part 2, the choked-flow formula, passes for the orifice model:** a vessel emptying through a
   narrow crack follows the exact isentropic choked blowdown within 0.15% at half the time constant and
@@ -22,6 +32,13 @@ solver itself, passes within 0.9%.
   Jobson (1955). The same blowdown now empties more slowly (0.462 of the gas left at 2.5 ms, against 0.403
   with coefficient 1) and matches the exact blowdown with the coefficient it used within 0.06% and 0.10%
   (band 1%). In the tear-and-vent run the orifice now carries 0.88% of the gas instead of 1.04%.
+- **The switch from the papers' numbers to the grid is now at 6 cells across, not 2 (your call; the
+  width was my judgment).** I tried 2, 6, 12, 24 and 48 cells in the tear-and-vent run. Up to 6 the solid
+  behaves the same. From 12 up, the closed stand-in wall that the orifice model puts across the gap pushes
+  on the crack wrongly: the seam strains 7 to 15 times more and the crack ends 2 to 5 mm wider. The cost is
+  flow accuracy: just above 6 cells the grid passes about 8% more gas than the side thread's best estimate
+  in steady flow (more in the ring test), falling to about 3% at 48 cells and 1.5% at 96. Details under
+  "Choosing the cutoff" below.
 - **Gate part 3 passes. No gas gets through a closed crack:** with the seam tied shut, the gas inside the
   ring changes by 1.8e-14 of its mass (band 1e-12).
 - **The wide crack still misses its band.** A crack 3 mm across at the bore (as deep as it is wide, faces
@@ -55,11 +72,13 @@ cells round off its sharp entrance.
     Forces on a midpoint are split half and half between the pair, so the work books stay exact.
 - `Sources/GasProto/Crack2D.swift` (new): the crack modes.
   - **sealed:** no flow.
-  - **orifice:** while the narrowest gap is under 2 cells, gas crosses by the standard orifice formula
-    (choked or subsonic, from the side with the higher stagnation pressure), with discharge coefficient 1,
-    which is ideal. Mass, momentum and energy move exactly between small patches of cells at the inner and
-    outer mouths, at most 20% of a patch per step. The push of the jet on the solid is not modelled.
-  - **resolved:** once the gap is 2 cells wide, the solid's outline becomes one open C-shaped loop and the
+  - **orifice:** while the narrowest gap is under the cutoff (2 cells at first, 6 cells since the later
+    change), gas crosses by the standard orifice formula (choked or subsonic, from the side with the higher
+    stagnation pressure), with discharge coefficient 1 at first, the papers' sharp-slit value since the
+    later change. Mass, momentum and energy move exactly between small patches of cells at the inner and
+    outer mouths, at most 20% of a patch per step (since the cutoff change, a patch is at least as wide as
+    the gap). The push of the jet on the solid is not modelled.
+  - **resolved:** once the gap reaches the cutoff, the solid's outline becomes one open C-shaped loop and the
     gap cells are uncovered by the stage 3 remap, so the gas flows through the crack on the grid.
   - A ledger of everything the orifice moved, and counts of choked, subsonic and reverse steps.
 - `Sources/GasProto/CrackTests.swift` (new): `crack-sealed`, `orifice-blow`, `resolved-slit`, `tear-vent`.
@@ -112,11 +131,15 @@ each step. This checks the transfer and the books; `orifice-cd` checks the coeff
 no hardening, steel density and stiffness; not a real alloy), 40 MPa inside, seam releases at a mean plastic
 strain of 0.05 (illustrative). Collapse pressure of this ring 36.8 MPa.
 
-- Numbers below are with coefficient 1 (the first runs). With the papers' coefficient (rerun later on
+- With the 6-cell cutoff and the papers' coefficient (the final code): released at 72.2 µs, the orifice
+  carries 4.2% of the gas (326 choked steps), the switch to grid flow comes at 120.6 µs, the crack is
+  36.3 mm wide at 0.275 ms with 0.2398 of the gas left, seam strain 0.050. All five checks **PASS.**
+- With the papers' coefficient and the old 2-cell cutoff (rerun later on
   Dec 6): released at the same 72.2 µs, the orifice carries 0.88% of the gas instead of 1.04% (161 choked
   steps instead of 164), the switch to grid flow comes at 98.57 µs instead of 98.64 µs, gas left at 0.275 ms
   0.2396 instead of 0.2400, mass 4.2e-13, books −1.5e-15. All five checks still **PASS.**
-- The ring yields; the seam releases at 72 µs; the orifice carries 1.04% of the gas (164 choked steps);
+- The first runs, coefficient 1 and 2-cell cutoff: the ring yields; the seam releases at 72 µs; the
+  orifice carries 1.04% of the gas (164 choked steps);
   the crack reaches 2 cells at 99 µs and becomes flow on the grid; by 0.275 ms it is 36 mm wide and 76% of
   the gas has left.
 - 2,019 gas steps, 12,074 solid steps; 1,974 cells swallowed by the moving wall and 2,004 uncovered.
@@ -167,6 +190,61 @@ the slit): within 3%, and steady to 1% over the last quarter of the run.
   - Steady to 0.02%, 0.73% and 0.21%. The reservoir's stagnation pressure now sits within 0.2% of the held
     value.
   - Within 3%: **PASS.** Steady to 1%: **PASS.**
+
+**orifice-wide** (added while choosing the cutoff, coupled, solid held): a 3 mm crack (6 cells) held in
+orifice mode, cutoff set to 48 for this test so it stays there; same gas as orifice-blow. It checks that the
+orifice model still keeps its books once the mouth patches grow with the gap.
+
+- Coefficient 0.834 at half the time constant, 0.819 at the time constant (0.333 ms for this crack).
+- Gas left inside: 0.66987 against 0.66962 (+0.038%), then 0.46408 against 0.46409 (−0.003%), against the
+  exact blowdown with the coefficient used (gate 1%). All 1,328 steps choked, no limit hits. **PASS.**
+- The grid's 0.970 for this crack would leave 0.629 and 0.412 instead.
+- Books 9.3e-15 of the starting mass; total mass and energy 4.2e-14 and 2.6e-15. **PASS.**
+
+## Choosing the cutoff (later on Dec 6)
+
+You asked for the papers' numbers up to a cutoff width and the grid for big openings, with the width left
+to my judgment. Below the cutoff the gas sees a closed stand-in wall through the middle of the gap and
+crosses by the orifice formula; above it the gap is open on the grid.
+
+Measured, `tear-vent` with each cutoff (`TEAR_VENT_CUTOFF`), all five checks passing every time:
+- **2 cells:** switch at 98.6 µs, orifice carried 0.9% of the gas, crack 36.1 mm at 0.275 ms, seam strain
+  0.050, 0.2396 of the gas left.
+- **6 cells:** switch at 120.6 µs, 4.2%, crack 36.3 mm, strain 0.050, 0.2398 left.
+- **12 cells:** switch at 150.2 µs, 13.4%, crack 38.4 mm, strain 0.37, 0.220 left.
+- **24 cells:** switch at 175.9 µs, 22.4%, crack 40.2 mm, strain 0.77, 0.223 left.
+- **48 cells:** switch at 213.4 µs, 38.7%, crack 41.4 mm, strain 0.77, 0.232 left.
+
+Measured, flow through the crack on the grid, by cells across:
+- **Steady flow** (the side thread, draft PR 137, `CRACK_CONVERGENCE.md`, back pressure 0.3): 0.898 at
+  6, 0.885 at 12, 0.875 at 24, 0.854 at 48, 0.843 at 96. A straight channel with the same sharp entrance:
+  0.830, 0.841, 0.841, 0.834, 0.831. Its best estimate for the crack, inferred from how the gap closes, is
+  0.83 ± 0.01, next to the thin slit's 0.822 (Kosolapov and Sivoborod 1984). So the grid is about 8% high at
+  6 cells, 3% at 48 and 1.5% at 96.
+- **The ring blowdown** (`resolved-slit`, my runs): 0.970 at 6 cells, 0.941 at 12, 0.922 at 24. This
+  reads about 7% above the steady case at the same cell size. The side thread puts part of that on gas
+  sloshing in the small vessel and part on how the test defines the vessel state; the rest is unexplained.
+
+My reading (inferred, not tested further): from 12 cells up, the stand-in wall spans enough of the gap that
+the gas pressure on it drags the crack tips and stretches the seam triangles; in a real crack the gas
+would push on the crack faces instead. So a wide cutoff gets the flow rate right but bends the solid
+wrongly, and a narrow one keeps the solid right but lets the grid pass about 8% too much gas (steady
+flow) just above the cutoff, more in the ring test.
+
+Judgment: 6 cells, the widest tested cutoff at which the solid behaves the same as before. I chose solid
+accuracy over flow accuracy because a crack that tears faster than it should is the more visible error,
+and the flow error at 6 cells (about 8% in steady flow) is smaller than the seam-strain error at 12 cells
+and up (7 to 15 times). This is a call, not a measurement. 48 cells (flow within about 3%) is the other
+reasonable choice and is one number in `Crack2D.swift` (`openCells`).
+
+No blend: the two modes can't be mixed, since one has a wall across the gap and the other has an open
+gap. At the switch the flow rate jumps from the papers' value (about 0.82 to 0.85) to the grid's (about 0.90
+in steady flow, 0.97 in the ring test), and the crack's
+gap cells are opened at once (no floor clamps or blow-ups in any run).
+
+The fix that would get both right is the side thread's idea: open the gap on the grid early, so the gas
+pushes on the real crack faces, and hold the flow rate to the papers' value until the grid can be
+trusted. Not built.
 
 ## What the papers say about the crack (read 2026-12-06)
 
@@ -228,11 +306,20 @@ What this adds up to (my reading, not tested):
    default changed from 1 to the papers' sharp-slit value (`OrificeCoefficient.sharpSlit`). `orifice-blow`
    keeps its old setting (`.fixed(1)`), its gate and its numbers unchanged. Two new tests, `orifice-cd` and
    `orifice-blow-slit`, have tolerances written before their first run. `tear-vent` now uses the new
-   coefficient with its checks unchanged. The switch to grid flow is still at 2 cells; moving it waits on
-   the side thread and you.
+   coefficient with its checks unchanged.
    The full run with this code gives the same numbers as before for every earlier test (only timing lines
    differ). As before, it was stopped at `thin-slit`, which uses none of the changed code, and `tear-vent`
    was run on its own. Both are section 8 of `results/run-linux-stage5.txt`.
+
+9. **The cutoff** (later on Dec 6, at your call). `openCells` went from 2 to 6, and the orifice's mouth
+   patches now grow with the gap (unchanged under 2 cells, so earlier tests are unaffected). One new test,
+   `orifice-wide`, with its tolerance written before its first run (with its cutoff set to 48 then; the
+   test sets that itself, so its run and result are the same). `tear-vent` got a reported cutoff line and
+   a diagnostic setting, `TEAR_VENT_CUTOFF`; its checks are unchanged. The full run with the final code gives
+   the same numbers as before for every earlier test (only timing lines differ); it was stopped at
+   `thin-slit` as before. The final `tear-vent` and the cutoff comparison runs are section 9 of
+   `results/run-linux-stage5.txt`. The 2- and 48-cell comparison runs used a build whose default cutoff was
+   48 (the 2-cell one set by `TEAR_VENT_CUTOFF`); the code was otherwise the same.
 
 ## Limits (what this does not show)
 
@@ -246,6 +333,12 @@ What this adds up to (my reading, not tested):
   failure strain. The tear-vent run is a demonstration that the pieces work together, not a validation.
 - The seam's strain stays frozen at 0.0502 after release, because the seam triangles stop yielding once
   they are free.
+- While the crack is under the cutoff, the gas sees a closed stand-in wall across the gap, so the gas in
+  the gap and its push on the crack faces are missing; that is why the cutoff stays at 6 cells.
+- Between 6 and about 48 cells the grid passes too much gas through the crack (about 8% falling to 3% in
+  steady flow, per the side thread).
+- Open: the ring blowdown (`resolved-slit`) reads about 7% above the steady crack at the same cell size;
+  only part of that is explained (side thread, PR 137).
 - The wide-crack coefficient is not grid-converged, and no paper gives its true value.
 - Ideal gas, no viscosity, no heat flow, plane strain only.
 - macOS build untested. Run on Linux, Swift 6.1.3, 4-core VM.
@@ -255,9 +348,13 @@ What this adds up to (my reading, not tested):
 - Stage 6 in `COUPLING.md` (app integration, labels and speed) needs your approval.
 - Options carried forward, none started:
   - Done later on Dec 6: the orifice model's coefficient from the papers (see above).
-  - The side thread on the wide crack advises using the papers' coefficient for the flow rate at any
-    practical crack width, and letting the grid show where the gas goes. That would mean keeping the
-    orifice formula's flow rate after the switch to grid flow. Not started; it waits on that thread's last
-    run and your call.
+  - Done later on Dec 6: the papers' numbers up to a cutoff (6 cells), the grid above it.
+  - Open the gap on the grid early and hold the flow rate to the papers' value until the grid is trusted
+    (the side thread's idea). Gets both the solid and the flow right. Not started.
+  - Torn walls in the app: start from draft PR 136 (`PocketBoundary.swift`, its wall-side tracking and its
+    proof tests), as you said on Dec 6, so there are not two versions of the same fix. Its open problem is a
+    blind crack, with the ring opened but no checked outlet. This prototype's seam (closed, then orifice,
+    then open on the grid, with exact books and the blowdown checks) is one worked answer to that problem
+    in the prototype; whether it carries over to PR 136's mesh is not checked.
   - Settle the wide-crack number with a finer grid or local refinement near the entrance.
   - Let the crack choose its own path.

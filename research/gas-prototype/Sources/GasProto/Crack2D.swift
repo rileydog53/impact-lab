@@ -6,7 +6,7 @@ import Foundation
 // This is a test of the coupling, not a model of where real metal tears. The seam goes through three modes:
 // 1. sealed: the two sides of the seam are tied and move as one node. The gas sees a closed wall.
 // 2. orifice: the tie is released (by a plastic-strain limit, or by hand in a test). While the narrowest
-//    gap is under `openCells` gas cells wide, the gas grid still sees a closed wall through the seam
+//    gap is under `openCells` gas cells wide (6 since Dec 6, was 2), the gas grid still sees a closed wall through the seam
 //    midpoints, and gas crosses by the orifice formula: choked or subsonic flow through a slot as wide as
 //    the narrowest gap, times a discharge coefficient (`coefficient`: by default the papers' sharp-edged
 //    plane-slit values against back-pressure ratio, see sharpSlitCd below; or a fixed number). Mass, momentum and energy are moved exactly from
@@ -69,10 +69,17 @@ final class CrackSeam {
     var lastCd = 0.0
     var cdLog: [(t: Double, cd: Double, dm: Double)]?
     /// Switch from the orifice model to resolved flow when the narrowest gap reaches this many cells.
-    var openCells = 2.0
+    /// 6 since Dec 6 (was 2), at Joey's call (the papers' coefficient for narrow cracks, the grid for big
+    /// openings, the cutoff left to judgment). Measured in tear-vent: with cutoffs of 2 and 6 cells the solid
+    /// behaves the same (seam strain 0.050, crack 36.1 and 36.3 mm at 0.275 ms); with 12, 24 and 48 the
+    /// closed stand-in wall across the gap loads the crack wrongly (seam strain 0.37, 0.77, 0.77). The grid
+    /// reads about 14% high at 6 cells (0.970 against the papers' 0.849), falling to about 1% at 48 cells.
+    /// 6 is the widest tested cutoff that keeps the solid right; choosing it over flow accuracy is judgment.
+    var openCells = 6.0
     /// Release the tie when the mean plastic strain of the triangles touching the seam reaches this. nil = by hand.
     var releaseStrain: Double?
-    /// Stencil radius at each mouth, in cells.
+    /// Smallest stencil radius at each mouth, in cells. The radius grows with the gap (at least the gap's
+    /// width), so a wide crack draws on enough gas; under 2 cells wide this is the same as before.
     var stencilCells = 2.0
     // Ledger and diagnostics.
     var orificeMass = 0.0, orificeEnergy = 0.0
@@ -196,7 +203,7 @@ extension DeformCoupler {
         let xo = 0.5 * (solid.x[pout.0] + solid.x[pout.1]), yo = 0.5 * (solid.y[pout.0] + solid.y[pout.1])
         let dl = hypot(xo - xi, yo - yi)
         let ex = (xo - xi) / dl, ey = (yo - yi) / dl            // along the crack, bore to outside
-        let r = s.stencilCells * min(gas.dx, gas.dy)
+        let r = max(s.stencilCells * min(gas.dx, gas.dy), s.width(solid))
         let cin = stencil(xi, yi, r: r, inside: true, s), cout = stencil(xo, yo, r: r, inside: false, s)
         if cin.isEmpty || cout.isEmpty { s.badCells += 1; return }
         let g = gas.gamma, a = gas.dx * gas.dy
