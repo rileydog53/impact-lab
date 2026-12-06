@@ -281,6 +281,12 @@ public struct AssemblySimulation: Sendable {
     /// Shear flow strength of each body for the friction limit (Pa): flow stress at a worked-surface strain of 0.5,
     /// over √3. Infinite for a body that never bends for good.
     private var shearStrength: [Double] = []
+    /// Friction forces on each body's nodes in the last accepted step and in the step being tried. Friction work is
+    /// booked from them by the trapezoid rule, ½(F_old + F_new)·(how far the node moved), the same rule as the grips,
+    /// so the energy ledger matches what the time stepping actually did (the per-contact estimate over-counted on
+    /// resting contacts that jiggle).
+    private var frictionForce: [[Point]] = []
+    private var nextFrictionForce: [[Point]] = []
     private let hasFracture: Bool
     private let hasGrips: Bool
     private let interbodyStiffnessScale: Double
@@ -515,6 +521,7 @@ public struct AssemblySimulation: Sendable {
         self.fractures = fractures
         contactWorkspaces = Array(repeating: TriangleContact.Workspace(), count: bodies.count)
         contactHeatAdjacency = Array(repeating: nil, count: bodies.count)
+        frictionForce = bodies.map { Array(repeating: .zero, count: $0.position.count) }
         meshVersion = Array(repeating: 0, count: bodies.count)
         hasFracture = fractures.contains { $0 != nil }
         let baseScale = hasFracture ? 2.0 : 1.0
@@ -854,7 +861,9 @@ public struct AssemblySimulation: Sendable {
         // check against deep crossings spanning more than one target triangle.
         var domains: [ContactDomain] = []
         var motions: [Int: ContactMotion] = [:]
+        startFrictionStep()
         var heat: [(part: Int, node: Int, energy: Double)] = []
+        var frictionHits: [(part: Int, node: Int, force: Point)] = []
         for i in steps.indices {
             let position = steps[i].nextPosition
             if let fracture = fractures[i] {
@@ -904,10 +913,13 @@ public struct AssemblySimulation: Sendable {
                                               dissipation: losses)
                 }
                 energy.contact += result.energy
-                energy.contactLoss += result.dissipated
                 for item in result.heat {
                     let domain = domains[item.leftSide ? a : b]
                     heat.append((domain.part, domain.proxy.map { $0.nodes[item.node] } ?? item.node, item.energy))
+                }
+                for item in result.friction {
+                    let domain = domains[item.leftSide ? a : b]
+                    frictionHits.append((domain.part, domain.proxy.map { $0.nodes[item.node] } ?? item.node, item.force))
                 }
                 if result.relativePenetration > penetration {
                     penetration = result.relativePenetration
@@ -933,6 +945,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
         for item in heat { depositContactHeat(part: item.part, node: item.node, energy: item.energy) }
+        for hit in frictionHits { nextFrictionForce[hit.part][hit.node] += hit.force }
 
     }
 
@@ -994,6 +1007,29 @@ public struct AssemblySimulation: Sendable {
     package nonisolated(unsafe) static var approachDamping = 0.0
     package nonisolated(unsafe) static var contactHeatOn = true
 
+    /// Clears this step's friction forces (sized to the bodies as they are now, after any crack insertion).
+    private mutating func startFrictionStep() {
+        let any = pairs.contains { dissipates($0.a, $0.b) }
+        nextFrictionForce = any ? steps.map { Array(repeating: .zero, count: $0.nextPosition.count) } : []
+    }
+
+    /// Work lost to friction over this step by the trapezoid rule (J per metre of depth). A body whose node count
+    /// changed this step (a crack opened) counts its old forces as zero.
+    private func frictionStepLoss() -> Double {
+        guard !nextFrictionForce.isEmpty else { return 0 }
+        var work = 0.0
+        for i in steps.indices {
+            let start = steps[i].body.position, end = steps[i].nextPosition, now = nextFrictionForce[i]
+            guard start.count == end.count, now.count == end.count else { continue }
+            let old = frictionForce.indices.contains(i) && frictionForce[i].count == now.count ? frictionForce[i] : nil
+            for k in now.indices {
+                let force = old.map { 0.5 * ($0[k] + now[k]) } ?? 0.5 * now[k]
+                work += simd_dot(force, end[k] - start[k])
+            }
+        }
+        return -work
+    }
+
     private func contactDissipation(_ a: Int, _ b: Int, left: ContactMotion, right: ContactMotion) -> ContactDissipation {
         ContactDissipation(dt: dt, friction: contactFriction(a, b), damping: Self.approachDamping, left: left, right: right,
                            shearLimit: min(shearStrength[a], shearStrength[b]))
@@ -1045,7 +1081,9 @@ public struct AssemblySimulation: Sendable {
         for pair in contacts where bounds[pair.a].intersects(bounds[pair.b]) && dissipates(pair.a, pair.b) {
             for i in [pair.a, pair.b] where motions[i] == nil { motions[i] = contactMotion(i) }
         }
+        startFrictionStep()
         var heat: [(part: Int, item: ContactHeat)] = []
+        var frictionHits: [(part: Int, node: Int, force: Point)] = []
         var dissipation: [SIMD2<Int>: ContactDissipation] = [:]
         for pair in contacts {
             if let left = motions[pair.a], let right = motions[pair.b] {
@@ -1063,8 +1101,8 @@ public struct AssemblySimulation: Sendable {
                                                      leftForce: &a.pointee.nextApplied, rightForce: &b.pointee.nextApplied,
                                                      dissipation: losses)
                 energy.contact += result.energy
-                energy.contactLoss += result.dissipated
                 for item in result.heat { heat.append((item.leftSide ? pair.a : pair.b, item)) }
+                for item in result.friction { frictionHits.append((item.leftSide ? pair.a : pair.b, item.node, item.force)) }
                 penetration = max(penetration, result.relativePenetration)
                 depth = max(depth, result.penetration)
                 if result.penetration > 0 {
@@ -1076,6 +1114,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
         for (part, item) in heat { depositContactHeat(part: part, node: item.node, energy: item.energy) }
+        for hit in frictionHits { nextFrictionForce[hit.part][hit.node] += hit.force }
     }
 
     // The pointers are valid for the synchronous dispatch and each iteration
@@ -1250,6 +1289,7 @@ public struct AssemblySimulation: Sendable {
         }
 
         work?.end(\.contact)
+        trial.contactLoss = energy.contactLoss + frictionStepLoss()
         var nextPadCompression = padPeakCompression
         if let pad = strikerPad {
             let meshA = steps[0].body.mesh, meshB = steps[1].body.mesh
@@ -1368,6 +1408,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
         for i in steps.indices { steps[i].accept() }
+        frictionForce = nextFrictionForce
         if !pockets.isEmpty { pockets = nextPockets }
         fractures = nextFractures
         maxima = nextMaxima
