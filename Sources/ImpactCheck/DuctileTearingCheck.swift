@@ -116,6 +116,12 @@ func ductileTearingCheck(quick: Bool) throws {
             reading?.tornEdges ?? 0, pieces.count, large, shed.count, 1000 * shed.reduce(0) { $0 + $1.mass },
             hottest.map { String(format: "%.0f K", $0) } ?? "n/a", fastest, e.fracture, e.plastic + e.hardening, 100 * worst,
             Date().timeIntervalSince(started)))
+        // Heat books: peak element temperature, and what share of the plastic work the solver kept as stored
+        // (hardening) energy rather than heat. Real metals keep roughly 10% (Taylor-Quinney); see PLAN.md.
+        let temps = s.temperatureField(0)
+        let heatJ = e.plastic, storedJ = e.hardening
+        rows.append(String(format: "         heat books: hottest element %.0f K, plastic work %.0f J/m of which %.0f%% booked as stored, %.0f%% as heat",
+            temps.max() ?? 0, heatJ + storedJ, 100 * storedJ / max(heatJ + storedJ, 1e-30), 100 * heatJ / max(heatJ + storedJ, 1e-30)))
         require(worst < 0.02, String(format: "Energy ledger off by %.2f%% at x%d (quietly wrong, not a crash)", 100 * worst, level))
         require((reading?.tornEdges ?? 0) > 0, "Copper plate never tore at \(speed) m/s, x\(level)")
     }
