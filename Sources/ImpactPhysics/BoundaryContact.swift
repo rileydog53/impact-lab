@@ -15,6 +15,10 @@ struct ContactResult {
     var wallImpulse = 0.0
     var wallAngularImpulse = 0.0
     var samples: [ContactSample] = []
+    /// Work turned into heat this step by friction and the approach damper (J per metre of depth), and where it went:
+    /// half at the pressing node, half shared by the two ends of the edge it presses on.
+    var dissipated = 0.0
+    var heat: [ContactHeat] = []
 
     mutating func add(_ other: Self) {
         energy += other.energy
@@ -25,6 +29,32 @@ struct ContactResult {
         wallImpulse += other.wallImpulse
         wallAngularImpulse += other.wallAngularImpulse
     }
+}
+
+struct ContactHeat {
+    let leftSide: Bool
+    let node: Int
+    let energy: Double
+}
+
+/// Half-step nodal velocities and lumped masses for one side of a contact, aligned with its position array.
+struct ContactMotion {
+    let velocity: [Point]
+    let mass: [Double]
+}
+
+/// Friction and approach damping for one contact pair (2026-12-06).
+/// - friction: Coulomb coefficient. The sliding force is μ times the normal push, but never more than what stops the
+///   sliding in this one step (the explicit "stick" limit), so it cannot reverse the slip or destabilise the step.
+/// - damping: share of critical damping on the approach only. It acts while a node is still moving into the other
+///   body and never pulls the bodies together. It is capped the same way (at most stops the approach in one step).
+///   Numerical: it takes the bounce out of the first-touch spike of a fast hit so the overlap stays small.
+struct ContactDissipation {
+    let dt: Double
+    let friction: Double
+    let damping: Double
+    let left: ContactMotion
+    let right: ContactMotion
 }
 
 struct ContactSample {
@@ -143,15 +173,18 @@ struct BoundaryContact: Sendable {
                     leftBounds: ContactBounds, rightBounds: ContactBounds,
                     leftForce: inout [Point], rightForce: inout [Point],
                     leftExposed: Set<SIMD2<Int>> = [], rightExposed: Set<SIMD2<Int>> = [],
-                    matching: MatchingContact? = nil, sample: Bool = false) -> ContactResult {
+                    matching: MatchingContact? = nil, sample: Bool = false,
+                    dissipation: ContactDissipation? = nil) -> ContactResult {
         var result = ContactResult()
         guard leftBounds.intersects(rightBounds) else { return result }
         Self.apply(from: left, at: leftPosition, to: right, at: rightPosition, bounds: rightBounds,
                    sourceForce: &leftForce, targetForce: &rightForce, exposed: rightExposed, result: &result,
-                   matching: matching, leftToRight: true, sample: sample, stiffnessScale: stiffnessScale)
+                   matching: matching, leftToRight: true, sample: sample, stiffnessScale: stiffnessScale,
+                   motion: dissipation.map { ($0, $0.left, $0.right) })
         Self.apply(from: right, at: rightPosition, to: left, at: leftPosition, bounds: leftBounds,
                    sourceForce: &rightForce, targetForce: &leftForce, exposed: leftExposed, result: &result,
-                   matching: matching, leftToRight: false, sample: sample, stiffnessScale: stiffnessScale)
+                   matching: matching, leftToRight: false, sample: sample, stiffnessScale: stiffnessScale,
+                   motion: dissipation.map { ($0, $0.right, $0.left) })
         return result
     }
 
@@ -159,7 +192,8 @@ struct BoundaryContact: Sendable {
                               to target: ContactSurface, at targetPosition: [Point], bounds: ContactBounds,
                               sourceForce: inout [Point], targetForce: inout [Point],
                               exposed: Set<SIMD2<Int>>, result: inout ContactResult,
-                              matching: MatchingContact?, leftToRight: Bool, sample: Bool, stiffnessScale: Double) {
+                              matching: MatchingContact?, leftToRight: Bool, sample: Bool, stiffnessScale: Double,
+                              motion: (settings: ContactDissipation, source: ContactMotion, target: ContactMotion)? = nil) {
         for (i, stiffness) in zip(source.nodes, source.stiffness) where stiffness > 0 {
             let node = sourcePosition[i]
             guard bounds.contains(node), let hit = boundaryHit(node, target: target, position: targetPosition) else {
@@ -185,8 +219,39 @@ struct BoundaryContact: Sendable {
             if load > (result.location?.load ?? 0) {
                 result.location = ContactLocation(position: node + hit.distance * hit.normal, load: load)
             }
-            result.normalLoad += load
-            let force = load * hit.normal
+            var push = load, force = load * hit.normal
+            if let motion, load > 0 {
+                let settings = motion.settings, a = hit.edge.a, b = hit.edge.b, f = hit.fraction
+                let relative = motion.source.velocity[i] - ((1 - f) * motion.target.velocity[a] + f * motion.target.velocity[b])
+                let sourceMass = motion.source.mass[i]
+                let targetMass = (1 - f) * motion.target.mass[a] + f * motion.target.mass[b]
+                let reduced = sourceMass * targetMass / (sourceMass + targetMass)
+                let approach = -simd_dot(relative, hit.normal)   // > 0 while the node is still moving in
+                var lost = 0.0
+                if settings.damping > 0, approach > 0 {
+                    let critical = 2 * (stiffnessScale * stiffness * reduced).squareRoot()
+                    let damper = min(settings.damping * critical * approach, reduced * approach / settings.dt)
+                    push += damper
+                    lost += damper * approach * settings.dt
+                }
+                force = push * hit.normal
+                if settings.friction > 0 {
+                    let sliding = relative + approach * hit.normal
+                    let speed = simd_length(sliding)
+                    if speed > 0 {
+                        let drag = min(settings.friction * push, reduced * speed / settings.dt)
+                        force -= (drag / speed) * sliding
+                        lost += drag * speed * settings.dt
+                    }
+                }
+                if lost > 0 {
+                    result.dissipated += lost
+                    result.heat.append(ContactHeat(leftSide: leftToRight, node: i, energy: 0.5 * lost))
+                    result.heat.append(ContactHeat(leftSide: !leftToRight, node: a, energy: 0.5 * (1 - f) * lost))
+                    result.heat.append(ContactHeat(leftSide: !leftToRight, node: b, energy: 0.5 * f * lost))
+                }
+            }
+            result.normalLoad += push
             sourceForce[i] += force
             targetForce[hit.edge.a] -= (1 - hit.fraction) * force
             targetForce[hit.edge.b] -= hit.fraction * force
