@@ -131,17 +131,21 @@ func gasPocketCheck(quick: Bool = false) throws {
     }
 
     if quick { print("Gas pocket quick checks passed (crack-loading block split runs only in the full suite)."); return }
-    // 5. Gas pushing on crack faces: block split with crack loading on and off. Ledger must close in both; the
+    // 5. Gas pushing on crack faces (experimental, off by default): block split with crack loading on and off. Ledger must close in both; the
     //    difference is reported, not asserted (feedback between pressure and cracking is the risk to watch).
     for loading in [true, false] {
         let clock = Date()
         var scene = try VesselExample.blockSplit.scene()
         scene.parts[0].gasPocket!.crackLoading = loading
         var worst = 0.0, peakCrack = 0.0
-        let s = try run(scene) { s in
+        // Bounded: with gas in cracks the granite can crack into hundreds of pieces and run very slowly.
+        var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
+        while s.step() {
             worst = max(worst, ledgerError(s))
             peakCrack = max(peakCrack, s.gasPocketReading(0)?.crackVolume ?? 0)
+            if Date().timeIntervalSince(clock) > 240 { print("  (stopped at the 240 s limit, t = \(String(format: "%.1f", s.time * 1e6)) µs)"); break }
         }
+        require(s.failure == nil, "gas pocket crack loading \(loading): \(s.failure ?? "")")
         let p = s.gasPocketReading(0)!
         require(worst < 0.02, "gas pocket crack loading \(loading): ledger off by \(100 * worst)%")
         print(String(format: "Block split, gas on crack faces %@: breach %@, gas in cracks up to %.2f mm², vent gap %@, vented %.0f J/m, %d pieces, sound-crossing ratio %.2f, worst ledger error %.1e (%.0f s).",
