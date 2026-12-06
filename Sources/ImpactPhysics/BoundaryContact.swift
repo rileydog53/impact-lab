@@ -144,6 +144,8 @@ struct ContactBounds {
     }
 }
 
+@inline(__always) private func cross(_ a: Point, _ b: Point) -> Double { a.x * b.y - a.y * b.x }
+
 struct BoundaryContact: Sendable {
     private struct Hit {
         let edge: Edge
@@ -270,8 +272,21 @@ struct BoundaryContact: Sendable {
                         let drag = min(ContactFriction.atSpeed(settings.friction, speed) * push,
                                        Self.stickShare * reduced * speed / settings.dt,
                                        0.5 * settings.shearLimit * length)
-                        force -= (drag / speed) * sliding
+                        let tangential = -(drag / speed) * sliding
+                        force += tangential
                         lost += drag * speed * settings.dt
+                        // The pressing node sits a depth d inside the other body, so the sliding force and its reaction
+                        // on the edge are offset by d and would make a small spurious turning moment. A balancing couple
+                        // of equal and opposite forces on the edge's two ends removes it, so angular momentum is kept.
+                        let pa = targetPosition[a], pb = targetPosition[b], edge = pb - pa
+                        let across = Point(-edge.y, edge.x)
+                        let moment = cross(node - ((1 - f) * pa + f * pb), tangential)
+                        let lever = cross(pa - pb, across)
+                        if lever != 0 {
+                            let couple = (-moment / lever) * across
+                            targetForce[a] += couple
+                            targetForce[b] -= couple
+                        }
                     }
                 }
                 if lost > 0 {

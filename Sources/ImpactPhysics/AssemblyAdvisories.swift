@@ -192,12 +192,20 @@ extension AssemblyScene {
         for i in speeds.indices { for j in speeds.indices where j > i { closing = max(closing, simd_length(speeds[i] - speeds[j])) } }
         for speed in speeds { closing = max(closing, simd_length(speed)) }
         if closing > Self.speedStrongNoteFrom {
-            return String(format: "Note: bodies meet at up to %.0f m/s. That is faster than this model has been checked, so treat the result as a rough picture of what happens, not as numbers. Contact between bodies is stretched thin at this speed, and the model leaves out heating, which matters a lot here. Runs may stop with a message; that is the safe outcome.", closing)
+            return String(format: "Note: bodies meet at up to %.0f m/s. That is faster than this model has been checked, so treat the result as a rough picture of what happens, not as numbers. %@ Runs may stop with a message; that is the safe outcome.", closing, heatingNote)
         }
         if closing > Self.speedNoteFrom {
-            return String(format: "Note: bodies meet at up to %.0f m/s. This range ran cleanly on metal and glass examples, but the model leaves out heating and the way materials stiffen when hit fast, so real behaviour will differ.", closing)
+            return String(format: "Note: bodies meet at up to %.0f m/s. This range ran cleanly on metal and glass examples. %@", closing, heatingNote)
         }
         return nil
+    }
+
+    /// What the fast-hit notes say about heat. Contact itself stiffens with the hit speed (AssemblySimulation
+    /// .fastHitStiffnessScale), so the notes no longer say contact is stretched thin.
+    private var heatingNote: String {
+        heatSofteningOn
+            ? "Heating from bending, crushing and friction is included for metals with heat data; melting and shock heating are not."
+            : "Heating and the way metals stiffen when hit fast are off for this experiment, so real behaviour will differ."
     }
 
     /// After-run warning when bodies were pushed into each other further than the contact can resolve.
