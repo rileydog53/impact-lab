@@ -58,6 +58,10 @@ cells round off its sharp entrance.
   - A ledger of everything the orifice moved, and counts of choked, subsonic and reverse steps.
 - `Sources/GasProto/CrackTests.swift` (new): `crack-sealed`, `orifice-blow`, `resolved-slit`, `tear-vent`.
 - `Sources/GasProto/SlitTests.swift` (new): `thin-slit`, plus the diagnostic `thin-slit-one`.
+- `Sources/GasProto/EB2D.swift`: a `stagnation` inlet for the outer edge (used only by `thin-slit`).
+
+Run times on the 4-core Linux VM: the crack tests take a few minutes; `thin-slit` takes about an hour (six
+runs side by side); the 0.125 mm crack run took 65 minutes.
 
 ## Results (computed and numerically checked on Linux)
 
@@ -185,7 +189,9 @@ What this adds up to (my reading, not tested):
    its FAIL were not changed.
 6. **Band mismatch.** In my first message to you I wrote the wide-crack band as 0.75 to 0.90; the notes and
    code have 0.75 to 0.95. It fails either way.
-7. `EBBoundary` gained a `stagnation` case. No earlier test uses it. A full run of every test with the final code is under way and will be added to `results/run-linux-stage5.txt`.
+7. `EBBoundary` gained a `stagnation` case. No earlier test uses it. With the final code every earlier test gives the same numbers as before (only the
+   timing lines differ). That run was stopped at `thin-slit`, whose final code and settings are exactly its
+   third run; `tear-vent` was run on its own and matches exactly. Both are in `results/run-linux-stage5.txt`.
 
 ## Limits (what this does not show)
 
