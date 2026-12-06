@@ -384,11 +384,11 @@ if CommandLine.arguments.dropFirst().contains("--bend-rig") {
 }
 
 if CommandLine.arguments.dropFirst().contains("--gas-pocket") {
-    try gasPocketCheck()
+    try gasPocketCheck(quick: CommandLine.arguments.contains("quick"))
     exit(EXIT_SUCCESS)
 }
 if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
-    try pocketFillCheck()
+    try pocketFillCheck(quick: CommandLine.arguments.contains("quick"))
     exit(0)
 }
 

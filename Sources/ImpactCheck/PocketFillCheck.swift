@@ -11,7 +11,7 @@ import ImpactPhysics
 ///    and the ledger closes.
 /// 4. Gas actuator: the ram is driven upward, the gas cools as it expands once the burn has ended, and the ledger closes.
 /// Numerical correctness only: none of this says a real cartridge or bumper behaves this way.
-func pocketFillCheck() throws {
+func pocketFillCheck(quick: Bool = false) throws {
     // 1. Fills resolve from the sheet.
     require(PocketFill.all.count == MaterialProfile.energeticData.count, "pocket fills: not every energetic sheet row resolves")
     for fill in PocketFill.all {
@@ -46,8 +46,10 @@ func pocketFillCheck() throws {
         return v.reduce(0) { $0 + $1.y } / Double(max(v.count, 1))
     }
 
-    // 2. Release with a named fill: the granite block split uses smokeless powder at 4.7% of the pocket.
-    do {
+    // 2. Release with a named fill: the granite block split uses smokeless powder at 4.7% of the pocket (full suite only:
+    //    the fine granite mesh makes it the slowest run here).
+    if !quick {
+        let clock = Date()
         let scene = try VesselExample.blockSplit.scene()
         let release = scene.parts[0].gasPocket!.release!
         var worst = 0.0
@@ -57,12 +59,13 @@ func pocketFillCheck() throws {
         require(abs(p.released / expected - 1) < 1e-9, "pocket fills: released \(p.released) J/m, expected \(expected) from the sheet")
         require(abs(p.releasedToGas - release.gasShare * p.released) < 1e-9 * expected, "pocket fills: gas/heat split wrong")
         require(worst < 0.02, "pocket fills: block split ledger off by \(100 * worst)%")
-        print(String(format: "Block split with smokeless powder: %.0f J/m released (= sheet 4.0 MJ/kg x 1600 kg/m³ x 4.7%% x pocket area), %.0f%% into gas; breach %@; worst ledger error %.1e.",
-                     p.released, 100 * release.gasShare, p.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", worst))
+        print(String(format: "Block split with smokeless powder: %.0f J/m released (= sheet 4.0 MJ/kg x 1600 kg/m³ x 4.7%% x pocket area), %.0f%% into gas; breach %@; worst ledger error %.1e (%.0f s).",
+                     p.released, 100 * release.gasShare, p.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", worst, Date().timeIntervalSince(clock)))
     }
 
     // 3. Air bumper: adiabatic gas spring.
     do {
+        let clock = Date()
         var worstAdiabat = 0.0, worst = 0.0, peakT = 0.0, minV = Double.infinity, lowestWeightV = 0.0
         let s = try run(try VesselExample.airBumper.scene()) { s in
             let r = s.gasPocketReading(0)!
@@ -77,12 +80,13 @@ func pocketFillCheck() throws {
         require(peakT > 294.15, "air bumper: the air did not warm when squeezed (peak \(peakT) K)")
         require(finalV > 0, "air bumper: the weight was not pushed back up (final mean velocity \(finalV) m/s)")
         require(worst < 0.02, "air bumper: ledger off by \(100 * worst)%")
-        print(String(format: "Air bumper: smallest chamber %.3f of start, air peaks at %.1f K (+%.1f K), weight %.2f m/s down -> %.2f m/s up at the end; worst adiabat error %.1e, worst ledger error %.1e.",
-                     minV, peakT, peakT - 293.15, -lowestWeightV, finalV, worstAdiabat, worst))
+        print(String(format: "Air bumper: smallest chamber %.3f of start, air peaks at %.1f K (+%.1f K), weight %.2f m/s down -> %.2f m/s up at the end; worst adiabat error %.1e, worst ledger error %.1e (%.0f s).",
+                     minV, peakT, peakT - 293.15, -lowestWeightV, finalV, worstAdiabat, worst, Date().timeIntervalSince(clock)))
     }
 
     // 4. Gas actuator: diaphragm drives the ram; gas cools as it expands after the burn.
     do {
+        let clock = Date()
         let release = try VesselExample.gasActuator.scene().parts[0].gasPocket!.release!
         var worst = 0.0, peakP = 0.0, peakT = 0.0, tAtBurnEnd: Double?, vAtBurnEnd = 0.0
         let s = try run(try VesselExample.gasActuator.scene()) { s in
@@ -100,10 +104,10 @@ func pocketFillCheck() throws {
         if let t0 = tAtBurnEnd, r.breachTime == nil, r.volume > vAtBurnEnd {
             require(r.temperature < t0, "gas actuator: the gas did not cool while expanding after the burn")
         }
-        print(String(format: "Gas actuator: %.0f J/m released (%@), peak %.1f MPa and %.0f K; at burn end %@; at the end %.1f MPa, %.0f K, chamber %.3f of start; ram %.1f m/s up; breach %@; worst ledger error %.1e.",
+        print(String(format: "Gas actuator: %.0f J/m released (%@), peak %.1f MPa and %.0f K; at burn end %@; at the end %.1f MPa, %.0f K, chamber %.3f of start; ram %.1f m/s up; breach %@; worst ledger error %.1e (%.0f s).",
                      r.released, release.fillDescription, peakP / 1e6, peakT, tAtBurnEnd.map { String(format: "%.0f K", $0) } ?? "not reached",
                      r.pressure / 1e6, r.temperature, r.volume / r.startVolume, ramV,
-                     r.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", worst))
+                     r.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", worst, Date().timeIntervalSince(clock)))
     }
     print("Pocket fill checks passed (numerical correctness only; typical gas yields and shares are unchecked values).")
 }
