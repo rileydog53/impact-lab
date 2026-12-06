@@ -565,12 +565,12 @@ struct AssemblyCanvas: View {
             case .aim:
                 let centre = projection.screen(part.center)
                 let dx = location.x - centre.x, dy = -(location.y - centre.y)
-                var angle = atan2(dy, dx)
+                var angle: Double = atan2(dy, dx)
                 let snap = Double.pi / 4
                 let nearest = (angle / snap).rounded() * snap
                 if abs(angle - nearest) < 3 * Double.pi / 180 { angle = nearest }
                 let speed = Self.aimSpeed(forRadius: hypot(dx, dy))
-                part.velocity = speed == 0 ? .zero : Point(cos(angle), sin(angle)) * speed
+                part.velocity = speed == 0 ? .zero : Point(Foundation.cos(angle), Foundation.sin(angle)) * speed
             case .rotate:
                 let initial = projection.world(dragStart) - part.center
                 let current = projection.world(location) - part.center
