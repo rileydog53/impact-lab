@@ -210,13 +210,13 @@ struct BoundaryContact: Sendable {
                               exposed: Set<SIMD2<Int>>, result: inout ContactResult,
                               matching: MatchingContact?, leftToRight: Bool, sample: Bool, stiffnessScale: Double,
                               motion: (settings: ContactDissipation, source: ContactMotion, target: ContactMotion)? = nil) {
-        var hits: [(node: Int, stiffness: Double, hit: Hit)] = []
-        for (i, stiffness) in zip(source.nodes, source.stiffness) where stiffness > 0 {
+        var hits: [(node: Int, stiffness: Double, length: Double, hit: Hit)] = []
+        for (k, (i, stiffness)) in zip(source.nodes, source.stiffness).enumerated() where stiffness > 0 {
             let node = sourcePosition[i]
             guard bounds.contains(node), let hit = boundaryHit(node, target: target, position: targetPosition) else {
                 continue
             }
-            hits.append((i, stiffness, hit))
+            hits.append((i, stiffness, source.tributary[k], hit))
         }
         // How many pressing nodes share each target node: the sliding cap below divides that node's mass among them,
         // so several fine nodes on one coarse edge cannot together over-stop it.
@@ -224,7 +224,7 @@ struct BoundaryContact: Sendable {
         if motion != nil {
             for item in hits { sharing[item.hit.edge.a, default: 0] += 1; sharing[item.hit.edge.b, default: 0] += 1 }
         }
-        for (i, stiffness, hit) in hits {
+        for (i, stiffness, length, hit) in hits {
             let node = sourcePosition[i]
             let relative = hit.distance / hit.length
             result.relativePenetration = max(result.relativePenetration, relative)
@@ -269,7 +269,7 @@ struct BoundaryContact: Sendable {
                     if speed > 0 {
                         let drag = min(ContactFriction.atSpeed(settings.friction, speed) * push,
                                        Self.stickShare * reduced * speed / settings.dt,
-                                       0.5 * settings.shearLimit * source.tributary[i])
+                                       0.5 * settings.shearLimit * length)
                         force -= (drag / speed) * sliding
                         lost += drag * speed * settings.dt
                     }
