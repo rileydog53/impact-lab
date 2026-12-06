@@ -124,9 +124,10 @@ enum SceneDocument {
         for key in ["restLength", "pretension", "prestress"] {
             map[key] = "use preload: the starting stretch in metres (positive stretched, negative compressed), springs only"
         }
-        for key in ["friction", "frictionCoefficient", "restitution"] {
-            map[key] = "contact is frictionless penalty contact; friction and restitution coefficients are not settable"
+        for key in ["frictionCoefficient", "mu"] {
+            map[key] = "use friction on a body: its sliding friction coefficient, 0 (frictionless) to 2; without it the typical value for the two materials is used"
         }
+        map["restitution"] = "bounce is not set directly; it comes from the materials, contact and friction"
         for key in ["angularVelocity", "spin", "omega", "rotationRate"] {
             map[key] = "initial rotation rates are not supported; each body starts with one uniform velocity [vx, vy]"
         }
@@ -326,10 +327,14 @@ enum SceneDocument {
             guard let part = object(raw, path) else { return [:] }
             if let name = part["name"] as? String { path += " \"\(name)\"" }
             keys(part, path, allowed: ["id", "name", "shape", "center", "size", "wall", "angle", "velocity", "material",
-                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "grip", "outline", "gasPocket", "description"])
+                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "grip", "outline", "gasPocket", "description", "friction"])
             var out: Object = ["id": id]
             // Passed through as written; its fields are checked when the part is decoded and validated.
             if let pocket = object(part["gasPocket"], path + ".gasPocket") { out["gasPocket"] = pocket }
+            if let friction = number(part["friction"], path + ".friction") {
+                if ContactFriction.settingRange.contains(friction) { out["friction"] = friction }
+                else { fail(path + ".friction", "use a sliding friction coefficient from 0 (frictionless) to 2") }
+            }
             if let name = string(part["name"], path + ".name") { out["name"] = name }
             else { fail(path + ".name", "every body needs a name"); out["name"] = "" }
             out["shape"] = part["shape"].map {

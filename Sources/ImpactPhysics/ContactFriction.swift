@@ -38,6 +38,18 @@ public enum ContactFriction {
         }
     }
 
+    /// Allowed range of a body's own friction setting.
+    public static let settingRange = 0.0...2.0
+
+    /// The coefficient for two bodies, honouring their own friction settings (AssemblyPart.friction).
+    public static func coefficient(_ a: AssemblyPart, _ b: AssemblyPart) -> Double {
+        switch (a.friction, b.friction) {
+        case let (x?, y?): return (x * y).squareRoot()
+        case let (x?, nil), let (nil, x?): return x
+        case (nil, nil): return coefficient(a.material, b.material)
+        }
+    }
+
     /// Sliding friction coefficient between two materials. A custom material with no Library entry counts as "soft".
     public static func coefficient(_ a: Material, _ b: Material) -> Double {
         let family = { (m: Material) in m.provenance.flatMap { MaterialProfile.libraryProfile(for: $0)?.provenance.family.lowercased() } ?? "" }

@@ -1000,7 +1000,7 @@ public struct AssemblySimulation: Sendable {
     private func dissipates(_ a: Int, _ b: Int) -> Bool { contactFriction(a, b) > 0 || Self.approachDamping > 0 }
 
     private func contactFriction(_ a: Int, _ b: Int) -> Double {
-        Self.frictionOverride ?? ContactFriction.coefficient(scene.parts[a].material, scene.parts[b].material)
+        Self.frictionOverride ?? ContactFriction.coefficient(scene.parts[a], scene.parts[b])
     }
 
     package nonisolated(unsafe) static var frictionOverride: Double?
