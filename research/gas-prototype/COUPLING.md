@@ -122,6 +122,19 @@ Read in full (or a full companion version):
     tube fracture had no quantitative check.
   - Takeaway: tearing with venting has been done this way, but the narrow-crack stage and conservation are
     where our plan (orifice model, then conservative cut cells) has to do better than this paper.
+- **Lea, Farhat and Wang (2015),** "A fluid-structure coupled computational framework for fluid-induced failure
+  and fracture", draft of an ASME OMAE2015 conference paper (OMAE2015-41331), from a link Joey sent.
+  - Uses the same embedded-wall family as Wang et al., with a shell solid that fails.
+  - Compares two ways to make a crack: deleting failed elements, and splitting elements along the crack.
+  - The finding that matters here: with deletion, the opening is a whole element wide the moment it fails
+    (0.01 to 0.11 m depending on grid). The paper says this lets too much fluid through. Splitting starts
+    from a zero-width opening.
+  - On the finest grids the two methods' pressure readings agreed within 1%, but the coarse grid was off by
+    up to 7.5%. There is no comparison with experiment. Coupling steps, stability and conservation of the
+    coupled system are not described.
+  - Takeaway for the app: its tearing removes or opens whole triangles, which is close to deletion. So gas
+    venting should follow the real crack width through the orifice model, not the size of the missing
+    triangle, or vents will flow too much at first.
 - **Wang, Rallu, Gerbeau and Farhat (2011),** Int. J. Numer. Meth. Fluids, "Algorithms for interface treatment
   and load computation in embedded boundary methods":
   - The one-sided Riemann problem is solved where grid edges cross the wall, which is what our wall
