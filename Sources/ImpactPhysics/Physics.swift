@@ -282,6 +282,10 @@ struct ElementHistory: Sendable {
 
     func thermalInput(_ i: Int) -> ThermalPoint? { thermal.isEmpty ? nil : thermal[i] }
 
+    /// Work of tearing per reference volume (J/m³) of each element: plastic work after damage onset plus the elastic
+    /// energy released by damage softening. Empty when heat softening is off.
+    var tearWorkDensity: [Double] { thermal.map(\.tearWork) }
+
     /// Temperature (K) of each element, or empty when heat softening is off.
     var temperatures: [Double] { thermal.map(\.temperature) }
 
@@ -1020,7 +1024,8 @@ public struct Simulation: Sendable {
                     let response: J2Response
                     if models[region].softening != nil, heated {
                         guard let softened = models[region].update(x: fx, y: fy, from: plastic!.current[i],
-                                                                   thermal: plastic!.thermal[i], dt: stepTime) else {
+                                                                   thermal: plastic!.thermal[i], dt: stepTime,
+                                                                   size: (2 * e.area).squareRoot()) else {
                             failed = true; return
                         }
                         response = softened
@@ -1221,7 +1226,7 @@ public struct Simulation: Sendable {
                 let response: J2Response
                 if models[region].softening != nil, heated {
                     guard let softened = models[region].update(x: fx, y: fy, from: current[i], thermal: thermal[i],
-                                                               dt: stepTime) else { return false }
+                                                               dt: stepTime, size: (2 * e.area).squareRoot()) else { return false }
                     response = softened
                     thermalNext[i] = softened.thermal!
                 } else {

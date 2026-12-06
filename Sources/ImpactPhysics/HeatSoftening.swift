@@ -69,7 +69,22 @@ package struct ThermalPoint: Equatable, Sendable {
     package var heatWork = 0.0
     /// Ductile damage (0 = sound, 1 = torn), counted only when the law has a tearing criterion.
     package var damage = 0.0
+    /// Damage softening (Dec 2026, `DuctileDamage` "Softening"): opening of the crack band after onset (plastic strain
+    /// past D = 1 times the element size, m), the equivalent stress at onset (Pa), the stiffness loss w used in the last
+    /// step (0 = sound, `DuctileDamage.maximumSoftening` = torn), the elastic energy the element would hold with no
+    /// loss (J/m³, used to book what a rise in w releases), and the work of tearing done in the band: plastic work after
+    /// onset plus the released elastic energy (J/m³). All stay 0 until damage reaches 1.
+    package var tearStretch = 0.0
+    package var onsetStress = 0.0
+    package var softening = 0.0
+    package var intactEnergy = 0.0
+    package var tearWork = 0.0
     package init(temperature: Double) { self.temperature = temperature }
+    /// What the crack machinery reads as "torn" (≥ 1 opens faces): with damage softening on, a band element counts as
+    /// torn once it has lost its strength; with it off (check A/B only), as soon as damage reaches 1, as before.
+    package var tearMeasure: Double {
+        DuctileDamage.softeningOff ? damage : (softening >= DuctileDamage.maximumSoftening ? 1 : 0)
+    }
 }
 
 extension HeatSoftening {
