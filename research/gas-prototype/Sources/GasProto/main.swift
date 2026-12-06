@@ -1,7 +1,7 @@
 import Foundation
 
 // GasProto: standalone 2D compressible gas solver prototype (research only).
-// Usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | all>
+// Usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | eb-box | eb-wedge | all>
 // All tests are dimensionless (gamma = 1.4) except the cavity estimate in `timing`, which is SI.
 // Every test prints mass, momentum and energy totals at start and end, the positivity-guard
 // counters, its numbers, and PASS or FAIL against a tolerance stated before the run.
@@ -399,13 +399,14 @@ let tests: [String: () -> Void] = [
     "sod1d": testSod1D, "sod2d": testSod2D, "box": testBox, "reflect": testReflect,
     "timing": testTiming, "stress": testStress,
     "couple-spring": testCoupleSpring, "couple-light": testCoupleLight, "couple-bar": testCoupleBar,
+    "eb-box": testEBBox, "eb-wedge": testEBWedge,
 ]
 if which == "all" {
-    for name in ["sod1d", "sod2d", "box", "reflect", "stress", "timing", "couple-spring", "couple-light", "couple-bar"] { tests[name]!() }
+    for name in ["sod1d", "sod2d", "box", "reflect", "stress", "timing", "couple-spring", "couple-light", "couple-bar", "eb-box", "eb-wedge"] { tests[name]!() }
 } else if let t = tests[which] {
     t()
 } else {
-    print("usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | all>")
+    print("usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | eb-box | eb-wedge | all>")
     exit(2)
 }
 print("")

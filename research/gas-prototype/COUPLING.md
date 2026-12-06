@@ -271,7 +271,7 @@ Each stage stays in this prototype folder until its gate passes. Nothing goes in
 
 1. **Done tonight, 1D coupling:** moving-wall conservation, sub-cycling and the light-wall fix are all
    verified.
-2. **Fixed solid shapes in 2D, about 20 to 40 h.**
+2. **Fixed solid shapes in 2D, about 20 to 40 h.** Done 2026-12-06, gate passed; see `STAGE2.md`.
    - Gas grid with solid cells inside it: a closed rigid box with an inner block, and a slanted wall.
    - Gate: mass conserved to 1e-12; a shock reflecting off a 30° wall matches the exact answer within 1%; no
      small-cell blow-up.
