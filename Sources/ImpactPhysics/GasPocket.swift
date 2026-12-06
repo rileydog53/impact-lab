@@ -10,6 +10,10 @@ import simd
 ///  - Optional "simplified release": once triggered, a stored energy (J/kg times the fill mass) is added over
 ///    a set time. A share goes into the gas (raising p and T), the rest is booked as heat passed to the
 ///    surrounding material. No reaction chemistry, no shock fronts, no gas flow.
+///    The fill can name an energetic row of the materials sheet (`fill`), so the energy per kilogram and density are that
+///    material's own sheet values, and `fillFraction` says how much of the pocket it fills. Gas made per kilogram and the
+///    gas share are typical values per fill (`PocketFill`), not from the sheet.
+///  - While the walls move the gas follows its adiabat, so it warms when squeezed and cools as it expands.
 ///
 ///  - Breach (venting): when a continuous chain of fully opened crack faces joins the pocket wall to any other
 ///    surface of the body, the pocket is "breached". From then on the gas pressure relaxes toward the outside
@@ -43,6 +47,12 @@ public struct GasPocket: Codable, Equatable, Sendable {
 
         public var trigger: Trigger = .time
         public var triggerValue = 0.0
+        /// Which energetic material from the materials sheet fills the pocket (its id, e.g. "tnt", "thermite"), or nil.
+        /// When set, the fill's energy per kilogram and density come from the sheet, and its gas made per kilogram and
+        /// gas share from `PocketFill.typical` (labelled typical values), unless the scene gives them explicitly.
+        public var fill: String?
+        /// Share of the pocket's starting area packed with fill (0-1]; the rest is air. 1 = fully packed.
+        public var fillFraction = 1.0
         /// Stored energy of the fill, J/kg. Defaults to the typical placeholder.
         public var energyPerKilogram: Double = typicalEnergyPerKilogram
         /// Density of the fill (kg/m³); fill mass is this times the pocket's starting area, per metre of depth.
@@ -56,11 +66,20 @@ public struct GasPocket: Codable, Equatable, Sendable {
 
         public init() {}
 
-        private enum CodingKeys: String, CodingKey { case trigger, triggerValue, energyPerKilogram, fillDensity, gasPerKilogram, gasShare, duration }
+        private enum CodingKeys: String, CodingKey { case trigger, triggerValue, fill, fillFraction, energyPerKilogram, fillDensity, gasPerKilogram, gasShare, duration }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             trigger = try c.decodeIfPresent(Trigger.self, forKey: .trigger) ?? trigger
             triggerValue = try c.decodeIfPresent(Double.self, forKey: .triggerValue) ?? triggerValue
+            fill = try c.decodeIfPresent(String.self, forKey: .fill)
+            fillFraction = try c.decodeIfPresent(Double.self, forKey: .fillFraction) ?? fillFraction
+            // A named fill sets the defaults; explicit keys below still win.
+            if let fill, let typical = PocketFill(id: fill) {
+                if let e = typical.energyPerKilogram { energyPerKilogram = e }
+                if let d = typical.density { fillDensity = d }
+                gasPerKilogram = typical.gasPerKilogram
+                gasShare = typical.gasShare
+            }
             energyPerKilogram = try c.decodeIfPresent(Double.self, forKey: .energyPerKilogram) ?? energyPerKilogram
             fillDensity = try c.decodeIfPresent(Double.self, forKey: .fillDensity) ?? fillDensity
             gasPerKilogram = try c.decodeIfPresent(Double.self, forKey: .gasPerKilogram) ?? gasPerKilogram
@@ -68,8 +87,26 @@ public struct GasPocket: Codable, Equatable, Sendable {
             duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? duration
         }
 
+        /// Where the energy per kilogram comes from, in plain words, for the readout and notes.
+        public var energySource: String {
+            if let fill, let record = PocketFill(id: fill) {
+                if let e = record.energyPerKilogram, e == energyPerKilogram { return "materials sheet (\(record.record.status.lowercased()))" }
+                return "set in the scene"
+            }
+            return energyPerKilogram == Self.typicalEnergyPerKilogram ? "typical placeholder" : "set in the scene"
+        }
+
+        /// One line for the readout, e.g. "TNT, 4.18 MJ/kg (materials sheet), 5% of the pocket".
+        public var fillDescription: String {
+            let name = fill.flatMap { PocketFill(id: $0)?.record.name } ?? "Unnamed fill"
+            var text = String(format: "%@, %.2f MJ/kg (%@)", name, energyPerKilogram / 1e6, energySource)
+            if fillFraction < 1 { text += String(format: ", %.1f%% of the pocket", 100 * fillFraction) }
+            return text
+        }
+
         var isValid: Bool {
-            triggerValue >= 0 && triggerValue.isFinite && (0...1e9).contains(energyPerKilogram)
+            (fill.map { PocketFill(id: $0) != nil } ?? true) && fillFraction > 0 && fillFraction <= 1
+                && triggerValue >= 0 && triggerValue.isFinite && (0...1e9).contains(energyPerKilogram)
                 && (0...30000).contains(fillDensity) && (0...1000).contains(gasPerKilogram) && (0...1).contains(gasShare) && (1e-7...1).contains(duration)
         }
     }
@@ -114,6 +151,43 @@ public struct GasPocket: Codable, Equatable, Sendable {
             && (1.01...1.7).contains(gamma) && (0...1e8).contains(outsidePressure) && (release?.isValid ?? true)
             && (1e-8...1).contains(ventTime)
     }
+}
+
+/// An energetic fill for a gas pocket: the materials-sheet row plus the two numbers the sheet does not give.
+///
+/// From the sheet (snapshot 2026-12-05, loaded as given): energy released per kilogram and density.
+/// TYPICAL, NOT IN THE SHEET, UNCHECKED (recalled handbook-level values, rounded; to be sourced): gas made per kilogram
+/// and the share of the energy that ends up in the gas rather than as heat passed to the walls. The gas share also stands
+/// in for what an ideal gas with γ = 1.4 cannot hold (real hot products have a lower γ and dissociate): with share 0.6
+/// the products of a high-energy fill come out near 3000-4000 K, the right order for such gases.
+/// Thermite makes almost no gas (its products are molten iron and alumina), so nearly all of its energy is heat.
+public struct PocketFill: Sendable {
+    public let record: EnergeticRecord
+    public let gasPerKilogram: Double
+    public let gasShare: Double
+
+    public var energyPerKilogram: Double? { record.energyReleased.map { $0 * 1e6 } }
+    public var density: Double? { record.density }
+
+    /// Typical gas made per kilogram (mol/kg) and gas share, by sheet id. Unchecked typical values.
+    static let typical: [String: (gas: Double, share: Double)] = [
+        "tnt": (30, 0.6),                        // products about 0.7 m³/kg at normal conditions
+        "c4": (38, 0.6),                         // RDX-based, about 0.85 m³/kg
+        "comp-b": (35, 0.6),
+        "nitrocellulose-propellant": (38, 0.6),  // smokeless powder, about 0.85-0.9 m³/kg
+        "thermite": (0.5, 0.05),                 // nearly gasless; a little metal vapour
+        "li-ion-pack": (4, 0.2),                 // vent gas during thermal runaway; most energy stays as heat
+    ]
+
+    public init?(id: String) {
+        guard let record = MaterialProfile.energeticData.first(where: { $0.id == id }) else { return nil }
+        self.record = record
+        let t = Self.typical[id] ?? (GasPocket.Release.typicalGasPerKilogram, 0.3)
+        gasPerKilogram = t.gas
+        gasShare = t.share
+    }
+
+    public static var all: [PocketFill] { MaterialProfile.energeticData.compactMap { PocketFill(id: $0.id) } }
 }
 
 /// What the pocket is doing at the current time.
@@ -201,9 +275,9 @@ struct GasPocketState: Sendable {
         startVolume = volume
         amount = settings.pressure * volume / (GasPocket.gasConstant * settings.temperature)
         startAmount = amount
-        fillGas = settings.release.map { $0.gasPerKilogram * $0.fillDensity * volume } ?? 0
+        fillGas = settings.release.map { $0.gasPerKilogram * $0.fillDensity * $0.fillFraction * volume } ?? 0
         internalEnergy = settings.pressure * volume / (settings.gamma - 1)
-        fillEnergy = settings.release.map { $0.energyPerKilogram * $0.fillDensity * volume } ?? 0
+        fillEnergy = settings.release.map { $0.energyPerKilogram * $0.fillDensity * $0.fillFraction * volume } ?? 0
         originalCorners = mesh.elements.flatMap { [$0.a, $0.b, $0.c] }
         wallNodes = nodes
         otherNodes = Set(mesh.boundary.flatMap { [$0.a, $0.b] }).subtracting(nodes)

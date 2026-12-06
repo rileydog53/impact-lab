@@ -928,6 +928,16 @@ struct AssemblyLab: View {
                             metric("Pocket pressure at end", pocket.pressure / 1e6, "MPa")
                         }
                     }
+                    if let pocket = s.gasPocketReadings.first {
+                        GridRow {
+                            metric("Gas temperature at end", pocket.temperature - 273.15, "°C")
+                                .help("The gas warms when squeezed or when energy is released into it, and cools as it expands (ideal gas, no heat flow to the walls).")
+                            if let release = experiment.scene.parts[pocket.part].gasPocket?.release {
+                                metric("Pocket fill", release.fillDescription)
+                                    .help("Energy per kilogram and density come from the materials sheet when a fill is named. The gas it makes and the share of energy that goes into the gas are typical values, not from the sheet.")
+                            }
+                        }
+                    }
                     if let pocket = s.gasPocketReadings.first(where: { $0.breachTime != nil }), let breach = pocket.breachTime {
                         GridRow {
                             metric("Wall broke open at", breach * 1e6, "µs")

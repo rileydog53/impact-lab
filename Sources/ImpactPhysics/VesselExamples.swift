@@ -12,6 +12,8 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
     case canBurst = "Aluminium can over-pressurised"
     case blockSplit = "Splitting a block with a buried charge"
     case platePunch = "Punching a hole through a plate"
+    case airBumper = "Air bumper catches a dropped weight"
+    case gasActuator = "Gas actuator pushes a ram"
 
     public var id: Self { self }
 
@@ -22,9 +24,13 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         case .canBurst:
             "A thin aluminium can has gas added inside until the wall gives way. The wall bulges, tears, and the pressure vents."
         case .blockSplit:
-            "A small sealed pocket inside a granite block is pressurised quickly. Cracks run from the pocket to the surface, the gas vents and the block splits."
+            "A small propellant cartridge (smokeless powder, the kind used for non-explosive rock breaking) burns in a sealed pocket inside a granite block. Its energy per kilogram comes from the materials sheet. Cracks run from the pocket to the surface, the gas vents and the block splits."
         case .platePunch:
             "A hard steel punch is driven at 300 m/s into a titanium plate. The plate shears around the punch edge and a plug is pushed out."
+        case .airBumper:
+            "A rubber bumper with a sealed air chamber at room pressure catches a steel weight dropped at 4 m/s. The air is squeezed and warms up, then pushes the weight back up and cools again: a gas spring."
+        case .gasActuator:
+            "A small propellant charge (smokeless powder, energy from the materials sheet) burns over 100 µs inside a sealed steel cylinder. The thin top wall bulges like a diaphragm and drives a steel ram upward, the way a pin pusher or valve actuator works. Watch the pressure build, then the gas cool as it expands."
         }
     }
 
@@ -35,7 +41,11 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
             return "Gas is a uniform ideal gas; added gas energy is a simplified ramp. Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs; no gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
                 + (self == .canBurst ? " The wall is 1 mm thick, about ten times a real drinks can, so the mesh can resolve it." : "")
         case .blockSplit:
-            return "Gas is a uniform ideal gas; the stored energy is a simplified placeholder release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack before it reaches the surface; after breakthrough the pressure falls over a guessed 20 µs." + common
+            return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack before it reaches the surface; after breakthrough the pressure falls over a guessed 20 µs." + common
+        case .airBumper:
+            return "Air is a uniform ideal gas that warms when squeezed and cools when it expands (no heat flow into the rubber, no gas flow). The rubber stiffness is a low-confidence Library value." + common
+        case .gasActuator:
+            return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes, the share that goes into the gas, and the 100 µs steady burn are typical values. No heat flow from gas to wall, no chemistry. The diaphragm wall is not allowed to tear here." + common
         case .platePunch:
             return "Tearing uses the local damage rule, so where and when the plate tears depends on the mesh (each tear costs a fixed, placeholder tearing energy); the titanium constants are a published fit the authors call poor." + common
         }
@@ -103,8 +113,11 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                                                    "citation": "Granite: Brazilian tensile strength 8.6 MPa (G603, J. E. Kendrick et al.); K_IC 1.29-1.43 MPa√m (Cerna Voda, L. Vavro and K. Soucek), both from research/vessel-data/VESSEL_DATA.csv; E 50 GPa typical; G = K²(1−ν²)/E.",
                                                    "url": "https://en.wikipedia.org/wiki/Granite",
                                                    "caution": "Real granite varies with grain size, water and flaws. Cracks follow mesh edges."]],
+                     // Propellant cartridge: smokeless powder from the materials sheet (4.0 MJ/kg, 1600 kg/m³). A 4.7% fill gives the
+                     // same fill energy as the earlier placeholder (0.3 MJ/kg at 1000 kg/m³, fully packed); gas made and gas share are
+                     // the fill's typical values.
                      "gasPocket": ["release": ["trigger": "time", "triggerValue": 0, "duration": 2e-5,
-                                               "energyPerKilogram": 3.0e5, "fillDensity": 1000, "gasShare": 0.5]]]
+                                               "fill": "nitrocellulose-propellant", "fillFraction": 0.047]]]
                 ]
             ]
         case .platePunch:
@@ -119,6 +132,48 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                      "material": ["profile": "titanium-ti6al4v-annealed", "elasticOnly": false]],
                     ["name": "Steel punch", "shape": "outline", "center": [0, 0.00805], "velocity": [0, -300],
                      "outline": ["outer": punch],
+                     "material": ["profile": "steel-very-hard-500", "elasticOnly": true]]
+                ]
+            ]
+        case .airBumper:
+            // Gas spring: 60 × 30 mm natural-rubber bumper, 44 × 16 mm sealed air chamber at room pressure, clamped at
+            // the bottom. (A 2.5 atm charge was tried first: with nothing holding it the charge itself inflated the rubber
+            // and threw the weight back faster than it arrived, ledger still closed. Room pressure starts at rest.) A 50 × 10 mm steel weight (about 3.9 kg per metre of depth) starts 1 mm above it at 4 m/s down
+            // (about 31 J/m). No release: only the adiabatic squeeze and rebound.
+            let bumper: [[Double]] = [[-0.03, -0.015], [0.03, -0.015], [0.03, 0.015], [-0.03, 0.015]]
+            let chamber: [[Double]] = [[-0.022, -0.008], [0.022, -0.008], [0.022, 0.008], [-0.022, 0.008]]
+            let weight: [[Double]] = [[-0.025, -0.005], [0.025, -0.005], [0.025, 0.005], [-0.025, 0.005]]
+            return [
+                "duration": 0.005,
+                "monitor": "Rubber air bumper",
+                "parts": [
+                    ["name": "Rubber air bumper", "shape": "outline", "center": [0, 0], "support": "clampBottom",
+                     "outline": ["outer": bumper, "holes": [chamber], "meshSize": 0.002],
+                     "material": ["profile": "natural-rubber"],
+                     "gasPocket": ["pressure": 101_325.0, "temperature": 293.15]],
+                    ["name": "Steel weight", "shape": "outline", "center": [0, 0.021], "velocity": [0, -4],
+                     "outline": ["outer": weight, "meshSize": 0.003],
+                     "material": ["profile": "structural-steel-a36", "elasticOnly": true]]
+                ]
+            ]
+        case .gasActuator:
+            // Cartridge-actuated device: 40 × 28 mm 1045 steel cylinder (seen end on), sealed 30 × 22.5 mm chamber, 1.5 mm top
+            // wall acting as a diaphragm. 0.8% of the chamber is packed with smokeless powder from the materials sheet, burnt at a
+            // steady rate over 100 µs (typical, not measured). A 16 × 8 mm hard steel ram rests 0.2 mm above the wall.
+            let housing: [[Double]] = [[-0.02, -0.014], [0.02, -0.014], [0.02, 0.014], [-0.02, 0.014]]
+            let chamber: [[Double]] = [[-0.015, -0.010], [0.015, -0.010], [0.015, 0.0125], [-0.015, 0.0125]]
+            let ram: [[Double]] = [[-0.008, -0.004], [0.008, -0.004], [0.008, 0.004], [-0.008, 0.004]]
+            return [
+                "duration": 0.0004, "heatSoftening": true,
+                "monitor": "Steel cylinder",
+                "parts": [
+                    ["name": "Steel cylinder", "shape": "outline", "center": [0, 0], "support": "clampBottom",
+                     "outline": ["outer": housing, "holes": [chamber], "meshSize": 0.0006],
+                     "material": ["profile": "steel-1045-hot-rolled", "elasticOnly": false],
+                     "gasPocket": ["release": ["trigger": "time", "triggerValue": 0, "duration": 1e-4,
+                                               "fill": "nitrocellulose-propellant", "fillFraction": 0.008]]],
+                    ["name": "Steel ram", "shape": "outline", "center": [0, 0.0182],
+                     "outline": ["outer": ram, "meshSize": 0.002],
                      "material": ["profile": "steel-very-hard-500", "elasticOnly": true]]
                 ]
             ]
