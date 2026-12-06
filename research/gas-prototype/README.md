@@ -4,8 +4,8 @@ Research prototype only. It is **not** part of the Impact Lab app, is not refere
 `Package.swift`, and nothing in `Sources/`, `scripts/` or `.github/` uses it. Coupling to the app is not
 approved. See `REPORT.md` for the gas-only results and recommendation, and `COUPLING.md` for the
 1D gas-plus-solid coupling tests and the staged plan for full coupling, `STAGE2.md` for stage 2
-(2D gas around fixed solid shapes cut into the grid), and `STAGE3.md` for stage 3 (one moving rigid body
-in the 2D grid).
+(2D gas around fixed solid shapes cut into the grid), `STAGE3.md` for stage 3 (one moving rigid body
+in the 2D grid), and `STAGE4.md` for stage 4 (a deforming triangle solid in the 2D grid).
 
 ## What it is
 
@@ -27,6 +27,8 @@ exact Riemann solver used as the reference answer.
     EB_ANGLE=45 swift run -c release GasProto eb-piston  # piston channel at another angle (diagnostic)
     EB_SPLIT=1 swift run -c release GasProto eb-piston   # piston with the stage 2 split sweeps (diagnostic)
     EB_UNSPLIT=1 swift run -c release GasProto eb-wedge  # stage 2 tests with the stage 3 unsplit update (diagnostic)
+    swift run -c release GasProto <tri-ring | tri-limit>   # stage 4: triangle solid alone
+    swift run -c release GasProto <def-still | def-ring | burst-solid | burst-gas>   # stage 4: deforming solid in the gas
 
 Each test prints mass, momentum and energy totals at start and end, how often the positivity guard fired,
 its numbers, and PASS or FAIL against a tolerance stated in the code. The process exits 1 if anything fails.
@@ -34,7 +36,10 @@ its numbers, and PASS or FAIL against a tolerance stated in the code. The proces
 `results/run-linux-coupled.txt` is the later `all` run (now including the coupling tests) that `COUPLING.md` quotes;
 `results/run-linux-stage2.txt` is the `all` run including the stage 2 tests that `STAGE2.md` quotes;
 `results/run-linux-stage3.txt` is the `all` run including the stage 3 tests that `STAGE3.md` quotes
-(about 9 minutes on a 4-core Linux VM, most of it the heavy-lid runs in `eb-lid`).
+(about 9 minutes on a 4-core Linux VM, most of it the heavy-lid runs in `eb-lid`);
+`results/run-linux-stage4.txt` is the `all` run including the stage 4 tests that `STAGE4.md` quotes
+(about 15 minutes). That run has 2 known fails, both the 5% pipe-burst band (see `STAGE4.md`), so `all`
+now exits 1.
 
 Tested on Linux (Ubuntu 24.04, Swift 6.1.3). **macOS 14 build is untested** (no Mac was available to this
 session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` for the CPU name, with a
@@ -54,7 +59,14 @@ session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` fo
 - `Sources/GasProto/Moving2D.swift`: stage 3 rigid body sliding in the cut-cell grid (piston or lid),
   coupled with the impedance scheme, and the tilted-channel builder. `EB2D.swift` holds the moving-face
   geometry, the conservative remap after each move, and the optional unsplit update.
-- `Sources/GasProto/MovingTests.swift`: the stage 3 tests (`eb-slide`, `eb-piston`, `eb-lid`).
+- `Sources/GasProto/MovingTests.swift`: the stage 3 tests (`eb-slide`, `eb-piston`, `eb-lid`, `eb-push`).
+- `Sources/GasProto/TriSolid.swift`: stage 4 standalone triangle solver (plane strain, crossed-triangle
+  quads, von Mises yielding with power-law hardening) and the ring/pipe mesh builder.
+- `Sources/GasProto/SolidTests.swift`: solid-only checks (`tri-ring`, `tri-limit`).
+- `Sources/GasProto/Deform2D.swift`: stage 4 coupling of the triangle solid to the cut-cell grid
+  (grid cut from the solid's boundary loops, sub-cycled solid steps, exact hand-over, remap).
+- `Sources/GasProto/DeformTests.swift`: the stage 4 coupled tests (`def-still`, `def-ring`, `burst-solid`,
+  `burst-gas`).
 
 ## CREDITS
 
