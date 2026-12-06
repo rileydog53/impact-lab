@@ -1,0 +1,6 @@
+metal-plate-impact: 1926 triangles, 60220 steps, 163.9 µs/step, force loop 77.4 ns/triangle, hash 5992969c7a1a6f54
+notched-beam-fracture: 330 triangles, 39753 steps, 21.7 µs/step, force loop 28.9 ns/triangle, hash 2b83f2da0bb02c61
+linked-chain: 216 triangles, 16767 steps, 10.5 µs/step, force loop 29.1 ns/triangle, hash 59b5193d04f07d56
+generated-stack: 1848 triangles, 38062 steps, 288.3 µs/step, force loop 147.0 ns/triangle, hash d62f03ef630fcc98
+layered-panel: 864 triangles, 16791 steps, 33.5 µs/step, force loop 29.9 ns/triangle, hash 88909158c7ff28af
+three-point-bend: 3330 triangles, 389315 steps, 133.9 µs/step, force loop 27.6 ns/triangle, hash eb910fbc1bbc2954

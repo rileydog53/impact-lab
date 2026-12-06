@@ -1,0 +1,7 @@
+faster-runs bench: 100000000 steps max, best of 1, 1 thread(s) per large body
+metal-plate-impact: 1926 triangles, 60220 steps, 135.2 µs/step, force loop 63.0 ns/triangle, hash 5992969c7a1a6f54
+notched-beam-fracture: 330 triangles, 39753 steps, 18.6 µs/step, force loop 19.9 ns/triangle, hash 2b83f2da0bb02c61
+linked-chain: 216 triangles, 16767 steps, 9.1 µs/step, force loop 21.5 ns/triangle, hash 59b5193d04f07d56
+generated-stack: 1848 triangles, 38062 steps, 259.4 µs/step, force loop 131.5 ns/triangle, hash d62f03ef630fcc98
+layered-panel: 864 triangles, 16791 steps, 23.5 µs/step, force loop 18.7 ns/triangle, hash 88909158c7ff28af
+three-point-bend: 3330 triangles, 389315 steps, 99.9 µs/step, force loop 17.6 ns/triangle, hash eb910fbc1bbc2954
