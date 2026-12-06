@@ -140,7 +140,9 @@ public struct AssemblyEnergy: Sendable {
     /// Gas pockets: total stored energy released so far (J per metre of depth). An energy source, so the
     /// ledger total subtracts it, like grip work. All three are 0 in a scene without pockets.
     public internal(set) var pocketReleased = 0.0
-    public var total: Double { kinetic + elastic + contact + connection + hardening + plastic + fracture + cohesive + gravitational + viscous - gripWork + pocketGas + pocketHeat - pocketReleased }
+    /// Gas pockets: gas energy carried out through a breach in the wall (J per metre of depth). 0 while sealed.
+    public internal(set) var pocketVented = 0.0
+    public var total: Double { kinetic + elastic + contact + connection + hardening + plastic + fracture + cohesive + gravitational + viscous - gripWork + pocketGas + pocketHeat - pocketReleased + pocketVented }
 }
 
 public struct FragmentContactReading: Sendable {
@@ -1135,6 +1137,9 @@ public struct AssemblySimulation: Sendable {
             for k in nextPockets.indices {
                 let i = nextPockets[k].part
                 let before = nextPockets[k].released
+                if let fracture = nextFractures[i], nextPockets[k].breachTime == nil {
+                    _ = nextPockets[k].checkBreach(failedFaces: fracture.failedFaceCorners, time: time + dt)
+                }
                 guard nextPockets[k].advance(position: steps[i].nextPosition, time: time, dt: dt,
                                              force: &steps[i].nextApplied) else {
                     failure = "The gas pocket in \(scene.parts[i].name) collapsed or became non-finite."
@@ -1143,6 +1148,7 @@ public struct AssemblySimulation: Sendable {
                 trial.pocketGas += nextPockets[k].storedEnergy
                 trial.pocketHeat += nextPockets[k].released - nextPockets[k].releasedToGas
                 trial.pocketReleased += nextPockets[k].released - before
+                trial.pocketVented += nextPockets[k].vented
             }
         }
 
@@ -1190,7 +1196,9 @@ public struct AssemblySimulation: Sendable {
             }
             guard EnergyAcceptance.accepts(residual: trial.total - initialEnergy, initialEnergy: initialEnergy,
                                            gravitationalRelease: peakGravitationalRelease,
-                                           gripWork: max(peakGripWork, trial.gripWork)) else {
+                                           // Energy released into a gas pocket is an energy source like grip work, so it
+                                           // belongs in the scale (0 without pockets: unchanged for every other scene).
+                                           gripWork: max(peakGripWork, trial.gripWork) + trial.pocketReleased) else {
                 rejectedEnergy = trial
                 rejectedPenetration = penetration
                 rejectedContactDomains = deepest

@@ -19,10 +19,11 @@ enum AssemblyField: String, CaseIterable {
     case pressure = "Pressure (mean stress)"
     case plastic = "Bent for good (plastic strain)"
     case plasticWork = "Energy spent bending for good (plastic work)"
-    case warming = "Warming from bending, illustrative (°C above room)"
-    case damage = "Glue or crack damage (interface damage)"
+        case damage = "Glue or crack damage (interface damage)"
     case separation = "Crack opening (crack separation)"
     case speed = "Speed of the material"
+    /// Last in the menu on purpose: a rough after-the-run estimate on a different scale from the solver's Heat view.
+    case warming = "Rough estimate only, not the solver's Heat (°C above room)"
 
     /// Fields drawn with the heat palette (dark slate, red, orange, yellow, white) rather than the blue/amber pair.
     var usesHeatColours: Bool { self == .temperature || self == .warming }
@@ -965,7 +966,7 @@ struct AssemblyCanvas: View {
         context.draw(label, at: labelPosition)
         if selected {
             // The selected body also says whether material fracture is on, in the same place as its name.
-            let status = part.fractureStatus
+            let status = experiment.scene.fractureStatus(of: part)
             let tag = Text(status.tag).font(.caption2.weight(.semibold))
                 .foregroundStyle(status == .on ? assemblyAmber : assemblyInk.opacity(0.75))
             context.draw(tag, at: CGPoint(x: labelPosition.x, y: labelPosition.y + (topLabel ? -12 : 12)))

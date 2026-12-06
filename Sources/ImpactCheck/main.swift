@@ -388,6 +388,11 @@ if CommandLine.arguments.dropFirst().contains("--gas-pocket") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--vessel-burst") {
+    try vesselBurstCheck(quick: CommandLine.arguments.contains("quick"))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--taylor-trend") {
     try taylorTrendCheck()
     exit(EXIT_SUCCESS)

@@ -294,7 +294,6 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
         guard let pocket = gasPocket, pocket.enabled else { return nil }
         if shape != .outline { return "A gas pocket needs a drawn outline body with a hole to hold the gas." }
         guard let outline, outline.holes.indices.contains(pocket.hole) else { return "The gas pocket names a hole the outline does not have." }
-        if fracture != nil { return "A gas pocket cannot be combined with cracking yet (gas would need to leak through cracks)." }
         if support?.isFixture == true { return "A fixed support never deforms, so a gas pocket in it has no effect." }
         if !pocket.isValid { return "Gas pocket settings are out of range." }
         return nil
