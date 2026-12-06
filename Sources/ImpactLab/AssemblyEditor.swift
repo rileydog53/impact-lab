@@ -151,12 +151,13 @@ struct AssemblyEditor: View {
                 case .outline: "pentagon"
                 }
                 row(part.name + (part.support == nil ? "" : part.support == .fixed ? " · fixed" : " · clamped")
-                    + (part.refinement == nil ? "" : " · own mesh"), tag: part.fractureStatus, icon: icon, color: assemblyColor(index),
+                    + (part.refinement == nil ? "" : " · own mesh"), tag: experiment.scene.fractureStatus(of: part), icon: icon, color: assemblyColor(index),
                     selected: experiment.selectedParts.contains(part.id)) {
                     experiment.select(part.id, adding: multiSelect || (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false))
                 }
                 .hoverHelp((part.refinement == nil ? part.name : "\(part.name) uses its own mesh (\(part.refinement!.label)) instead of the assembly mesh.")
                       + "\n" + { if case let .unavailable(reason) = part.fractureStatus { return "Fracture not available: " + reason }
+                                  if experiment.scene.fractureStatus(of: part) == .tearing { return "Cracking is off, but Metal can tear is on, so this metal can tear." }
                                   return part.fracture == nil ? "Material fracture is off. Turn it on under Material." : "Material fracture is on." }())
             }
             ForEach(Array((experiment.scene.groups ?? []).enumerated()), id: \.element.id) { number, group in
@@ -323,7 +324,7 @@ struct AssemblyEditor: View {
                 .disabled(!experiment.canEdit)
                 .hoverHelp("Remove this body and its connections")
             }
-            Text("\(part.shape.rawValue) · \(materialDescription(part)) · \(part.fractureStatus.tag)")
+            Text("\(part.shape.rawValue) · \(materialDescription(part)) · \(experiment.scene.fractureStatus(of: part).tag)")
                 .font(.caption).foregroundStyle(.secondary)
             AssemblyBodyName(part: part, experiment: experiment)
             DisclosureGroup("Geometry", isExpanded: $bodySettings) {

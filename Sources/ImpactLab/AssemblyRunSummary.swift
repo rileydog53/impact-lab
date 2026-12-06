@@ -59,7 +59,7 @@ struct AssemblyRunSummary: View {
     private func layers(_ part: AssemblyPart) -> [String] {
         let cracking = part.fracture != nil
         guard let layer = part.bondedLayer else {
-            return ["\(name(part.material, plastic: part.plasticity.response == .elastoplastic)) · \(crackWords(part))"]
+            return ["\(name(part.material, plastic: part.plasticity.response == .elastoplastic)) · \(crackWords(part, tearing: experiment.scene.ductileTearingOn))"]
         }
         var lines = ["Left layer: \(name(part.material, plastic: part.plasticity.response == .elastoplastic)) · \(cracking ? "can crack" : "cannot crack")"]
         lines.append("Glue line at \(Int((layer.interfaceFraction * 100).rounded()))% of the width: \(glueWords(layer.bond, cracking: cracking, young: min(part.material.young, layer.material.young)))")
@@ -84,9 +84,9 @@ struct AssemblyRunSummary: View {
         return label + (plastic ? ", bends for good" : ", springs back")
     }
 
-    private func crackWords(_ part: AssemblyPart) -> String {
+    private func crackWords(_ part: AssemblyPart, tearing: Bool) -> String {
         if part.fractureUnavailableReason != nil { return "cannot crack (\(part.fractureStatus.tag))" }
-        return part.fracture == nil ? "cracking off" : "can crack"
+        return part.fracture == nil ? (tearing ? "cracking off, tearing on" : "cracking off") : "can crack"
     }
 
     private func glueWords(_ bond: MaterialFractureSettings?, cracking: Bool, young: Double) -> String {
