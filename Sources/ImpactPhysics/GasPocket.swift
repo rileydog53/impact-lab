@@ -15,16 +15,23 @@ import simd
 ///    gas share are typical values per fill (`PocketFill`), not from the sheet.
 ///  - While the walls move the gas follows its adiabat, so it warms when squeezed and cools as it expands.
 ///
+///  - Gas in cracks: fully opened crack faces joined to the pocket wall (through other opened faces) become part of
+///    the gas space. Each such crack slot adds its area to the gas volume and the gas pushes its two faces apart with
+///    (p - outside air), so pressure helps drive a crack before it breaks through. Forces are the exact derivative of
+///    the volume, so the ledger stays closed. (`crackLoading`, on by default.)
 ///  - Breach (venting): when a continuous chain of fully opened crack faces joins the pocket wall to any other
-///    surface of the body, the pocket is "breached". From then on the gas pressure relaxes toward the outside
-///    pressure on a set time scale (`ventTime`, a labelled guess): each step the gas energy above the outside
-///    level shrinks by exp(-dt / ventTime). The energy that leaves is booked as "vented" (carried away by the
-///    escaping gas), so the ledger still closes. The gas left behind cools as it expands (isentropic).
-///    No gas solver: no jet, no flow through the crack, no push on the crack faces themselves.
+///    surface of the body, the pocket is "breached". With the default `ventModel` "opening", gas then escapes through
+///    the narrowest gap on the widest crack path (its width x 1 m of depth x a discharge coefficient), by the standard
+///    orifice formula: choked (sonic) flow while the pressure ratio is high, subsonic below. A hairline crack leaks
+///    slowly, a wide tear empties the pocket fast. The gas left behind expands isentropically (cools). The energy
+///    that leaves is booked as "vented", so the ledger closes. "timed" keeps the older rule: the gas energy above the
+///    outside level shrinks by exp(-dt / ventTime) (a labelled guess).
+///  - Uniform-gas check: the reading reports how fast the pocket changes compared with the time sound needs to cross
+///    it. Above 0.5 the app shows a note: real pressure would not be uniform; treat the pocket pressure as an average.
 ///
-/// What is not modelled: gas flow or waves inside the pocket, gas pressure inside a crack before it breaks
-/// through, how the escape rate depends on the size of the opening, heat flow from the gas into the walls,
-/// real-gas effects.
+/// What is not modelled: gas flow or waves inside the pocket or the crack, flow along the crack (the gap is treated
+/// as a short nozzle), parallel crack paths adding up, outside air flowing back in, heat flow from the gas into the
+/// walls, real-gas effects.
 /// Off by default: a part without `gasPocket` (or with `enabled: false`) runs bit-identically to before.
 public struct GasPocket: Codable, Equatable, Sendable {
     public enum Trigger: String, Codable, Sendable {
@@ -131,9 +138,26 @@ public struct GasPocket: Codable, Equatable, Sendable {
     public static let typicalVentTime = 20e-6
     public var ventTime = typicalVentTime
 
+    public enum VentModel: String, Codable, Sendable {
+        /// Escape rate from the real crack opening (orifice flow). Default.
+        case opening
+        /// Older rule: pressure falls to outside air over `ventTime`.
+        case timed
+    }
+    public var ventModel: VentModel = .opening
+    /// Discharge coefficient of the crack gap: 0.6 is the textbook value for a sharp-edged orifice. A ragged crack
+    /// differs; TYPICAL, not measured for cracks.
+    public static let typicalDischargeCoefficient = 0.6
+    public var dischargeCoefficient = typicalDischargeCoefficient
+    /// Molar mass of the gas, kg/mol (0.029 is air; hot products of a fill are typically 0.024-0.030). Only the escape
+    /// rate and the sound speed use it.
+    public var molarMass = 0.029
+    /// Let the gas push on opened crack faces joined to the pocket (before and after breakthrough).
+    public var crackLoading = true
+
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case enabled, hole, pressure, temperature, gamma, outsidePressure, release, ventTime }
+    private enum CodingKeys: String, CodingKey { case enabled, hole, pressure, temperature, gamma, outsidePressure, release, ventTime, ventModel, dischargeCoefficient, molarMass, crackLoading }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
@@ -144,12 +168,38 @@ public struct GasPocket: Codable, Equatable, Sendable {
         outsidePressure = try c.decodeIfPresent(Double.self, forKey: .outsidePressure) ?? outsidePressure
         release = try c.decodeIfPresent(Release.self, forKey: .release)
         ventTime = try c.decodeIfPresent(Double.self, forKey: .ventTime) ?? ventTime
+        ventModel = try c.decodeIfPresent(VentModel.self, forKey: .ventModel) ?? ventModel
+        dischargeCoefficient = try c.decodeIfPresent(Double.self, forKey: .dischargeCoefficient) ?? dischargeCoefficient
+        molarMass = try c.decodeIfPresent(Double.self, forKey: .molarMass) ?? molarMass
+        crackLoading = try c.decodeIfPresent(Bool.self, forKey: .crackLoading) ?? crackLoading
     }
 
     var isValid: Bool {
         hole >= 0 && (1...1e10).contains(pressure) && (1...10_000).contains(temperature)
             && (1.01...1.7).contains(gamma) && (0...1e8).contains(outsidePressure) && (release?.isValid ?? true)
-            && (1e-8...1).contains(ventTime)
+            && (1e-8...1).contains(ventTime) && (0.05...1).contains(dischargeCoefficient) && (0.002...0.3).contains(molarMass)
+    }
+}
+
+extension GasPocket {
+    /// One step of gas escaping through a gap `width` wide (per metre of depth) by the orifice formula: choked (sonic)
+    /// flow while outside/inside pressure is below (2/(γ+1))^(γ/(γ-1)), subsonic above. The gas left inside expands
+    /// isentropically at fixed volume (U and p scale as (n'/n)^γ), never below the outside pressure (no inflow).
+    package static func ventStep(internalEnergy: Double, amount: Double, volume: Double, width: Double, dt: Double,
+                                 settings: GasPocket) -> (internalEnergy: Double, amount: Double, molesPerSecond: Double) {
+        let g = settings.gamma
+        let p = (g - 1) * internalEnergy / volume
+        let outside = settings.outsidePressure
+        guard width > 0, p > outside, amount > 0 else { return (internalEnergy, amount, 0) }
+        let temperature = internalEnergy / (amount * gasConstant / (g - 1))
+        let ratio = outside / p
+        let critical = pow(2 / (g + 1), g / (g - 1))
+        let psi = ratio <= critical
+            ? g.squareRoot() * pow(2 / (g + 1), (g + 1) / (2 * (g - 1)))
+            : (2 * g / (g - 1) * (pow(ratio, 2 / g) - pow(ratio, (g + 1) / g))).squareRoot()
+        let molesPerSecond = settings.dischargeCoefficient * width * p * psi / (settings.molarMass * gasConstant * temperature).squareRoot()
+        let keep = max(1 - molesPerSecond * dt / amount, pow(ratio, 1 / g))
+        return (internalEnergy * pow(keep, g), amount * keep, molesPerSecond)
     }
 }
 
@@ -212,6 +262,14 @@ public struct GasPocketReading: Sendable {
     public let vented: Double
     /// Pressure at the moment of breach, Pa (nil while sealed).
     public let breachPressure: Double?
+    /// Gas volume held in opened crack slots joined to the pocket (m²), included in `volume`.
+    public let crackVolume: Double
+    /// Width of the narrowest gap on the widest escape path right now, m (nil while sealed or with the timed rule).
+    public let ventWidth: Double?
+    /// Largest ratio so far of (time sound needs to cross the pocket) to (time over which the pocket changes).
+    /// Above about 0.5 a single uniform pressure is a rough average.
+    public let peakNonUniformity: Double
+    public var isNonUniform: Bool { peakNonUniformity > 0.5 }
     /// Pressure an ideal adiabatic gas would have at this volume with nothing released: p0 (V0/V)^γ.
     /// Only meaningful before any release.
     public var adiabaticPressure: Double { startPressure * pow(startVolume / volume, gamma) }
@@ -249,6 +307,16 @@ struct GasPocketState: Sendable {
     /// True once the gas has fully escaped (or the wall loop stopped making sense after breach): no more force.
     var spent = false
     var checkedFailedFaces = 0
+    /// Opened crack faces joined to the pocket wall (current node ids), refreshed when the number of opened faces grows.
+    var slots: [OpenCrackFace] = []
+    /// Element-corner keys of the joined faces (stable while node ids change as cracks split nodes).
+    var slotKeys: Set<SIMD2<Int>> = []
+    var slotFaceCount = 0
+    var crackVolume = 0.0
+    var ventWidth: Double?
+    var peakNonUniformity = 0.0
+    /// Largest distance across the pocket at the start (m), for the sound-crossing time.
+    let span: Double
 
     var cv: Double { GasPocket.gasConstant / (settings.gamma - 1) }
     var temperature: Double { internalEnergy / (amount * cv) }
@@ -279,6 +347,9 @@ struct GasPocketState: Sendable {
         internalEnergy = settings.pressure * volume / (settings.gamma - 1)
         fillEnergy = settings.release.map { $0.energyPerKilogram * $0.fillDensity * $0.fillFraction * volume } ?? 0
         originalCorners = mesh.elements.flatMap { [$0.a, $0.b, $0.c] }
+        var span = 0.0
+        for i in loop.indices { for j in loop.indices where j > i { span = max(span, simd_distance(position[loop[i]], position[loop[j]])) } }
+        self.span = span
         wallNodes = nodes
         otherNodes = Set(mesh.boundary.flatMap { [$0.a, $0.b] }).subtracting(nodes)
     }
@@ -362,18 +433,95 @@ struct GasPocketState: Sendable {
         return overlap > 0 ? fillEnergy * overlap / release.duration : 0
     }
 
-    /// Move the gas to the new wall positions (exact adiabat), add any released energy, and add the wall
-    /// forces (p - p_out) dV/dx to `force`.
-    mutating func advance(position: [Point], time: Double, dt: Double, force: inout [Point]) -> Bool {
+    /// Signed area of the slot between the two faces of an opened crack (left.a, left.b, right.b, right.a).
+    static func slotArea(_ f: OpenCrackFace, _ x: [Point]) -> Double {
+        let p = [x[f.left.a], x[f.left.b], x[f.right.b], x[f.right.a]]
+        var sum = 0.0
+        for k in 0..<4 { let a = p[k], b = p[(k + 1) % 4]; sum += a.x * b.y - b.x * a.y }
+        return 0.5 * sum
+    }
+
+    /// Opened faces whose starting-mesh nodes join the pocket wall through other opened faces.
+    mutating func refreshSlots(_ open: [OpenCrackFace]) {
+        guard settings.crackLoading else { return }
+        defer { slots = slotKeys.isEmpty ? [] : open.filter { slotKeys.contains(SIMD2($0.corners.a, $0.corners.b)) } }
+        guard open.count != slotFaceCount else { return }
+        slotFaceCount = open.count
+        var parent: [Int: Int] = [:]
+        func root(_ x: Int) -> Int {
+            var r = x
+            while let p = parent[r], p != r { r = p }
+            return r
+        }
+        for f in open {
+            let a = root(originalCorners[f.corners.a]), b = root(originalCorners[f.corners.b])
+            if parent[a] == nil { parent[a] = a }
+            if parent[b] == nil { parent[b] = b }
+            if a != b { parent[a] = b }
+        }
+        var wallRoots = Set<Int>()
+        for node in wallNodes where parent[node] != nil { wallRoots.insert(root(node)) }
+        slotKeys = Set(open.filter { wallRoots.contains(root(originalCorners[$0.corners.a])) }.map { SIMD2($0.corners.a, $0.corners.b) })
+    }
+
+    /// Width of the narrowest gap on the widest path of opened faces from the pocket wall to any other surface
+    /// (a widest-path search: join faces widest first until the wall meets the outside). nil if no path is open.
+    func throatWidth(_ open: [OpenCrackFace], _ x: [Point]) -> Double? {
+        let widths = open.map { f -> Double in
+            0.5 * (simd_distance(x[f.left.a], x[f.right.a]) + simd_distance(x[f.left.b], x[f.right.b]))
+        }
+        var parent: [Int: Int] = [:]
+        var wall: [Int: Bool] = [:], outside: [Int: Bool] = [:]
+        func root(_ v: Int) -> Int {
+            if parent[v] == nil { parent[v] = v; wall[v] = wallNodes.contains(v); outside[v] = otherNodes.contains(v) }
+            var r = v
+            while let p = parent[r], p != r { r = p }
+            return r
+        }
+        for k in widths.indices.sorted(by: { widths[$0] > widths[$1] }) {
+            let f = open[k]
+            let a = root(originalCorners[f.corners.a]), b = root(originalCorners[f.corners.b])
+            if a != b {
+                parent[a] = b
+                wall[b] = wall[b]! || wall[a]!
+                outside[b] = outside[b]! || outside[a]!
+            }
+            if wall[b]! && outside[b]! { return widths[k] }
+        }
+        return nil
+    }
+
+    func totalVolume(_ position: [Point]) -> (cavity: Double, cracks: Double) {
+        let cavity = sign * Self.signedArea(loop, position)
+        let cracks = slots.reduce(0.0) { $0 + abs(Self.slotArea($1, position)) }
+        return (cavity, cracks)
+    }
+
+    var soundSpeed: Double { (settings.gamma * GasPocket.gasConstant * max(temperature, 1) / settings.molarMass).squareRoot() }
+
+    /// Move the gas to the new wall positions (exact adiabat), add any released energy, let gas escape after a breach,
+    /// and add the wall and crack-face forces (p - p_out) dV/dx to `force`.
+    mutating func advance(position: [Point], openFaces: [OpenCrackFace] = [], time: Double, dt: Double, force: inout [Point]) -> Bool {
         if spent { return true }
-        let newVolume = sign * Self.signedArea(loop, position)
-        guard newVolume > 0, newVolume.isFinite else {
+        let joinedBefore = slotKeys
+        refreshSlots(openFaces)
+        let parts = totalVolume(position)
+        let newVolume = parts.cavity + parts.cracks
+        guard parts.cavity > 0, newVolume.isFinite else {
             // After a breach the wall may fly apart and the loop stop enclosing anything: the gas is gone.
             if breachTime != nil { vent(all: true); return true }
             return false
         }
+        // Slots that just joined are a free expansion (the gas does no work filling them): add their area first, so
+        // only wall and face motion goes through the adiabat.
+        if slotKeys.count > joinedBefore.count {
+            volume += slots.filter { !joinedBefore.contains(SIMD2($0.corners.a, $0.corners.b)) }
+                .reduce(0.0) { $0 + abs(Self.slotArea($1, position)) }
+        }
         internalEnergy *= pow(volume / newVolume, settings.gamma - 1)
         volume = newVolume
+        crackVolume = parts.cracks
+        let crossing = span / soundSpeed
         let delivered = releaseDuring(time, dt)
         if delivered > 0 {
             let share = settings.release?.gasShare ?? 0
@@ -381,20 +529,36 @@ struct GasPocketState: Sendable {
             releasedToGas += share * delivered
             internalEnergy += share * delivered
             if fillEnergy > 0 { amount += fillGas * delivered / fillEnergy }
+            if let duration = settings.release?.duration { peakNonUniformity = max(peakNonUniformity, crossing / duration) }
         }
         if let start = breachPressure {
-            let ambient = settings.outsidePressure * volume / (settings.gamma - 1)
-            let before = pressure
-            let next = ambient + (internalEnergy - ambient) * exp(-dt / settings.ventTime)
-            vented += internalEnergy - next
-            internalEnergy = next
-            // The gas left inside expands isentropically as the rest escapes: T falls with (p/p0)^((γ-1)/γ).
-            if before > 0, pressure > 0 {
-                let t = temperature * pow(pressure / before, (settings.gamma - 1) / settings.gamma)
-                amount = pressure * volume / (GasPocket.gasConstant * t)
+            let outside = settings.outsidePressure
+            switch settings.ventModel {
+            case .timed:
+                let ambient = outside * volume / (settings.gamma - 1)
+                let before = pressure
+                let next = ambient + (internalEnergy - ambient) * exp(-dt / settings.ventTime)
+                vented += internalEnergy - next
+                internalEnergy = next
+                // The gas left inside expands isentropically as the rest escapes: T falls with (p/p0)^((γ-1)/γ).
+                if before > 0, pressure > 0 {
+                    let t = temperature * pow(pressure / before, (settings.gamma - 1) / settings.gamma)
+                    amount = pressure * volume / (GasPocket.gasConstant * t)
+                }
+                peakNonUniformity = max(peakNonUniformity, crossing / settings.ventTime)
+            case .opening:
+                ventWidth = throatWidth(openFaces, position)
+                if let width = ventWidth {
+                    let step = GasPocket.ventStep(internalEnergy: internalEnergy, amount: amount, volume: volume, width: width,
+                                                  dt: dt, settings: settings)
+                    vented += internalEnergy - step.internalEnergy
+                    internalEnergy = step.internalEnergy
+                    amount = step.amount
+                    if step.molesPerSecond > 0 { peakNonUniformity = max(peakNonUniformity, crossing * step.molesPerSecond / amount) }
+                }
             }
-            let drive = max(abs(start - settings.outsidePressure), 1)
-            if abs(pressure - settings.outsidePressure) < 1e-3 * drive, releaseDuring(time + dt, dt) == 0 {
+            let drive = max(abs(start - outside), 1)
+            if abs(pressure - outside) < 1e-3 * drive, releaseDuring(time + dt, dt) == 0 {
                 vent(all: true)
                 return true
             }
@@ -411,11 +575,21 @@ struct GasPocketState: Sendable {
 
     func applyForces(position: [Point], to force: inout [Point]) {
         if spent { return }
-        let load = (pressure - settings.outsidePressure) * sign * 0.5
+        let gauge = pressure - settings.outsidePressure
+        let load = gauge * sign * 0.5
         let n = loop.count
         for k in 0..<n {
             let before = position[loop[(k + n - 1) % n]], after = position[loop[(k + 1) % n]]
             force[loop[k]] += load * Point(after.y - before.y, before.x - after.x)
+        }
+        // Crack slots: force = gauge pressure x derivative of |slot area|.
+        for f in slots {
+            let nodes = [f.left.a, f.left.b, f.right.b, f.right.a]
+            let s = Self.slotArea(f, position) < 0 ? -1.0 : 1.0
+            for k in 0..<4 {
+                let before = position[nodes[(k + 3) % 4]], after = position[nodes[(k + 1) % 4]]
+                force[nodes[k]] += gauge * s * 0.5 * Point(after.y - before.y, before.x - after.x)
+            }
         }
     }
 
@@ -423,6 +597,7 @@ struct GasPocketState: Sendable {
         GasPocketReading(part: part, volume: volume, pressure: spent ? settings.outsidePressure : pressure, temperature: temperature, amount: amount,
                          startVolume: startVolume, startPressure: settings.pressure, gamma: settings.gamma,
                          released: released, releasedToGas: releasedToGas, releasedAsHeat: released - releasedToGas,
-                         releaseStart: releaseStart, breachTime: breachTime, vented: vented, breachPressure: breachPressure)
+                         releaseStart: releaseStart, breachTime: breachTime, vented: vented, breachPressure: breachPressure,
+                         crackVolume: crackVolume, ventWidth: ventWidth, peakNonUniformity: peakNonUniformity)
     }
 }

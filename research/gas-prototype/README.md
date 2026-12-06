@@ -1,0 +1,57 @@
+# GasProto: standalone 2D gas solver prototype
+
+Research prototype only. It is **not** part of the Impact Lab app, is not referenced by the root
+`Package.swift`, and nothing in `Sources/`, `scripts/` or `.github/` uses it. Coupling to the app is not
+approved. See `REPORT.md` for the gas-only results and recommendation, and `COUPLING.md` for the
+1D gas-plus-solid coupling tests and the staged plan for full coupling.
+
+## What it is
+
+A compressible ideal-gas (Euler equations) solver on a uniform 2D grid, in plain Swift with Foundation only
+(no `simd`, no SwiftUI). Finite volume, MUSCL-Hancock with the van Leer limiter, HLLC fluxes, CFL 0.8,
+dimensional splitting (x then y, order alternating each step), reflecting-wall and outflow edges. Plus an
+exact Riemann solver used as the reference answer.
+
+## Build and run
+
+    cd research/gas-prototype
+    swift build -c release
+    swift run -c release GasProto <sod1d | sod2d | box | reflect | timing | stress | all>
+    swift run -c release GasProto <couple-spring | couple-light | couple-bar>   # 1D gas + solid coupling
+
+Each test prints mass, momentum and energy totals at start and end, how often the positivity guard fired,
+its numbers, and PASS or FAIL against a tolerance stated in the code. The process exits 1 if anything fails.
+`results/run-linux.txt` is the full output of `all` from the run `REPORT.md` quotes;
+`results/run-linux-coupled.txt` is the later `all` run (now including the coupling tests) that `COUPLING.md` quotes.
+
+Tested on Linux (Ubuntu 24.04, Swift 6.1.3). **macOS 14 build is untested** (no Mac was available to this
+session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` for the CPU name, with a
+`sysctlbyname` branch for macOS.
+
+## Files
+
+- `Sources/GasProto/Euler2D.swift`: the solver.
+- `Sources/GasProto/ExactRiemann.swift`: exact Riemann solver and the reflected-shock jump conditions.
+- `Sources/GasProto/main.swift`: the test commands.
+- `Sources/GasProto/Coupled1D.swift`: 1D gas column with a moving wall inside a fixed grid, coupled to an
+  elastic bar or rigid wall (traditional and impedance-corrected schemes).
+- `Sources/GasProto/CoupledTests.swift`: the `couple-*` tests against exact answers.
+
+## CREDITS
+
+No code was copied or closely ported from Clawpack or any other code base. The methods were written from
+the published descriptions:
+
+- E. F. Toro, M. Spruce and W. Speares (1994), "Restoration of the contact surface in the HLL-Riemann
+  solver", *Shock Waves* 4, 25-34, doi:10.1007/BF01414629 (HLLC flux).
+- E. F. Toro, *Riemann Solvers and Numerical Methods for Fluid Dynamics* (Springer), chapters on the
+  exact Riemann solver and the MUSCL-Hancock scheme, and its tabulated Sod star-state values used as a check.
+- B. Einfeldt (1988), "On Godunov-type methods for gas dynamics", *SIAM J. Numer. Anal.* 25(2), 294-318
+  (wave-speed estimates; cited from memory of the standard method, paper not re-read).
+- G. A. Sod (1978), *J. Comput. Phys.* 27(1), 1-31 (shock tube set-up).
+- Coupling methods (written from the papers' descriptions, no code taken): one-sided Riemann wall pressure as in
+  K. Wang, A. Rallu, J.-F. Gerbeau and C. Farhat (2011), *Int. J. Numer. Meth. Fluids*; the impedance idea for
+  light walls from J. W. Banks, W. D. Henshaw and B. Sjogreen, arXiv 1208.3511; conservative exact hand-over in
+  the spirit of L. Monasse et al., arXiv 1012.5479. Full list in `COUPLING.md`.
+
+No licence notices are needed because no third-party code is included.

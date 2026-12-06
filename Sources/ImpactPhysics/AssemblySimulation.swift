@@ -1289,10 +1289,11 @@ public struct AssemblySimulation: Sendable {
             for k in nextPockets.indices {
                 let i = nextPockets[k].part
                 let before = nextPockets[k].released
-                if let fracture = nextFractures[i], nextPockets[k].breachTime == nil {
-                    _ = nextPockets[k].checkBreach(failedFaces: fracture.failedFaceCorners, time: time + dt)
+                let open = nextFractures[i]?.openFaces ?? []
+                if nextPockets[k].breachTime == nil, !open.isEmpty {
+                    _ = nextPockets[k].checkBreach(failedFaces: open.map(\.corners), time: time + dt)
                 }
-                guard nextPockets[k].advance(position: steps[i].nextPosition, time: time, dt: dt,
+                guard nextPockets[k].advance(position: steps[i].nextPosition, openFaces: open, time: time, dt: dt,
                                              force: &steps[i].nextApplied) else {
                     failure = "The gas pocket in \(scene.parts[i].name) collapsed or became non-finite."
                     return false

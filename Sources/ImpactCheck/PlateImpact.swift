@@ -75,7 +75,13 @@ func centreProfile(_ values: [Double], body: Body, thickness: Double, height: Do
         sum[column] += values[i]
         count[column] += 1
     }
-    return (0..<columns).map { ((Double($0) + 0.5) * h, count[$0] > 0 ? sum[$0] / Double(count[$0]) : 0) }
+    var profile: [(x: Double, value: Double)] = []
+    for k in 0..<columns {
+        let x: Double = (Double(k) + 0.5) * h
+        let value: Double = count[k] > 0 ? sum[k] / Double(count[k]) : 0
+        profile.append((x: x, value: value))
+    }
+    return profile
 }
 
 struct PlateRun {

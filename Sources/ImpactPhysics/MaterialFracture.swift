@@ -1,5 +1,10 @@
 import simd
 
+package struct OpenCrackFace: Sendable {
+    package let corners: Edge
+    package let left, right: Edge
+}
+
 public struct CrackFace: Sendable {
     public let first, second: Edge
     public let damage: Double
@@ -612,6 +617,12 @@ package struct MaterialFracture: Sendable {
 
     /// Fully opened faces as element-corner pairs (corner = 3 × element + k), in insertion order.
     package var failedFaceCorners: [Edge] { interfaces.filter(\.failed).map { faces[$0.face].left } }
+
+    /// Fully opened faces: element corners of the left side (to map to starting-mesh nodes) and the current node ids of
+    /// both sides (right.a faces left.a). Read-only, for the gas pocket's crack loading and venting.
+    package var openFaces: [OpenCrackFace] {
+        interfaces.filter(\.failed).map { OpenCrackFace(corners: faces[$0.face].left, left: $0.left, right: $0.right) }
+    }
 
     func crackFaces(position: [Point]) -> [CrackFace] {
         interfaces.map { seam in
