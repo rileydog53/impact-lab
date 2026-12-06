@@ -6,7 +6,7 @@ import Foundation
 //                  for 2000 steps. Gas inside the ring changes by at most 1e-12 of its mass (no gas through a
 //                  closed wall); the tied seam stays exactly shut (gap below 1e-15 m); total gas mass 1e-12.
 //   orifice-blow:  ring held still, crack opened 0.4 mm at the bore (0.8 of a cell, so the orifice model
-//                  carries the flow, discharge coefficient 1). 1 MPa inside, 0.1 MPa outside, closed 80 mm
+//                  carries the flow, discharge coefficient fixed at 1). 1 MPa inside, 0.1 MPa outside, closed 80 mm
 //                  box. Gas left inside within 1% of the exact blowdown of a vessel through a choked slot
 //                  (isentropic, ideal gas) at half and one time constant; the mass the orifice booked equals
 //                  what the vessel lost to 1e-12 of the starting mass; total gas mass and energy to 1e-12.
@@ -94,12 +94,30 @@ func testCrackSealed() {
 }
 
 func testOrificeBlow() {
-    print("== orifice-blow: vessel empties through a narrow crack (orifice model) ==")
+    print("== orifice-blow: vessel empties through a narrow crack (orifice model, coefficient fixed at 1) ==")
+    orificeBlow(sharp: false)
+}
+
+// Added Dec 6 after the stage 5 runs, at Joey's ask: the same blowdown with the papers' sharp-slit coefficient.
+func testOrificeBlowSlit() {
+    print("== orifice-blow-slit: the same blowdown with the papers' sharp-slit coefficient ==")
+    orificeBlow(sharp: true)
+}
+
+/// The vessel empties through a narrow crack. With `sharp` false the coefficient is fixed at 1 and the exact
+/// choked blowdown is the reference (the original test, unchanged). With `sharp` true the coefficient is the
+/// papers' sharp-slit value (sharpSlitCd), which changes with the pressure ratio at the mouth; the reference
+/// is then the exact isentropic blowdown taken step by step with the coefficient the model used on each step
+/// (so it checks the transfer and the books, not the coefficient itself, which orifice-cd checks).
+func orificeBlow(sharp: Bool) {
+    let name = sharp ? "orifice-blow-slit" : "orifice-blow"
     let cc = CrackCase()
     let (solid, seam) = cc.build(CrackCase.steel)
     let gap = 2 * asin(0.4e-3 / (2 * cc.ri))
     cc.openHeld(solid, seam, gap: gap)
     seam.mode = .orifice
+    seam.coefficient = sharp ? .sharpSlit : .fixed(1)
+    if sharp { seam.cdLog = [] }
     let g = cc.box(h: 0.5e-3)
     let cp = DeformCoupler(gas: g, solid: solid)
     cp.seam = seam
@@ -112,14 +130,26 @@ func testOrificeBlow() {
     let w = seam.width(solid)
     let c0 = (gm * st0.p / st0.rho).squareRoot()
     let phi = pow(2 / (gm + 1), (gm + 1) / (2 * (gm - 1)))
-    let tau = st0.volume / (seam.cd * w * phi * c0)
-    func exact(_ t: Double) -> Double { pow(1 + 0.5 * (gm - 1) * t / tau, -2 / (gm - 1)) }
-    print("  grid \(g.nx) x \(g.ny), crack \(fmt(w * 1e3, 4)) mm at the bore (\(fmt(w / g.dx, 3)) cells), vessel \(fmtE(st0.volume)) m^2, time constant \(fmtE(tau)) s")
-    var checks: [(Double, Double, Double)] = []
+    let tau = st0.volume / (w * phi * c0)          // time constant with coefficient 1
+    func exact(_ t: Double, cd: Double) -> Double { pow(1 + 0.5 * (gm - 1) * t * cd / tau, -2 / (gm - 1)) }
+    /// Exact choked isentropic blowdown, step by step, with the coefficient the model used on each step.
+    func stepped(to tEnd: Double) -> Double {
+        let log = seam.cdLog ?? []
+        var m = 1.0
+        for (i, e) in log.enumerated() where e.t < tEnd {
+            let t1 = i + 1 < log.count ? min(log[i + 1].t, tEnd) : tEnd
+            let c = c0 * pow(m, 0.5 * (gm - 1))
+            let tauI = st0.volume / (e.cd * w * phi * c)
+            m *= pow(1 + 0.5 * (gm - 1) * (t1 - e.t) / tauI, -2 / (gm - 1))
+        }
+        return m
+    }
+    print("  grid \(g.nx) x \(g.ny), crack \(fmt(w * 1e3, 4)) mm at the bore (\(fmt(w / g.dx, 3)) cells), vessel \(fmtE(st0.volume)) m^2, time constant (coefficient 1) \(fmtE(tau)) s")
+    var checks: [(t: Double, m: Double, ref: Double, cdUsed: Double)] = []
     for target in [0.5 * tau, tau] {
         while g.time < target && !cp.broken { cp.step(maxDt: target - g.time) }
         let m = cp.regionMass(seam).inside / m0
-        checks.append((target, m, exact(target)))
+        checks.append((target, m, sharp ? stepped(to: target) : exact(target, cd: 1), seam.lastCd))
     }
     let t1 = g.totals()
     let lost = m0 - cp.regionMass(seam).inside
@@ -127,18 +157,61 @@ func testOrificeBlow() {
     let st1 = cp.insideState(seam)
     print("  \(g.steps) gas steps; choked steps \(seam.chokedSteps), subsonic \(seam.subsonicSteps), reverse \(seam.reverseSteps), 20% limit hits \(seam.limitHits), bad cells \(seam.badCells)")
     print("  at the end: vessel pressure \(fmtE(st1.p)) Pa, outside pressure at the mouth \(fmtE(seam.lastPb)) Pa (ratio \(fmt(seam.lastPb / seam.lastP0, 3)); choked below 0.528)")
-    for (t, m, e) in checks {
-        print("  t = \(fmtE(t)) s: gas left inside \(fmt(m, 6)), exact \(fmt(e, 6)) (\(fmt(100 * (m / e - 1), 3))%)")
+    let refName = sharp ? "exact, step by step with the coefficient used" : "exact"
+    for c in checks {
+        print("  t = \(fmtE(c.t)) s: gas left inside \(fmt(c.m, 6)), \(refName) \(fmt(c.ref, 6)) (\(fmt(100 * (c.m / c.ref - 1), 3))%); coefficient on the last step \(fmt(c.cdUsed, 4))")
+    }
+    if sharp, let log = seam.cdLog, let first = log.first {
+        print("  coefficient used: first step \(fmt(first.cd, 4)), last step \(fmt(seam.lastCd, 4)) (papers' sharp slit, falls as the vessel empties)")
+        for c in checks {
+            print("  for comparison at t = \(fmtE(c.t)) s: coefficient 1 exact \(fmt(exact(c.t, cd: 1), 6)); fixed 0.8489 exact \(fmt(exact(c.t, cd: 0.8489), 6))")
+        }
     }
     print("  orifice booked \(fmtE(seam.orificeMass)) kg/m, vessel lost \(fmtE(lost)) kg/m, difference \(fmtE(abs(seam.orificeMass - lost) / m0)) of the starting mass")
     print("  total mass change \(fmtE(dmTot)), total energy change \(fmtE(deTot)); floor clamps \(g.floorClamps)")
-    verdict("orifice-blow", !cp.broken, "ran without blowing up")
-    verdict("orifice-blow", checks.allSatisfy { abs($0.1 / $0.2 - 1) < 0.01 }, "gas left inside within 1% of exact choked blowdown")
-    verdict("orifice-blow", abs(seam.orificeMass - lost) / m0 < 1e-12, "orifice books match the vessel's loss to 1e-12")
-    verdict("orifice-blow", dmTot < 1e-12 && deTot < 1e-12, "gas mass and energy kept to 1e-12")
+    verdict(name, !cp.broken, "ran without blowing up")
+    if sharp {
+        verdict(name, seam.subsonicSteps == 0 && seam.reverseSteps == 0 && seam.limitHits == 0, "choked throughout, so the reference applies")
+        verdict(name, checks.allSatisfy { abs($0.m / $0.ref - 1) < 0.01 }, "gas left inside within 1% of the exact blowdown with the coefficient used")
+    } else {
+        verdict(name, checks.allSatisfy { abs($0.m / $0.ref - 1) < 0.01 }, "gas left inside within 1% of exact choked blowdown")
+    }
+    verdict(name, abs(seam.orificeMass - lost) / m0 < 1e-12, "orifice books match the vessel's loss to 1e-12")
+    verdict(name, dmTot < 1e-12 && deTot < 1e-12, "gas mass and energy kept to 1e-12")
 }
 
-/// Run the resolved-slit case at one cell size; returns (discharge coefficient, mass change, broken).
+// Added Dec 6: the sharp-slit coefficient reproduces the papers' numbers it is built from.
+func testOrificeCd() {
+    print("== orifice-cd: the sharp-slit coefficient against its sources ==")
+    let g = 1.4
+    let kos: [(Double, Double)] = [(0.1, 0.8489), (0.3, 0.8220), (0.5, 0.7596)]
+    var worstKos = 0.0
+    for (r, v) in kos {
+        let c = sharpSlitCd(r, gamma: g)
+        worstKos = max(worstKos, abs(c - v))
+        print("  r \(fmt(r, 3)): \(fmt(c, 5)) (Kosolapov and Sivoborod 1984: \(fmt(v, 4)))")
+    }
+    var worstTab = 0.0
+    for (r, v) in zip(jobsonTable1.r, jobsonTable1.c) where r > pow(2 / (g + 1), g / (g - 1)) {
+        worstTab = max(worstTab, abs(sharpSlitCd(r, gamma: g) - v))
+    }
+    let crit = pow(2 / (g + 1), g / (g - 1))
+    print("  Jobson Table 1 points above the critical ratio: largest difference \(fmtE(worstTab))")
+    print("  at the critical ratio \(fmt(crit, 4)): \(fmt(sharpSlitCd(crit, gamma: g), 4)) (formula), just above: \(fmt(sharpSlitCd(crit + 1e-9, gamma: g), 4)) (table)")
+    print("  r 0: \(fmt(sharpSlitCd(0, gamma: g), 4)), r 1: \(fmt(sharpSlitCd(1, gamma: g), 4))")
+    var rises = 0, lo = 1.0, hi = 0.0, prev = Double.infinity
+    for i in 0...2000 {
+        let c = sharpSlitCd(Double(i) / 2000, gamma: g)
+        if c > prev + 1e-12 { rises += 1 }
+        prev = c; lo = min(lo, c); hi = max(hi, c)
+    }
+    print("  sweep r 0 to 1 (2001 points): range \(fmt(lo, 4)) to \(fmt(hi, 4)), rises \(rises)")
+    verdict("orifice-cd", worstKos < 1e-4, "matches Kosolapov and Sivoborod at r 0.1, 0.3, 0.5 to 1e-4")
+    verdict("orifice-cd", worstTab < 1e-9, "matches Jobson's Table 1 points")
+    verdict("orifice-cd", abs(sharpSlitCd(1, gamma: g) - 0.611) < 1e-9, "0.611 with no compressibility (r = 1)")
+    verdict("orifice-cd", rises == 0 && lo >= 0.61 && hi <= 0.85, "never rises with r, stays within 0.61 to 0.85")
+}
+
 func resolvedSlit(h: Double, verbose: Bool) -> (cd: Double, dm: Double, broken: Bool) {
     let cc = CrackCase()
     let (solid, seam) = cc.build(CrackCase.steel)

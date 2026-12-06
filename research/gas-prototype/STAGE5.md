@@ -16,6 +16,12 @@ solver itself, passes within 0.9%.
 - **Gate part 2, the choked-flow formula, passes for the orifice model:** a vessel emptying through a
   narrow crack follows the exact isentropic choked blowdown within 0.15% at half the time constant and
   0.23% at the time constant (band 1%).
+- **The orifice model now uses the papers' coefficient, not the ideal 1 (added later on Dec 6, at your
+  ask).** A sharp-edged slit passes 0.849 of the ideal flow when fully choked, falling to 0.745 at the
+  critical pressure ratio and 0.611 with no compressibility, from Kosolapov and Sivoborod (1984) and
+  Jobson (1955). The same blowdown now empties more slowly (0.462 of the gas left at 2.5 ms, against 0.403
+  with coefficient 1) and matches the exact blowdown with the coefficient it used within 0.06% and 0.10%
+  (band 1%). In the tear-and-vent run the orifice now carries 0.88% of the gas instead of 1.04%.
 - **Gate part 3 passes. No gas gets through a closed crack:** with the seam tied shut, the gas inside the
   ring changes by 1.8e-14 of its mass (band 1e-12).
 - **The wide crack still misses its band.** A crack 3 mm across at the bore (as deep as it is wide, faces
@@ -81,10 +87,35 @@ triangles, tied seam. Inside 2 MPa, outside 0.1 MPa, 2,000 gas steps.
 - The orifice's own books match the vessel's loss to 8.6e-15 of the starting mass; total mass and energy
   kept to 5e-14 and 3e-14 (gates 1e-12). **PASS.**
 
+**orifice-cd** (added later on Dec 6): the sharp-slit coefficient against the numbers it is built from.
+
+- Kosolapov and Sivoborod (1984) formula (1.3) at back pressure 0.1, 0.3, 0.5: 0.84894, 0.82195, 0.75960
+  against 0.8489, 0.8220, 0.7596. Jobson's Table 1 points: exact. 0.611 with no compressibility. Never rises
+  with pressure ratio on a 2,001-point sweep. **PASS.**
+- The two pieces meet with a small step at the critical ratio 0.5283: 0.7472 from the formula, 0.7449 from
+  the table (0.3%). Left as the papers give it, not smoothed.
+
+**orifice-blow-slit** (added later on Dec 6, coupled, solid held): the orifice-blow case with the sharp-slit
+coefficient. The coefficient now depends on the pressure ratio at the mouth, so there is no closed-form
+answer. The reference is the exact choked blowdown taken step by step with the coefficient the model used on
+each step. This checks the transfer and the books; `orifice-cd` checks the coefficient itself.
+
+- Coefficient 0.8489 on the first step, falling to 0.8387 at 1.25 ms and 0.8048 at 2.5 ms as the vessel
+  empties (mouth ratio 0.37 at the end; all 8,192 steps choked).
+- Gas left inside: 0.66703 against 0.66660 (+0.064%) at 1.25 ms; 0.46172 against 0.46127 (+0.099%) at
+  2.5 ms (gate 1%). **PASS.**
+- Before and after, gas left at 2.5 ms: 0.403 with coefficient 1, 0.457 for a fixed 0.8489 (exact), 0.462
+  with the papers' changing coefficient.
+- Books 1.3e-14 of the starting mass; total mass and energy 4.6e-14 and 3.7e-14. **PASS.**
+
 **tear-vent** (coupled, demonstration): the same ring in an illustrative test material (yields at 100 MPa,
 no hardening, steel density and stiffness; not a real alloy), 40 MPa inside, seam releases at a mean plastic
 strain of 0.05 (illustrative). Collapse pressure of this ring 36.8 MPa.
 
+- Numbers below are with coefficient 1 (the first runs). With the papers' coefficient (rerun later on
+  Dec 6): released at the same 72.2 µs, the orifice carries 0.88% of the gas instead of 1.04% (161 choked
+  steps instead of 164), the switch to grid flow comes at 98.57 µs instead of 98.64 µs, gas left at 0.275 ms
+  0.2396 instead of 0.2400, mass 4.2e-13, books −1.5e-15. All five checks still **PASS.**
 - The ring yields; the seam releases at 72 µs; the orifice carries 1.04% of the gas (164 choked steps);
   the crack reaches 2 cells at 99 µs and becomes flow on the grid; by 0.275 ms it is 36 mm wide and 76% of
   the gas has left.
@@ -193,12 +224,24 @@ What this adds up to (my reading, not tested):
    timing lines differ). That run was stopped at `thin-slit`, whose final code and settings are exactly its
    third run; `tear-vent` was run on its own and matches exactly. Both are in `results/run-linux-stage5.txt`.
 
+8. **The orifice coefficient** (later on Dec 6, at your ask, after the side thread on the wide crack). The
+   default changed from 1 to the papers' sharp-slit value (`OrificeCoefficient.sharpSlit`). `orifice-blow`
+   keeps its old setting (`.fixed(1)`), its gate and its numbers unchanged. Two new tests, `orifice-cd` and
+   `orifice-blow-slit`, have tolerances written before their first run. `tear-vent` now uses the new
+   coefficient with its checks unchanged. The switch to grid flow is still at 2 cells; moving it waits on
+   the side thread and you.
+   The full run with this code gives the same numbers as before for every earlier test (only timing lines
+   differ). As before, it was stopped at `thin-slit`, which uses none of the changed code, and `tear-vent`
+   was run on its own. Both are section 8 of `results/run-linux-stage5.txt`.
+
 ## Limits (what this does not show)
 
 - The crack path is chosen in advance (one radial seam). Cracks that pick their own path, branch or start
   anywhere are not built.
-- The orifice model uses a coefficient of 1 (ideal). The push of the escaping jet on the solid is not
-  modelled.
+- The orifice coefficient is for a thin sharp-edged slit in a flat wall. A real crack is deeper and its
+  faces spread apart; the papers say a sharp entrance sets the value and a spreading exit does not change
+  it (Jobson 1955, discussion), but that is not tested here for this crack. The subsonic part is for
+  gamma 1.4 only. The push of the escaping jet on the solid is not modelled.
 - The tear-vent material and its 0.05 release strain are illustrative, not a real alloy or a measured
   failure strain. The tear-vent run is a demonstration that the pieces work together, not a validation.
 - The seam's strain stays frozen at 0.0502 after release, because the seam triangles stop yielding once
@@ -211,7 +254,10 @@ What this adds up to (my reading, not tested):
 
 - Stage 6 in `COUPLING.md` (app integration, labels and speed) needs your approval.
 - Options carried forward, none started:
-  - Give the orifice model a realistic coefficient that changes with pressure ratio, from Kosolapov's
-    formula or Bragg's table (starting value 0.611 for a sharp crack).
+  - Done later on Dec 6: the orifice model's coefficient from the papers (see above).
+  - The side thread on the wide crack advises using the papers' coefficient for the flow rate at any
+    practical crack width, and letting the grid show where the gas goes. That would mean keeping the
+    orifice formula's flow rate after the switch to grid flow. Not started; it waits on that thread's last
+    run and your call.
   - Settle the wide-crack number with a finer grid or local refinement near the entrance.
   - Let the crack choose its own path.

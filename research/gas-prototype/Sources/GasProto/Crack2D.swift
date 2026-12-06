@@ -8,7 +8,8 @@ import Foundation
 // 2. orifice: the tie is released (by a plastic-strain limit, or by hand in a test). While the narrowest
 //    gap is under `openCells` gas cells wide, the gas grid still sees a closed wall through the seam
 //    midpoints, and gas crosses by the orifice formula: choked or subsonic flow through a slot as wide as
-//    the narrowest gap, times a discharge coefficient `cd`. Mass, momentum and energy are moved exactly from
+//    the narrowest gap, times a discharge coefficient (`coefficient`: by default the papers' sharp-edged
+//    plane-slit values against back-pressure ratio, see sharpSlitCd below; or a fixed number). Mass, momentum and energy are moved exactly from
 //    the cells at one mouth of the crack to the cells at the other, so gas totals are kept to round-off.
 // 3. resolved: once the gap is wide enough, the outline becomes one loop round the opened ring, the cells
 //    in the gap are uncovered (stage 4 remap, exact) and the gas flows through the gap on the grid.
@@ -17,14 +18,56 @@ import Foundation
 
 enum CrackMode { case sealed, orifice, resolved }
 
+enum OrificeCoefficient { case fixed(Double), sharpSlit }
+
+/// Discharge coefficient of a sharp-edged slit in a plane wall (inviscid, 90 degree edge, plane flow), against
+/// the ratio r of back pressure to upstream stagnation pressure. Three pieces, each from a paper:
+/// - r <= 0.1: 0.8489, the value of Kosolapov & Sivoborod (1984) formula (1.3) at r = 0.1. Their formula is
+///   stated for r from 0.1 up to the critical ratio. It agrees with the fully choked plane-slot value
+///   0.84923 of Linfield (2000, Toronto thesis, Tables 2.1 and 2.4), which is reached at r = 0.039.
+/// - 0.1 < r <= critical (0.5283 for gamma 1.4): Kosolapov & Sivoborod (1984), Fluid Dynamics (Mekh. Zhidk.
+///   Gaza) no. 2, pp. 109-115, formula (1.3), plane slit: mu = k(r) gamma + b(r),
+///   k = 1.691 r^3 - 1.686 r^2 + 0.3797 r - 0.07779, b = -2.6218 r^3 + 2.1473 r^2 - 0.5482 r + 0.96189.
+/// - r > critical (subsonic): linear between the hodograph values in Jobson (1955), Proc. Inst. Mech. Eng.
+///   169, Table 1 (p. 771), computed from the tables of Ferguson & Lighthill (1947), for gamma 1.4 only.
+///   0.611 at r = 1 is the incompressible value pi / (pi + 2).
+/// The pieces meet with a step at the critical ratio: 0.7472 from the formula, 0.745 from the table (0.3%).
+/// Not smoothed. The subsonic table is for gamma 1.4; other gammas use it unchanged (the prototype runs 1.4).
+func sharpSlitCd(_ r: Double, gamma g: Double) -> Double {
+    let crit = pow(2 / (g + 1), g / (g - 1))
+    func kos(_ e: Double) -> Double {
+        let k = 1.691 * e * e * e - 1.686 * e * e + 0.3797 * e - 0.07779
+        let b = -2.6218 * e * e * e + 2.1473 * e * e - 0.5482 * e + 0.96189
+        return k * g + b
+    }
+    if r <= 0.1 { return kos(0.1) }
+    if r <= crit { return kos(r) }
+    let rs = jobsonTable1.r, cs = jobsonTable1.c
+    if r >= rs[0] { return cs[0] }
+    for i in 1..<rs.count where r >= rs[i] {
+        let f = (r - rs[i]) / (rs[i - 1] - rs[i])
+        return cs[i] + f * (cs[i - 1] - cs[i])
+    }
+    return cs[cs.count - 1]   // between the table's last point (0.528) and a slightly higher critical ratio
+}
+
+/// Jobson (1955) Table 1, contraction coefficient of a slit in a plane wall, gamma 1.4 (read from the page image).
+let jobsonTable1: (r: [Double], c: [Double]) = (
+    r: [1.000, 0.932, 0.867, 0.805, 0.747, 0.692, 0.639, 0.590, 0.543, 0.528],
+    c: [0.611, 0.623, 0.636, 0.650, 0.665, 0.681, 0.699, 0.717, 0.738, 0.745])
+
 final class CrackSeam {
     let pairs: [(Int, Int)]            // (original, copy), bore (k = 0) to outside (k = last)
     let copyOf: [Int: Int]
     let openLoop: [Int]
     let midWall: [Int]
     var mode: CrackMode = .sealed
-    /// Discharge coefficient of the orifice model. 1 = ideal slot (the upper limit).
-    var cd = 1.0
+    /// Discharge coefficient of the orifice model. Default: sharp-edged plane slit from the papers
+    /// (sharpSlitCd). `.fixed(1)` is the ideal slot (the upper limit), as before.
+    var coefficient: OrificeCoefficient = .sharpSlit
+    /// Coefficient used on the last orifice step, and (if set to []) a log of (time, coefficient, mass moved).
+    var lastCd = 0.0
+    var cdLog: [(t: Double, cd: Double, dm: Double)]?
     /// Switch from the orifice model to resolved flow when the narrowest gap reaches this many cells.
     var openCells = 2.0
     /// Release the tie when the mean plastic strain of the triangles touching the seam reaches this. nil = by hand.
@@ -191,10 +234,17 @@ extension DeformCoupler {
             s.subsonicSteps += 1
         }
         let width = s.width(solid)
-        let mdot = s.cd * width * up.rho0 * c0 * flux
+        let cd: Double
+        switch s.coefficient {
+        case .fixed(let v): cd = v
+        case .sharpSlit: cd = sharpSlitCd(ratio, gamma: g)
+        }
+        s.lastCd = cd
+        let mdot = cd * width * up.rho0 * c0 * flux
         var dm = mdot * dt
         if dm > 0.2 * upMass { dm = 0.2 * upMass; s.limitHits += 1 }
         s.lastMdot = mdot; s.lastP0 = up.p0; s.lastPb = pb
+        s.cdLog?.append((gas.time, cd, dm))
         if dm <= 0 { return }
         let de = dm * up.h0
         // Take from the upstream cells in proportion to their mass (and their own momentum).
