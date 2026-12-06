@@ -16,6 +16,7 @@ let package = Package(
         .executableTarget(name: "ImpactCheck", dependencies: ["ImpactPhysics", "ImpactGeometry"]),
         // Measurement harness for tests/regression (reads the solver only through its public API).
         .executableTarget(name: "ImpactRegression", dependencies: ["ImpactPhysics"]),
+        .testTarget(name: "PocketBoundaryTests", dependencies: ["ImpactPhysics"], path: "tests/PocketBoundaryTests"),
         .executableTarget(name: "MeshCheck", dependencies: ["ImpactGeometry", "ImpactPhysics"]),
     ],
     cxxLanguageStandard: .cxx17
