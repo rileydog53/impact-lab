@@ -66,6 +66,19 @@ package struct DuctileDamage: Equatable, Sendable {
     /// Check-only: open one face per torn triangle (the face with the largest opening traction) instead of every
     /// face that is not squeezed (research/mesh-regularization REPORT.md step 3.0). Never set by the app.
     package nonisolated(unsafe) static var oneFacePerTear = false
+    /// Nonlocal damage (Dec 2026, research/mesh-regularization/REPORT.md step 3.2): radius ℓ (m) of the neighbourhood
+    /// over which each element's damage increment is averaged, 0 = off (each element counts its own damage, as before).
+    /// The weight is the bell w(r) = (1 − r²/ℓ²)² times element area, over elements of the same material reached
+    /// through faces that are still joined (so damage does not leak across a crack or into a loose piece), with r the
+    /// distance between triangle centres in the unstrained shape. ℓ is a fixed length in millimetres, the same on every
+    /// mesh, so where a tear starts no longer follows the size of single triangles (Pijaudier-Cabot and Bažant 1987;
+    /// Bažant and Jirásek 2002). It is a numerical setting, not a measured property of the metal. With softening on,
+    /// onset (D = 1) is read from the averaged damage at the start of a step. OFF in the app: the gates failed on
+    /// 2026-12-06 (research/mesh-regularization/NONLOCAL_TRIAL.md). Check-only (`--tearing-mesh-trend ... nonlocal`).
+    package nonisolated(unsafe) static var nonlocalRadius = 0.0
+    /// Check-only: with nonlocal damage, 0 = every element takes the averaged increment; 1 = only in a step in which its
+    /// own increment is positive; 2 = only while its own triaxiality is above the compression cutoff. Never set by the app.
+    package nonisolated(unsafe) static var nonlocalGate = 0
     /// The tearing energy a run uses for this law (the check override when set).
     package var resolvedTearEnergy: Double { Self.tearEnergyOverride ?? tearEnergy }
 

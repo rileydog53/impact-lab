@@ -79,6 +79,8 @@ package struct ThermalPoint: Equatable, Sendable {
     package var softening = 0.0
     package var intactEnergy = 0.0
     package var tearWork = 0.0
+    /// Stress triaxiality of the last step (mean / equivalent stress), kept only while nonlocal damage is on.
+    package var triaxiality = 0.0
     package init(temperature: Double) { self.temperature = temperature }
     /// What the crack machinery reads as "torn" (≥ 1 opens faces): with damage softening on, a band element counts as
     /// torn once it has lost its strength; with it off (check A/B only), as soon as damage reaches 1, as before.

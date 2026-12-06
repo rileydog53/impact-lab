@@ -107,6 +107,49 @@ func ductileTearingCheck(quick: Bool) throws {
                      peak / 1e6, last / 1e6, ts.softening, 100 * closure, band, expected))
     }
 
+    // 1c. Nonlocal damage averaging on plain strips (1 mm and 0.5 mm squares, radius 3 mm): a field that is the same
+    //     everywhere stays the same; a straight-line field is kept away from the ends (the bell weight is symmetric);
+    //     one damaged element spreads only within the radius, by the same physical distance on both meshes; nothing
+    //     crosses a cut (two strips side by side whose nodes are not shared).
+    do {
+        let radius = 0.003
+        func strip(_ columns: Int, rows: Int) -> Mesh { Mesh.bar(columns: columns, rows: rows, width: 0.04, height: 0.004) }
+        func centre(_ m: Mesh, _ i: Int) -> Point { let e = m.elements[i]; return (m.reference[e.a] + m.reference[e.b] + m.reference[e.c]) / 3 }
+        var spreads: [Double] = []
+        for (columns, rows) in [(40, 4), (80, 8)] {
+            let mesh = strip(columns, rows: rows)
+            let n = mesh.elements.count
+            let avg = NonlocalDamage(mesh: mesh, radius: radius) { _ in 0 }
+            let flat = (0..<n).map { _ in 0.37 }
+            require((0..<n).allSatisfy { abs(avg.average($0, flat) - 0.37) < 1e-14 }, "Nonlocal averaging changed a uniform field")
+            let line = (0..<n).map { centre(mesh, $0).x }
+            let interior = (0..<n).filter { centre(mesh, $0).x > -0.04 + radius && centre(mesh, $0).x < -radius }
+            let worst = interior.map { abs(avg.average($0, line) - line[$0]) }.max() ?? 1
+            require(worst < 0.02 * radius, String(format: "Nonlocal averaging moved a straight-line field by %.3g mm", 1e3 * worst))
+            // One element in the middle of the strip, at mid-height, damaged.
+            let middle = (0..<n).min { simd_length(centre(mesh, $0) - Point(-0.02, 0)) < simd_length(centre(mesh, $1) - Point(-0.02, 0)) }!
+            var spike = [Double](repeating: 0, count: n); spike[middle] = 1
+            let reach = (0..<n).filter { avg.average($0, spike) > 0 }.map { simd_length(centre(mesh, $0) - centre(mesh, middle)) }.max() ?? 0
+            require(reach < radius, String(format: "Damage spread %.2f mm, beyond the %.1f mm radius", 1e3 * reach, 1e3 * radius))
+            spreads.append(reach)
+        }
+        require(abs(spreads[0] - spreads[1]) < 1.01e-3, String(format: "Spread %.2f vs %.2f mm on the two meshes", 1e3 * spreads[0], 1e3 * spreads[1]))
+        // A cut: two strips touching along x = 0 with separate nodes.
+        let left = strip(20, rows: 4)
+        let shifted = left.reference.map { $0 + Point(0.04, 0) }
+        let offset = left.reference.count
+        let tris = left.elements.map { ($0.a, $0.b, $0.c) } + left.elements.map { ($0.a + offset, $0.b + offset, $0.c + offset) }
+        let cut = Mesh(reference: left.reference + shifted, triangles: tris, boundary: [])
+        let avg = NonlocalDamage(mesh: cut, radius: radius) { _ in 0 }
+        let n = cut.elements.count
+        let edge = (0..<(n / 2)).max { centre(cut, $0).x < centre(cut, $1).x }!
+        var spike = [Double](repeating: 0, count: n); spike[edge] = 1
+        require((n / 2..<n).allSatisfy { avg.average($0, spike) == 0 }, "Nonlocal damage crossed a cut")
+        require((0..<(n / 2)).filter { avg.average($0, spike) > 0 }.count > 3, "Nonlocal damage did not spread on its own side")
+        print(String(format: "  1c. Nonlocal damage averaging (radius %.0f mm): uniform field unchanged, straight-line field kept to 2%% of the radius, one damaged element spreads %.2f / %.2f mm on 1 / 0.5 mm meshes (within the radius), nothing crosses a cut",
+                     1e3 * radius, 1e3 * spreads[0], 1e3 * spreads[1]))
+    }
+
     // 2. Switch off is bit-identical: tearing absent, false, or true without heat softening.
     func finish(_ scene: AssemblyScene) throws -> AssemblySimulation {
         require(scene.issues().isEmpty, scene.issues().joined(separator: "; "))

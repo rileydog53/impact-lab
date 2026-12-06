@@ -225,6 +225,9 @@ struct ElementHistory: Sendable {
     var thermal: [ThermalPoint] = []
     var thermalNext: [ThermalPoint] = []
     var stepTime = 0.0
+    /// Neighbour lists for nonlocal damage, built on first use and rebuilt after a crack cuts the mesh. nil while
+    /// nonlocal damage is off (`DuctileDamage.nonlocalRadius` = 0).
+    var nonlocal: NonlocalDamage?
 
     init(model: J2Model, count: Int) {
         self.model = model
@@ -397,8 +400,12 @@ struct BodyStep: Sendable {
     mutating func assemble(timing: inout ElementKernelTiming?) -> ElementEnergy? {
         // The fixture never deforms, so its internal force and strain stay zero.
         if fixture { return ElementEnergy() }
-        return Simulation.assemble(body: body, position: nextPosition, forces: &nextInternal, strain: &nextStrain,
+        let energy = Simulation.assemble(body: body, position: nextPosition, forces: &nextInternal, strain: &nextStrain,
                             history: &history, piola: &trialPiola, timing: &timing, viscous: &viscous)
+        // Nonlocal damage (off unless `DuctileDamage.nonlocalRadius` > 0): average this step's damage increments once
+        // every element is updated, before cracks are inserted from them.
+        if energy != nil && DuctileDamage.nonlocalRadius > 0 { history?.averageDamage(mesh: body.mesh) }
+        return energy
     }
 
     mutating func assemble() -> ElementEnergy? {

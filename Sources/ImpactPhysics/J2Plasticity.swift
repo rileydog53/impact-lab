@@ -223,6 +223,11 @@ package struct J2Model: Sendable {
         if let softening, var point = thermal, let table {
             point.rate = dt > 0 ? increment / dt : 0
             point.factor = factor
+            if DuctileDamage.nonlocalRadius > 0 {
+                // Read by nonlocal damage (check-only "gate=stress"): the element's own stress state this step.
+                let equivalent = scale * trialStress
+                point.triaxiality = equivalent > 0 ? pressure / equivalent : 0
+            }
             if increment > 0 {
                 // Plastic work of this step: mean of the stress at the start and at the end of the step times the
                 // strain increment. This is the number that closes the energy ledger (work of the internal forces
@@ -243,7 +248,10 @@ package struct J2Model: Sendable {
                     point.damage += ductile.increment(increment, triaxiality: triaxiality, rate: point.rate,
                                                       referenceRate: softening.referenceRate,
                                                       homologous: softening.homologous(point.temperature))
-                    if point.damage >= 1 && size > 0 && !DuctileDamage.softeningOff && triaxiality > 0 {
+                    // With nonlocal damage the averaged damage is written after every element has been updated, so
+                    // onset is read from the start of the step (the local sum here is replaced by the average).
+                    let onset = DuctileDamage.nonlocalRadius > 0 ? before >= 1 : point.damage >= 1
+                    if onset && size > 0 && !DuctileDamage.softeningOff && triaxiality > 0 {
                         // Past onset: the share of this increment after D crossed 1 opens the crack band.
                         let share = before >= 1 ? 1 : (point.damage - 1) / (point.damage - before)
                         if before < 1 { point.onsetStress = equivalent }

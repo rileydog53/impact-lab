@@ -13,6 +13,9 @@ import simd
 ///   soften[=w]    damage softening trial (off in the app): a one-element crack band softens to w (default 0.5), then
 ///                 the face opens and pays the rest of G_f
 ///   oneface       add the one-face-per-torn-triangle rule (report step 3.0) to whichever rules are chosen
+///   nonlocal[=mm] average each element's damage increment over a fixed radius (report step 3.2, default 3 mm)
+///   gate          with nonlocal: an element takes the average only when its own increment is positive
+///   gate=stress   with nonlocal: an element takes the average only while it is not in strong compression
 /// `gf=<value>` overrides every metal's G_f (J/m²) for a sensitivity row.
 ///
 /// Numbers are reported, not asserted: this is a trend study, one mesh per size, no random jitter (so no seed spread).
@@ -26,6 +29,13 @@ func tearingMeshTrend(arguments: [String]) throws {
     if !DuctileDamage.softeningOff { variant += String(format: " to w = %.2f", DuctileDamage.maximumSoftening) }
     DuctileDamage.oneFacePerTear = arguments.contains("oneface")
     if DuctileDamage.oneFacePerTear { variant += " + one face per torn triangle" }
+    if let nonlocal = arguments.first(where: { $0.hasPrefix("nonlocal") }) {
+        DuctileDamage.nonlocalRadius = 1e-3 * (nonlocal.split(separator: "=").last.flatMap { Double($0) } ?? 3)
+        variant += String(format: " + nonlocal damage over %.2f mm", 1e3 * DuctileDamage.nonlocalRadius)
+        DuctileDamage.nonlocalGate = arguments.contains("gate=stress") ? 2 : arguments.contains("gate") ? 1 : 0
+        if DuctileDamage.nonlocalGate == 1 { variant += " (gated by the element's own increment)" }
+        if DuctileDamage.nonlocalGate == 2 { variant += " (gated by the element's own stress: not strong compression)" }
+    }
     if let gf = arguments.first(where: { $0.hasPrefix("gf=") }).flatMap({ Double($0.dropFirst(3)) }) {
         DuctileDamage.tearEnergyOverride = gf
     }
