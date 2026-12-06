@@ -164,11 +164,15 @@ final class EB2D {
     private(set) var sweepImpulseX = 0.0, sweepImpulseY = 0.0
     var flen: [Double]                 // length of the front face inside each cell
     private var wmx: [Double], wmy: [Double], pwm: [Double]
-    private var forced = Set<Int>()    // cells that must join a group this step (newly uncovered)
+    var forced = Set<Int>()            // cells that must join a group this step (newly uncovered)
     var vanishedTransfers = 0, newCells = 0
 
-    // Extensive (kappa * U) work arrays.
-    private var xr: [Double], xm: [Double], xn: [Double], xe: [Double]
+    // Extensive (kappa * U) work arrays. Internal (not private) so the stage 4 coupling can add the
+    // deforming walls' push to them before the step finishes.
+    var xr: [Double], xm: [Double], xn: [Double], xe: [Double]
+    /// Stage 4: called in the unsplit step after both directions' fluxes are in xr...xe and before they are
+    /// turned back into cell averages. nil (the default) leaves stages 2 and 3 unchanged.
+    var beforeFinish: ((Double) -> Void)?
     private var pw: [Double]
     // Line buffers.
     private var lr, lu, lv, lp, lk, la: [Double]
@@ -441,6 +445,7 @@ final class EB2D {
             }
             sweep(x: false, dt, finish: false)
             for k in 0..<n where kappa[k] > 0 { xr[k] += dr0[k]; xm[k] += dm0[k]; xn[k] += dn0[k]; xe[k] += de0[k] }
+            beforeFinish?(dt)
             finishAmounts()
         } else if steps % 2 == 0 { sweep(x: true, dt); sweep(x: false, dt) } else { sweep(x: false, dt); sweep(x: true, dt) }
         time += dt; steps += 1

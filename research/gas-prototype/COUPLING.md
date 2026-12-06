@@ -278,7 +278,9 @@ Each stage stays in this prototype folder until its gate passes. Nothing goes in
 3. **One moving rigid body in 2D, about 30 to 60 h.** Done 2026-12-06; see `STAGE3.md` for the gate result.
    - A lid pushed by pressure, a piston in a channel.
    - Gate: reproduces this 1D test's answers; the ledger closes; stable at foil masses.
-4. **Deforming triangle mesh, about 60 to 120 h.**
+4. **Deforming triangle mesh, about 60 to 120 h.** Done 2026-12-06 with a standalone solver: the ring part of
+   the gate passes; the pipe burst reads 6 to 7% high, outside the 5% band I set, while matching its own
+   model's exact answer within 0.7%. See `STAGE4.md`.
    - A standalone copy of a simple triangle solver, or the app's solver behind a thin adapter, which would
      need your approval.
    - Gate: an expanding pressurised ring matches thin-ring theory, and the pipe-burst validation case from
