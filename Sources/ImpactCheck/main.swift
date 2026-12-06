@@ -392,6 +392,10 @@ if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
     exit(0)
 }
 
+if CommandLine.arguments.dropFirst().contains("--vessel-variants") {
+    try vesselVariantsDiag()
+    exit(EXIT_SUCCESS)
+}
 if CommandLine.arguments.dropFirst().contains("--vessel-burst") {
     try vesselBurstCheck(quick: CommandLine.arguments.contains("quick"))
     exit(EXIT_SUCCESS)
