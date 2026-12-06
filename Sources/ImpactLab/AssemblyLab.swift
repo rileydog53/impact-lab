@@ -11,6 +11,8 @@ struct AssemblyLab: View {
     @State private var exportMessage: String?
     @State private var showInitial = false
     @State private var showVelocity = false
+    @State private var showPieceTints = true
+    @State private var showTrails = true
     @State private var range = AssemblyFieldRange.standard
     @State private var measurements = false
     @State private var definition = false
@@ -50,7 +52,7 @@ struct AssemblyLab: View {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     AssemblyCanvas(experiment: experiment, field: field, showMesh: showMesh, smooth: smoothFields,
-                                   showInitial: showInitial, showVelocity: showVelocity, limit: fieldLimit)
+                                   showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails, limit: fieldLimit)
                         .frame(minHeight: 250, maxHeight: .infinity)
                     indicators
                     trace
@@ -654,6 +656,10 @@ struct AssemblyLab: View {
                     }.labelsHidden().fixedSize().disabled(field == .damage)
                     Menu("Overlays") {
                         Toggle("Initial geometry", isOn: $showInitial)
+                        Toggle("Piece colours", isOn: $showPieceTints)
+                            .hoverHelp("Each separate piece gets its own tint. They are hidden automatically while a heat view is on.")
+                        Toggle("Flying-piece trails", isOn: $showTrails)
+                            .hoverHelp("White streaks behind small pieces that have broken off. Length and glow are an illustration of the piece's calculated speed and temperature.")
                         Toggle("Body velocity", isOn: $showVelocity)
                             .hoverHelp("Arrows indicate center-of-mass velocity direction. Length uses a compressed display scale.")
                     }.fixedSize()
@@ -775,7 +781,7 @@ struct AssemblyLab: View {
         Text(contactLabel).font(.caption.monospacedDigit()).lineLimit(1)
             .hoverHelp("White outlines show bodies in active contact. A dot marks the largest recorded boundary-contact contribution when available.")
         if experiment.scene.parts.contains(where: { $0.bondedLayer != nil || $0.fracture != nil }) {
-            Text("Dashed gray · permanent bond    Dashed red · cohesive interface    Solid faces · failed interface")
+            Text("Dashed gray · permanent bond or crack face still holding    Solid red · crack that has opened")
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -870,6 +876,7 @@ struct AssemblyLab: View {
         let error = s.initialEnergy > 0 ? 100 * (e.total / s.initialEnergy - 1) : 0
         let maxForce = experiment.displayedLinks.map { abs($0.force) }.max() ?? 0
         let broken = experiment.displayedLinks.filter { $0.damage >= 1 }.count
+        let openedCracks = (frame?.bodies ?? []).reduce(0) { $0 + $1.cracks.filter(\.failed).count }
         let overlapWarning = AssemblyScene.overlapAdvisory(peakRelative: frame?.peakRelativePenetration ?? s.peakRelativePenetration)
         return VStack(alignment: .leading, spacing: 6) {
         if let overlapWarning {
@@ -941,7 +948,9 @@ struct AssemblyLab: View {
                 metric("Relative X / Y", String(format: "%+.2f / %+.2f mm", 1000 * motion.x, 1000 * motion.y))
                 metric("Kinetic", e.kinetic, "J/m")
                 metric("Connections", e.connection, "J/m")
-                metric("Failed links", String(broken))
+                metric("Broken connections", String(broken))
+                    .hoverHelp("Springs and glue links you added between bodies that have snapped. Cracks inside a material are counted under Opened crack faces.")
+                metric("Opened crack faces", String(openedCracks))
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
