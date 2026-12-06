@@ -1,0 +1,203 @@
+# Can the gas be coupled to the solid? (2026-12-06)
+
+Research only. Nothing here touches the app. The coupled code lives in this prototype folder.
+
+## The answer in plain words
+
+Yes, I think full two-way coupling can be made to work, tearing included. I found no showstopper.
+
+- **Published work has done it:** at least one group has coupled a gas solver like this one to a solid that
+  bends and breaks apart, with mass, momentum and energy all conserved across the wall (Puscas and Monasse,
+  below). Their tests include a steel cylinder breaking up under internal pressure, with gas flowing out
+  through the opening cracks.
+- **The parts I could test in 1D work:** I added a small coupled test to the prototype. The gas pushes an
+  elastic or rigid wall, and the wall pushes back. All three checks pass against exact answers.
+- **Light walls are solved:** a very light wall in contact with gas makes the usual scheme go unstable. That
+  risk is real: the usual scheme went wrong at 0.27 g/m² and blew up at 2.7 mg/m². A known fix, which takes
+  the gas's push-back into the wall's own update, stayed stable and accurate at every mass I tried, down to
+  near weightless.
+- **What is still untested is 2D geometry:** making a triangle mesh that moves and tears carve a fixed gas
+  grid cleanly, without leaks or tiny-cell blow-ups. That is the hard engineering part. The literature has
+  answers for it, but none of it is built or tested here yet.
+
+Cost: about 200 to 420 more hours to reach the app, in stages, each with a pass/fail gate. That is in line
+with the 250 to 500 hours that `research/gas-solver-scope/SCOPE.md` gave for Path 3. Speed should be
+workable: the gas can take its own longer step while the solid takes several short steps inside it. In the
+test below this ran 3.4 to 4 times faster than forcing the gas down to the solid's step, with the same answer.
+
+## What I built and ran (verified vs plausible)
+
+Files: `Sources/GasProto/Coupled1D.swift` (the coupled solver), `Sources/GasProto/CoupledTests.swift` (the
+three tests). Run with `swift run -c release GasProto couple-spring | couple-light | couple-bar`. Full output:
+`results/run-linux-coupled.txt` (Linux, Swift 6.1.3; macOS untested). All 45 checks in `all` pass,
+including the original gas-only tests, which are unchanged.
+
+How the coupling works:
+
+1. **The wall sits inside a fixed gas grid.** The last gas cell runs from a fixed grid line to the moving
+   wall. It is kept between 1 and 2 cells long by splitting it or merging it with its neighbour, so no cell
+   ever gets tiny.
+2. **Wall pressure comes from the exact one-sided Riemann problem** (the "piston problem") between the gas
+   next to the wall and the wall's speed. This is the same idea as Wang, Rallu, Gerbeau and Farhat (2011),
+   below.
+3. **The gas sets the coupling step.** The solid takes as many of its own shorter steps as it needs inside
+   each gas step (27 steel sub-steps per gas step in `couple-spring`).
+4. **Exact hand-over.** The impulse and work the solid receives are added up sub-step by sub-step and taken
+   out of the gas exactly. Mass, momentum and energy therefore balance across the wall by construction, not
+   by luck.
+5. **Two schemes:**
+   - traditional: wall pressure frozen for the whole step;
+   - impedance-corrected: wall pressure = piston pressure minus the gas's resistance times any extra wall
+     speed, applied implicitly to the front node. This is the idea behind Banks, Henshaw and Sjögreen's
+     light-body scheme, in my own simplified form, not their exact algorithm.
+
+Results (Linux VM, all tolerances set in the code before the run, except the one change noted):
+
+- **couple-spring** (2 mm steel wall, elastic, on a 10 cm air column, natural sloshing mode):
+  - The period matches the exact answer within 0.003% (21.067 ms against 21.0675 ms) with both schemes.
+  - The energy ledger (gas plus wall) closes to 4e-6 of the motion's energy with the traditional scheme and
+    2e-8 with the impedance-corrected one. Gas mass is conserved to 3e-15.
+  - Verified: numerically checked against the exact linear answer.
+- **couple-light** (rigid walls from 2.7 kg/m² down to 2.7e-6 kg/m², same air column):
+  - Traditional scheme: right answer down to 2.7e-3 kg/m². At 2.7e-4 kg/m² the wall chatters every step and
+    the answer is wrong, quietly, with no crash. At 2.7e-6 kg/m² it blows up within 2 steps. The switch
+    happens where the wall gets lighter than the gas it shoves in one step (about 4.8e-4 kg/m² here), as
+    the theory says.
+  - Impedance-corrected scheme: stable at every mass. Periods are within 0.003% of exact (the weightless
+    limit is the quarter-wave pipe), and the ledger closes to 2e-10.
+  - Verified.
+- **couple-bar** (air at 10 MPa suddenly loads the end of a 20 cm bar, steel and a 100 MPa soft plastic;
+  exact answer from the gas expansion wave meeting the solid stress wave):
+  - Steel: gas pressure at the wall within 0.1% of exact on the 10 kPa drop; bar stress within 0.02%.
+  - Soft plastic: gas side within 0.6%; bar stress within 0.02%. The wall moves 11 gas cells, splitting the
+    wall cell as it goes.
+  - Ledger closes to 3 to 5e-4 of the energy put into the bar. That is the solid integrator's own error, not
+    the hand-over.
+  - Sub-cycled and gas-locked-to-solid runs agree, and sub-cycling was 3.4 to 4x faster.
+  - Verified.
+  - **One test change, said plainly:** my first version judged the pressure drop from the bar's stress. For
+    steel it failed (-15%) because the drop is only 0.1% of the load, and the bar's normal ringing behind
+    the wave front shifts its average by about that much. The gas side was right (0.04%) all along. I changed
+    the check to compare the drop on the gas side and the stress on the solid side. The first run's numbers
+    are still printed in the output.
+
+What these tests do NOT show:
+
+- Anything in 2D or with real geometry: a slanted wall cutting cells, curved walls, corners, a triangle mesh.
+- Cracks, venting, or gas getting through a wall that is opening. That is the next real risk.
+- Thin walls with gas on both sides (leakage through a wall only one cell thick).
+- Large deformation, contact, or hot gas, and speed at app scale.
+- They are gentle cases: long waves, small motions, one dimension. Passing them removes three specific risks
+  (moving-wall conservation, sub-cycling, light walls). It does not prove the full system.
+
+## What the literature says
+
+Read in full (or a full companion version):
+
+- **Monasse, Daru, Mariotti, Piperno and Tenaud (2012),** arXiv 1012.5479: explicit coupling of a gas solver
+  on a fixed grid with a moving solid. It conserves mass, momentum and energy exactly across the wall. The
+  solid is built from particles, and fracture is modelled by breaking the links between them. *Established
+  in their tests.*
+- **Puscas and Monasse,** hal-00974602v2: the same approach in 3D. One time step set by the gas, with
+  energy only nearly conserved in 3D.
+- **Puscas, PhD thesis, Université Paris-Est (2014),** tel-01111912: extends this to deformable and breaking
+  solids, conserving mass, momentum and energy. Two points match ours: the time step is not limited by the
+  solid when the solid is denser than the gas, and near-vacuum gas inside cracks gets a more robust flux.
+  Tests include a steel cylinder breaking up under internal pressure, gas flowing through opening cracks,
+  and a cube with moving walls. *This is the closest precedent to what the app would need.*
+- **Cirak, Deiterding, Mauch and Meiron** (companion report to the 2007 Computers & Structures paper):
+  - A fixed gas grid, with the shell marked by a distance function.
+  - The solid takes 5 to 20 sub-steps per gas step.
+  - Pressure difference across the shell drives it.
+  - Glued cohesive links between elements break to make cracks, and venting through the cracks is
+    simulated.
+  - Their wall treatment is admitted to be non-conservative, and they use mesh refinement to limit the
+    staircase error.
+- **Wang, Rallu, Gerbeau and Farhat (2011),** Int. J. Numer. Meth. Fluids, "Algorithms for interface treatment
+  and load computation in embedded boundary methods":
+  - The one-sided Riemann problem is solved where grid edges cross the wall, which is what our wall
+    pressure does.
+  - Their loads are conservative: the work done on the structure equals the work done on the fluid.
+  - Thin structures are handled by doing this on each side.
+  - Cracks are not modelled.
+- **Banks, Henshaw and Sjögreen,** arXiv 1208.3511 (light rigid bodies in compressible flow): the usual
+  scheme is stable only if its step shrinks as the body gets lighter. Their scheme uses the gas's impedance
+  at the wall to stay stable even for zero mass. Our `couple-light` result reproduces the problem and the
+  cure.
+- **Pasquariello et al.,** arXiv 1511.06571:
+  - Cut-cell gas grid coupled to a finite element solid by explicit staggered steps.
+  - Conditionally stable, with a small energy error at the wall.
+  - The solid took 71 to 98% of the run time.
+  - A panel's flutter period came out at 2.85 ms against 2.87 ms exact.
+
+Papers I could not read in full (Joey may be able to get them with a university login):
+
+1. Farhat, Rallu, Wang & Belytschko (2010), "Robust and provably second-order explicit–explicit and
+   implicit–explicit staggered time-integrators for highly non-linear compressible fluid–structure
+   interaction problems", Int. J. Numer. Meth. Engng 84, doi 10.1002/nme.2883 (citation from memory). This is
+   how to step gas and solid in turn without losing accuracy.
+2. Cirak, Deiterding & Mauch (2007), Computers & Structures 85, 1049-1065, doi
+   10.1016/j.compstruc.2006.11.014. Journal details on crack opening and venting.
+3. Colella, Graves, Keen & Modiano (2006), "A Cartesian grid embedded boundary method for hyperbolic
+   conservation laws", J. Comput. Phys. 211, doi 10.1016/j.jcp.2005.05.026 (citation from memory). This is the
+   standard fix for tiny cut cells in 2D.
+4. HAL hal-01071619v1 (the site blocked me, title unknown).
+
+## How it would fit the app (proposal, not approved)
+
+- **Gas grid:** the gas lives on a fixed square grid over the gas region only, like `Euler2D`. The solid
+  stays triangles.
+- **Step order:** the gas sets the coupling step. The solid takes its own steps inside it. Hot gas at 0.25 mm
+  steps about every 3 to 4 steel steps; room-temperature air about every 17.
+- **Each coupling step:**
+  1. Mark grid cells as gas, solid, or cut from the triangles' boundary edges.
+  2. Merge small cut pieces into neighbours, as the 1D wall cell does.
+  3. Get each boundary edge's pressure from the piston problem, using its normal speed.
+  4. Hand the impulse and work over exactly, so the ledger closes.
+  5. Use the impedance correction on boundary nodes, so thin or light pieces (foil, slivers) stay stable.
+- **Cracks:**
+  - While a crack is narrower than about 2 gas cells, gas leaks through it by the Path 1 orifice (choked
+    flow) model.
+  - Once it is wider, the grid resolves the flow through it. Near-vacuum cells in cracks get the more robust
+    flux, as Puscas did.
+- **Thin walls:**
+  - A wall thinner than about 2 gas cells needs both sides handled separately, as Wang et al. do, or it
+    leaks.
+  - At 0.25 mm gas cells, a 1 mm wall is 4 cells, so most scenes are fine. Foil-thin parts need the
+    two-sided treatment.
+- **Speed:**
+  - Gas cost was about 1.6 ms per solid step for hot gas filling a 6 cm square on this VM, and 0.28 ms for
+    cold air, against 0.1 to 0.3 ms for the solid alone.
+  - So coupled runs would be several times slower than solid-only runs at first.
+  - Ways down: grid only where gas is, a coarser gas grid (0.5 mm is about 8x cheaper), and threads.
+  - The Mac is untested.
+
+## Staged plan with gates
+
+Each stage stays in this prototype folder until its gate passes. Nothing goes into the app without your word.
+
+1. **Done tonight, 1D coupling:** moving-wall conservation, sub-cycling and the light-wall fix are all
+   verified.
+2. **Fixed solid shapes in 2D, about 20 to 40 h.**
+   - Gas grid with solid cells inside it: a closed rigid box with an inner block, and a slanted wall.
+   - Gate: mass conserved to 1e-12; a shock reflecting off a 30° wall matches the exact answer within 1%; no
+     small-cell blow-up.
+3. **One moving rigid body in 2D, about 30 to 60 h.**
+   - A lid pushed by pressure, a piston in a channel.
+   - Gate: reproduces this 1D test's answers; the ledger closes; stable at foil masses.
+4. **Deforming triangle mesh, about 60 to 120 h.**
+   - A standalone copy of a simple triangle solver, or the app's solver behind a thin adapter, which would
+     need your approval.
+   - Gate: an expanding pressurised ring matches thin-ring theory, and the pipe-burst validation case from
+     PR 94 is within its stated band.
+5. **Tearing and venting, about 60 to 120 h.**
+   - A crack opens, first by the orifice model, then by resolved flow.
+   - Gate: the outflow through the crack matches the choked-flow formula, and no gas gets through closed
+     walls (mass check).
+6. **App integration, labels and speed, about 40 to 80 h.**
+   - Gate: an example vessel scene runs, with a visible note on what is computed against what is
+     illustrative.
+
+Total about 210 to 420 h after tonight. These are rough estimates, not measured.
+
+Time spent on this coupling round: about 1.5 hours (reading plus building and running the tests).
