@@ -19,6 +19,9 @@ struct ContactResult {
     /// half at the pressing node, half shared by the two ends of the edge it presses on.
     var dissipated = 0.0
     var heat: [ContactHeat] = []
+    /// Every friction force put on a node this step (sliding force, its reaction and the balancing couple), so the
+    /// simulation can book the friction work exactly from how far each node actually moves.
+    var friction: [ContactHeat.Force] = []
 
     mutating func add(_ other: Self) {
         energy += other.energy
@@ -35,6 +38,12 @@ struct ContactHeat {
     let leftSide: Bool
     let node: Int
     let energy: Double
+
+    struct Force {
+        let leftSide: Bool
+        let node: Int
+        let force: Point
+    }
 }
 
 /// Half-step nodal velocities and lumped masses for one side of a contact, aligned with its position array.
@@ -275,6 +284,9 @@ struct BoundaryContact: Sendable {
                         let tangential = -(drag / speed) * sliding
                         force += tangential
                         lost += drag * speed * settings.dt
+                        result.friction.append(.init(leftSide: leftToRight, node: i, force: tangential))
+                        result.friction.append(.init(leftSide: !leftToRight, node: a, force: -(1 - f) * tangential))
+                        result.friction.append(.init(leftSide: !leftToRight, node: b, force: -f * tangential))
                         // The pressing node sits a depth d inside the other body, so the sliding force and its reaction
                         // on the edge are offset by d and would make a small spurious turning moment. A balancing couple
                         // of equal and opposite forces on the edge's two ends removes it, so angular momentum is kept.
@@ -286,6 +298,8 @@ struct BoundaryContact: Sendable {
                             let couple = (-moment / lever) * across
                             targetForce[a] += couple
                             targetForce[b] -= couple
+                            result.friction.append(.init(leftSide: !leftToRight, node: a, force: couple))
+                            result.friction.append(.init(leftSide: !leftToRight, node: b, force: -couple))
                         }
                     }
                 }

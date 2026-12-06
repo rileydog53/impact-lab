@@ -302,6 +302,10 @@ func stack(_ name: String, upperOffset: Double) {
     lower.material = Material(young: 3e6, density: 1100, poisson: 0.25)
     var upper = AssemblyPart("Upper block", center: Point(upperOffset, 0.05 + 0.02 + 3e-4), size: Point(0.05, 0.04))
     upper.material = Material(young: 3e6, density: 800, poisson: 0.25)
+    // The analytic checks below assume frictionless contact (a symmetric stack must not slide). Since friction
+    // arrived (2026-12-06) a symmetric landing with friction can shift sideways by up to about 0.07 mm: round-off
+    // amplified by where the faces stick or slip, with no fixed direction. So this stack sets friction to zero.
+    bench.friction = 0; lower.friction = 0; upper.friction = 0
     scene.parts = [bench, lower, upper]
     scene.gravity = g
     scene.duration = 0.3
@@ -383,7 +387,7 @@ func usabilityProbes() {
     probeJSON("spring to a missing body", "rejected naming the body", #"{ "parts": [ \#(block) ], "connections": [ { "first": "B", "second": "Ghost" } ] }"#)
     probeJSON("two bodies overlapping at the start", "rejected with clearance advice",
               #"{ "parts": [ { "name": "A", "size": [0.05, 0.05], "center": [0, 0] }, { "name": "B", "size": [0.05, 0.05], "center": [0.01, 0] } ] }"#)
-    probeJSON("friction coefficient requested", "rejected with the reason", #"{ "parts": [ { "name": "B", "size": [0.05, 0.05], "friction": 0.4 } ] }"#)
+    probeJSON("restitution coefficient requested", "rejected with the reason", #"{ "parts": [ { "name": "B", "size": [0.05, 0.05], "restitution": 0.4 } ] }"#)
     probeJSON("young modulus as a string", "rejected naming the field", #"{ "parts": [ { "name": "B", "size": [0.05, 0.05], "material": { "young": "steel" } } ] }"#)
     probeJSON("duration 0", "rejected naming the field", #"{ "duration": 0, "parts": [ \#(block) ] }"#)
     probeJSON("units in millimetres (size 50)", "rejected naming the field", #"{ "parts": [ { "name": "B", "size": [50, 50] } ] }"#)

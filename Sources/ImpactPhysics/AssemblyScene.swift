@@ -250,6 +250,10 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
     /// A sealed gas pocket in one of the outline's holes. nil (the default, and every scene saved before
     /// pockets existed) leaves the body exactly as before.
     public var gasPocket: GasPocket?
+    /// Sliding friction of this body's surface, overriding the typical value for its material (0 = frictionless).
+    /// Between two bodies that both set one, the pair uses √(a·b); one set value is used as is; nil on both keeps
+    /// the typical value for the material pair (ContactFriction). nil in every scene saved before 2026-12-06.
+    public var friction: Double?
 
     public init(_ name: String, shape: Shape = .block, center: Point = .zero,
                 size: Point = Point(0.06, 0.06)) {
