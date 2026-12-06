@@ -1,3 +1,4 @@
+import Foundation
 import simd
 
 package struct OpenCrackFace: Sendable {
@@ -31,6 +32,10 @@ public struct MaterialFractureReading: Sendable {
     /// Faces opened by the ductile tearing criterion (element damage reached 1), and the time of the first one.
     public internal(set) var tornEdges = 0
     public internal(set) var firstTear: Double? = nil
+    /// Closed faces measured this step in their last good frame because both sides were crushed along their length,
+    /// and the most there have been at once in the run.
+    public internal(set) var crushedFaces = 0
+    public internal(set) var peakCrushedFaces = 0
     package var insertionBalance = InsertionBalance()
 }
 
@@ -186,6 +191,9 @@ package struct MaterialFracture: Sendable {
         let law: InsertedLaw
         var left, right: Edge // FEM node IDs.
         var maxima: Point
+        /// Direction of the face from the last step its own chord was long enough to measure. Used only by a closed
+        /// face that is crushed along its length (see `accumulate`); recording it changes no result.
+        var lastTangent: Point? = nil
 
         var failed: Bool { min(maxima.x, maxima.y) >= law.finalOpening }
 
@@ -584,18 +592,42 @@ package struct MaterialFracture: Sendable {
         values.separation = 0
         values.storedEnergy = 0
         values.dissipation = 0
+        values.crushedFaces = 0
         var contactEnergy = 0.0
         for i in interfaces.indices {
             var seam = interfaces[i]
             let length = faces[seam.face].length
             var frame = seam.frame(position)
+            var framedOnRight = false
             if !(frame.length.isFinite && frame.length > 0.15 * length) {
                 // The left edge was squashed: measure the face along its other side instead (same direction). Runs
-                // that never reach this line are unchanged.
+                // that never reach this line are unchanged. The frame then turns with the right edge, so the
+                // frame-rotation force goes on the right edge's nodes (fixed 2026-12-06: it went on the left ones,
+                // so the force was not the slope of the stored energy).
                 frame = seam.frame(position, side: seam.right)
+                framedOnRight = true
             }
-            guard frame.length.isFinite && frame.length > 0.15 * length else { return nil }
             let (gapA, gapB) = seam.gap(position)
+            var crushed = false
+            if frame.length.isFinite && frame.length > 0.15 * length {
+                seam.lastTangent = frame.tangent
+            } else {
+                // Both sides are crushed lengthwise. Allowed only for a face that never opened (its two sides still
+                // touch, within half the final opening) and is shorter than at insertion, with finite positions
+                // and a direction: the last good one, or, for a face inserted already crushed, its reference
+                // direction turned by the left triangle's rotation (polar decomposition), taken once. The face is
+                // then measured in that frame, held fixed: the traction is the exact gradient of the stored energy in
+                // that frame (no rotation term), so its energy stays in the ledger. Any other degenerate face still stops the run.
+                let closedLimit = 0.5 * seam.law.finalOpening
+                if seam.lastTangent == nil { seam.lastTangent = rotatedTangent(seam, position: position, reference: reference) }
+                guard !seam.failed, let tangent = seam.lastTangent,
+                      gapA.x.isFinite, gapA.y.isFinite, gapB.x.isFinite, gapB.y.isFinite,
+                      simd_length(gapA) <= closedLimit, simd_length(gapB) <= closedLimit,
+                      !(frame.length > length) else { return nil }
+                frame = (tangent, Point(tangent.y, -tangent.x), length)
+                crushed = true
+                values.crushedFaces += 1
+            }
             let weight = 0.5 * length
             for q in 0..<2 {
                 let b = q == 0 ? 0.21132486540518713 : 0.7886751345948129
@@ -606,12 +638,13 @@ package struct MaterialFracture: Sendable {
                 seam.maxima[q] = sample.maximum
                 let traction = weight * (sample.traction.x * frame.normal + sample.traction.y * frame.tangent)
                 // Differentiate the rotating local frame as well as the gap.
-                let rotation = -weight * (sample.traction.x * local.y - sample.traction.y * local.x)
-                    / frame.length * frame.normal
-                force[seam.left.a] += a * traction + rotation
-                force[seam.left.b] += b * traction - rotation
-                force[seam.right.a] -= a * traction
-                force[seam.right.b] -= b * traction
+                let rotation = crushed ? Point.zero
+                    : -weight * (sample.traction.x * local.y - sample.traction.y * local.x) / frame.length * frame.normal
+                let leftTurn = framedOnRight ? Point.zero : rotation, rightTurn = framedOnRight ? rotation : Point.zero
+                force[seam.left.a] += a * traction + leftTurn
+                force[seam.left.b] += b * traction - leftTurn
+                force[seam.right.a] += rightTurn - a * traction
+                force[seam.right.b] += -rightTurn - b * traction
                 values.storedEnergy += weight * sample.stored
                 values.dissipation += weight * sample.loss
                 contactEnergy += weight * sample.closure
@@ -630,8 +663,27 @@ package struct MaterialFracture: Sendable {
         }
         if values.failedEdges != reading.failedEdges { rebuildSurfaces(reference: reference) }
         values.pieces = surfaces.count
+        values.peakCrushedFaces = max(values.peakCrushedFaces, values.crushedFaces)
         reading = values
         return contactEnergy
+    }
+
+    /// The face's reference direction turned by the rigid rotation of its left triangle (2D polar decomposition of
+    /// that triangle's deformation gradient). Independent of how short the face's own chord has become. Nil if the
+    /// triangle is inverted or degenerate.
+    private func rotatedTangent(_ seam: Interface, position: [Point], reference: [Point]) -> Point? {
+        let element = faces[seam.face].a
+        let n = (0..<3).map { cornerNodes[3 * element + $0] }
+        let dx = simd_double2x2(position[n[1]] - position[n[0]], position[n[2]] - position[n[0]])
+        let dX = simd_double2x2(reference[n[1]] - reference[n[0]], reference[n[2]] - reference[n[0]])
+        guard abs(dX.determinant) > 0, dx.determinant * dX.determinant > 0 else { return nil }
+        let f = dx * dX.inverse
+        let angle = atan2(f[0][1] - f[1][0], f[0][0] + f[1][1])
+        let chord = reference[seam.left.b] - reference[seam.left.a]
+        guard simd_length(chord) > 0 else { return nil }
+        let t = chord / simd_length(chord)
+        let turned = Point(cos(angle) * t.x - sin(angle) * t.y, sin(angle) * t.x + cos(angle) * t.y)
+        return turned.x.isFinite && turned.y.isFinite ? turned : nil
     }
 
     func piece(for element: Int) -> Int { pieces[element] }
