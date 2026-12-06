@@ -50,6 +50,7 @@ He also asked that this fact be preserved: "The fact that I had to ask ChatGPT f
 | 8 | 2026-11-25 | Sections 71 to 95: more failures, slow-motion workarounds, input limits, not knowing what the material numbers mean, asking ChatGPT |
 | 9 | 2026-11-25 | Sections 96 to 103: "something's not right", advisories on an automatic mesh, slow runs, peak memory again. Code investigation of finding 1 added |
 | 10 | 2026-11-25 | Code investigation of finding 26 (contact overlap) added |
+| 11 | 2026-12-05 | Hands-on session with the newer build: showcases, a very fast glass plate impact, the L bracket. Findings 40 to 46, in their own section at the end |
 
 ## What he was testing (context)
 
@@ -361,7 +362,7 @@ Merged from sections 37 and 48.
 
 ## Ideas
 
-None yet.
+See findings 41 and 43 in the Dec 5 section.
 
 ## Frustrations
 
@@ -462,3 +463,94 @@ Kept out of the list because they aren't problems or requests:
 - His mesh report run, which he blamed on himself: "I'm the one who investigated so it's my fault."
 - Setup narration, tangents (dictation length, self-directed humour, an aside about where the jacketed-core idea came from), and interruptions about other tasks.
 - Sections 59, 70, 96 and 103: when the feedback is done, he wants it written up as a report for his main orchestrator.
+
+## Dec 5 hands-on session (findings 40 to 46)
+
+A much happier session. He worked through the showcases and his own edits, then stopped with "That's the end of my feedback, I guess." Repo notes are Claude's reading of `main` at the time of writing, not checked against the build he ran.
+
+### Keep this: what worked
+
+These tell the builder what not to break.
+
+- **Acrylic beam hit by a steel ball:** "visually, this is exactly what I would expect from an acrylic beam being treated this way in real life." At 1x: "wow, that just looks real ... It looks real for what we need. Not perfection, just pretty damn good."
+- **White fragment trails:** "I like the white little trails that indicate when something is fragmenting off." (He'd like them optional, finding 43.)
+- **Laminated glass on aluminium:** "I love to see the glass breaking up into shards that actually stop the ball instead of just spewing out for no reason."
+- **Ceramic-coated steel plate:** "Very satisfying on the glass shatter. Watch it in slow motion. Very interesting."
+- **Very fast glass plate impact:** a 763 second calculation. "Brilliant. Oh my god, I'm blown away." Watched at 1/10 and 1/150 speed: "That's fascinating."
+- **Aluminium L bracket:** "it bends exactly as I would expect."
+- **Sources:** "I appreciate that the sources are still there, but they're not intrusive in my face ... the goal isn't that we've professed every source on earth, it's that somebody else could reproduce this independently or understand it independently."
+- **Gas pocket:** "almost as expected" (see question 46).
+- **Time estimates:** "definitely becoming more accurate especially as versions go on", and the live estimate is "very accurate based on the last few seconds."
+- **Materials list:** "We've definitely expanded our materials list restrained to the things that currently have support. That makes sense."
+- **Results are not decided ahead of time:** "It's deterministic, but in that sense, it's non-deterministic. Not everything has been pre-decided. That's what makes it not an animation. That's what makes this so valuable and so cool as a toy to play with."
+
+### Dec 5 findings
+
+| # | Finding | Category | Block level | Change type |
+|---|---|---|---|---|
+| 40 | Fragment colors drown out the heat view | Display | Slows me down | Interface/wording |
+| 42 | Red edges should mean only a crack opening | Display | Minor | Interface/wording |
+| 44 | Coated steel plate run stopped on contact overlap | Bug | Slows me down | Physics/solver (likely, see 26) |
+| 41 | Overlays as a checkbox list | Idea | Minor | Interface/wording |
+| 43 | Fragment trails as a toggle | Idea | Minor | Interface/wording |
+| 45 | Is "wall time per step" per step or a running total? | Question | Minor | Interface/wording |
+| 46 | Should the gas pocket expand with no impact? | Question | Unclear | Not known yet |
+
+### 40. Fragment colors drown out the heat view
+
+- **His words:** "So each piece gets recolored, but that's because it's like a different block now, not because it's like heating in a certain way, so it kind of overwhelms it."
+- "I can't really see any of the overlays ... the coloring of the new fragments overshadows them."
+- "See how I'm trying to see heat right now, but I can't really see anything like that. And maybe that's because there hasn't been any heating, but because I'm just visually kind of overwhelmed by this."
+- **Screenshot (his, 6:54 PM):** the very fast glass plate run with the heat field (°C above room) on, Smooth and Show mesh ticked. Nearly every triangle is its own tinted fragment with red edges and a white trail, so the heat colors can't be read.
+
+![Glass plate run: fragment tints, red crack edges and white trails cover the heat view](feedback-images/2026-12-05-fragment-colors-over-heat-view.png)
+
+- **Repo note:** every separated piece except the largest gets its own random tint at half opacity, drawn on top of the field colors (`drawFragments` in `AssemblyCanvas.swift`). The tint marks a separate piece, not temperature. Trails are pale when the piece has no calculated temperature.
+- **Block level:** Slows me down. He can't read the field he picked on a heavily broken body.
+- **Change type:** Interface/wording.
+
+### 41. Overlays as a checkbox list
+
+- **His words:** "I wish that this list of ways to see different things was a checkbox list."
+- **Repo note:** today the field is a dropdown, "Overlays" is a menu with two toggles (Initial geometry, Body velocity), and Smooth and Show mesh are separate checkboxes. Fragment tints, crack edges and trails have no switch.
+- **Block level:** Minor.
+- **Change type:** Interface/wording. Linked to findings 40 and 43.
+
+### 42. Red edges should mean only a crack opening
+
+- **His words:** "the red edge splits, those are useful, but ... that red should be like a crack opening or crack separation type thing only."
+- **Repo note:** crack faces use one red for two states. Faces that are still holding are dashed and fade in as damage grows; broken faces are solid red over a dark gap. The legend reads "Dashed gray · permanent bond, Dashed red · cohesive interface, Solid faces · failed interface". Permanent bonds are pale, not red. So red today covers both "holding but damaged" and "opened".
+- **Block level:** Minor.
+- **Change type:** Interface/wording.
+
+### 43. Fragment trails as a toggle
+
+- **His words:** "Maybe they should be optional just for visual cleanliness."
+- **Block level:** Minor. He likes the trails (see Keep this).
+- **Change type:** Interface/wording.
+
+### 44. Coated steel plate run stopped on contact overlap
+
+- **What happened (his words):** he raised the steel ball's speed to 50 against the coated steel plate and it stopped: "pushed into each other deeper than the app can trust. More than 10% of a triangle edge contact overlap. One body is far softer or more coarsely meshed than the one it hits. Try a real material for both, a finer mesh or a slower speed."
+- He tried the finer mesh: "going from assembly mesh at 4x4 ... 2x6. 49 second estimate this time." He then ran it and saved the "sprayed ceramic-coated steel plate test".
+- **Block level:** Slows me down. The message told him what to do and the finer mesh got him a run.
+- **Change type:** Physics/solver (likely). Same stop as finding 26.
+
+### 45. Is "wall time per step" per step or a running total?
+
+- **His words:** "as you know, the wall time per step keeps on going up. Shouldn't it be based on the current step, or is it cumulative in some way? ... That's just me not being clear enough, or me not understanding well enough."
+- **Repo note:** the Calculation details panel shows "Wall time per accepted step" as total wall time so far divided by steps so far (`AssemblyComputationStatus.swift`). So it is a running average: neither the current step nor a running total. It climbs when later steps cost more (contact, cracks). The label doesn't say it's an average.
+- **Block level:** Minor.
+- **Change type:** Interface/wording.
+
+### 46. Should the gas pocket expand with no impact?
+
+- **His words:** "the gas pocket was almost as expected. I guess I would expect the gas pocket to expand on its own without an impact, but that's not necessarily the case."
+- **Repo note:** in the gas pocket showcase the release is set to start when the wall near the pocket feels 150 MPa from the ball, so with no impact nothing is released and the pocket stays put. That is the design, not a confirmed bug. PR 78 (Dec 5) made the swell larger; which build he ran isn't recorded.
+- **Block level:** Unclear. A question, not a confirmed problem.
+- **Change type:** Not known yet.
+
+### Not checked yet
+
+- **Aluminium L bracket at -75 with cracking on:** he started it (about 83 seconds estimated); the result wasn't reported.
+- **Energetics:** "Let me see if the energetics are there." He didn't report back.
