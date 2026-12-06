@@ -9,7 +9,7 @@ import simd
 /// 3. Release: a metal block with a pocket and the typical placeholder release; the ledger must close, all of
 ///    the fill energy must be released, the gas/heat split must match the setting, and the pocket must grow.
 /// Numerical correctness only: none of this says the release resembles a real material.
-func gasPocketCheck() throws {
+func gasPocketCheck(quick: Bool = false) throws {
     let square: [[Double]] = [[-0.02, -0.02], [0.02, -0.02], [0.02, 0.02], [-0.02, 0.02]]
     let hole = (0..<24).map { k -> [Double] in
         let a = 2 * Double.pi * Double(k) / 24
@@ -130,9 +130,11 @@ func gasPocketCheck() throws {
                      worst, t * 1000, pEnd))
     }
 
+    if quick { print("Gas pocket quick checks passed (crack-loading block split runs only in the full suite)."); return }
     // 5. Gas pushing on crack faces: block split with crack loading on and off. Ledger must close in both; the
     //    difference is reported, not asserted (feedback between pressure and cracking is the risk to watch).
     for loading in [true, false] {
+        let clock = Date()
         var scene = try VesselExample.blockSplit.scene()
         scene.parts[0].gasPocket!.crackLoading = loading
         var worst = 0.0, peakCrack = 0.0
@@ -142,10 +144,10 @@ func gasPocketCheck() throws {
         }
         let p = s.gasPocketReading(0)!
         require(worst < 0.02, "gas pocket crack loading \(loading): ledger off by \(100 * worst)%")
-        print(String(format: "Block split, gas on crack faces %@: breach %@, gas in cracks up to %.2f mm², vent gap %@, vented %.0f J/m, %d pieces, sound-crossing ratio %.2f, worst ledger error %.1e.",
+        print(String(format: "Block split, gas on crack faces %@: breach %@, gas in cracks up to %.2f mm², vent gap %@, vented %.0f J/m, %d pieces, sound-crossing ratio %.2f, worst ledger error %.1e (%.0f s).",
                      loading ? "ON " : "OFF", p.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", peakCrack * 1e6,
                      p.ventWidth.map { String(format: "%.3f mm", $0 * 1000) } ?? "n/a", p.vented, s.fractureReading(0)?.pieces ?? 1,
-                     p.peakNonUniformity, worst))
+                     p.peakNonUniformity, worst, Date().timeIntervalSince(clock)))
     }
     print("Gas pocket checks passed (numerical correctness only; the release is a simplified, illustrative cause).")
 }
