@@ -28,7 +28,7 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         case .platePunch:
             "A hard steel punch is driven at 300 m/s into a titanium plate. The plate shears around the punch edge and a plug is pushed out."
         case .airBumper:
-            "A rubber bumper with a sealed air chamber at 2.5 atm catches a steel weight dropped at 4 m/s. The air is squeezed and warms up, then pushes the weight back up and cools again: a gas spring."
+            "A rubber bumper with a sealed air chamber at room pressure catches a steel weight dropped at 4 m/s. The air is squeezed and warms up, then pushes the weight back up and cools again: a gas spring."
         case .gasActuator:
             "A small propellant charge (smokeless powder, energy from the materials sheet) burns over 100 µs inside a sealed steel cylinder. The thin top wall bulges like a diaphragm and drives a steel ram upward, the way a pin pusher or valve actuator works. Watch the pressure build, then the gas cool as it expands."
         }
@@ -136,8 +136,9 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                 ]
             ]
         case .airBumper:
-            // Gas spring: 60 × 30 mm natural-rubber bumper, 44 × 16 mm sealed air chamber charged to 2.5 atm, clamped at
-            // the bottom. A 50 × 10 mm steel weight (about 3.9 kg per metre of depth) starts 1 mm above it at 4 m/s down
+            // Gas spring: 60 × 30 mm natural-rubber bumper, 44 × 16 mm sealed air chamber at room pressure, clamped at
+            // the bottom. (A 2.5 atm charge was tried first: with nothing holding it the charge itself inflated the rubber
+            // and threw the weight back faster than it arrived, ledger still closed. Room pressure starts at rest.) A 50 × 10 mm steel weight (about 3.9 kg per metre of depth) starts 1 mm above it at 4 m/s down
             // (about 31 J/m). No release: only the adiabatic squeeze and rebound.
             let bumper: [[Double]] = [[-0.03, -0.015], [0.03, -0.015], [0.03, 0.015], [-0.03, 0.015]]
             let chamber: [[Double]] = [[-0.022, -0.008], [0.022, -0.008], [0.022, 0.008], [-0.022, 0.008]]
@@ -149,7 +150,7 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                     ["name": "Rubber air bumper", "shape": "outline", "center": [0, 0], "support": "clampBottom",
                      "outline": ["outer": bumper, "holes": [chamber], "meshSize": 0.002],
                      "material": ["profile": "natural-rubber"],
-                     "gasPocket": ["pressure": 2.5 * 101_325.0, "temperature": 293.15]],
+                     "gasPocket": ["pressure": 101_325.0, "temperature": 293.15]],
                     ["name": "Steel weight", "shape": "outline", "center": [0, 0.021], "velocity": [0, -4],
                      "outline": ["outer": weight, "meshSize": 0.003],
                      "material": ["profile": "structural-steel-a36", "elasticOnly": true]]
