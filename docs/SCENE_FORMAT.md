@@ -167,7 +167,7 @@ Layered examples (ordinary bonded laminates, each hit by a steel ball as in a ba
 |---|---|---|
 | `metal-plate-impact.json` | Profiles, a round striker, a backing block, gauges | The plate dents permanently. Swap the plate to copper and compare. |
 | `layered-panel.json` | Three bonded materials in one block, gauges in each layer | The pulse partly reflects and partly transmits at each bond. |
-| `linked-chain.json` | Rotated bodies, a spring and a breakable link, `relativeTo`, a group | The spring holds and the breakable link snaps (the app shows Failed links 5, because a link with `span` is spread over five strands). Raise `criticalExtension` to keep it intact. |
+| `linked-chain.json` | Rotated bodies, a spring and a breakable link, `relativeTo`, a group | The spring holds and the breakable link snaps (the app shows Broken connections 5, because a link with `span` is spread over five strands). Raise `criticalExtension` to keep it intact. |
 | `notched-beam-fracture.json` | Notch and illustrative fracture, supports | The beam cracks from the notch. Raise `fracture.energy` to toughen it. |
 | `generated-stack.json` | Output of `generate_stack.py` | A steel ball drives into five plates of four different metals. |
 | `invalid-example.json` | Deliberately broken | Shows how errors are explained. |

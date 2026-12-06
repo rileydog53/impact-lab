@@ -121,7 +121,7 @@ struct AssemblyComputationStatus: View {
                 GridRow { Text("Numerical timestep"); Text(replayTime(run.dt)) }
                 GridRow { Text("Step set by"); Text("\(experiment.simulation.timestep.cause.rawValue) · \(experiment.simulation.timestep.bodyName)") }
                 GridRow {
-                    Text("Wall time per accepted step")
+                    Text("Average wall time per step so far")
                     if run.work.steps > 0 {
                         Text("\(run.elapsed * 1e6 / Double(run.work.steps), specifier: "%.1f") µs")
                     } else { Text("—") }
