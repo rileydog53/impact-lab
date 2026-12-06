@@ -39,8 +39,6 @@ extension AssemblyPart {
         case off
         /// Cracking is off but the scene's "Metal can tear" setting is on, so metal can still tear.
         case tearing
-        /// Cracking is off but the scene's "Metal can tear" setting is on, so metal can still tear.
-        case tearing
         /// Material fracture cannot be switched on for this body, with the plain-text cause and what to change.
         case unavailable(String)
 
@@ -48,7 +46,6 @@ extension AssemblyPart {
             switch self {
             case .on: "fracture on"
             case .off: "fracture off"
-            case .tearing: "tearing on"
             case .tearing: "tearing on"
             case .unavailable: "fracture n/a"
             }
