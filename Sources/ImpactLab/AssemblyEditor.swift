@@ -1246,6 +1246,49 @@ struct AssemblyEditor: View {
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.top, 4)
                 }.font(.callout)
+                DisclosureGroup("Experimental") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        let gasIndices = experiment.scene.parts.indices.filter { experiment.scene.parts[$0].gasPocket != nil }
+                        let ventBindings = gasIndices.map { idx in
+                            Binding(
+                                get: { experiment.scene.parts[idx].gasPocket?.ventModel == .opening },
+                                set: { on in
+                                    experiment.edit(on ? "Turn On Gas Escape Through Crack Width" : "Turn Off Gas Escape Through Crack Width") { scene in
+                                        scene.parts[idx].gasPocket?.ventModel = on ? .opening : .timed
+                                    }
+                                }
+                            )
+                        }
+                        Toggle("Gas escape through real crack width", sources: ventBindings, isOn: \.self)
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas escape through real crack width")
+                        Text("Lets trapped gas vent through the actual crack opening instead of a fixed timer; results may be unreliable.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                        let crackLoadingBindings = gasIndices.map { idx in
+                            Binding(
+                                get: { experiment.scene.parts[idx].gasPocket?.crackLoading == true },
+                                set: { on in
+                                    experiment.edit(on ? "Turn On Gas Pushing on Cracks" : "Turn Off Gas Pushing on Cracks") { scene in
+                                        scene.parts[idx].gasPocket?.crackLoading = on
+                                    }
+                                }
+                            )
+                        }
+                        Toggle("Gas pushing on cracks", sources: crackLoadingBindings, isOn: \.self)
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas pushing on cracks")
+                        Text("Applies gas pocket pressure onto newly opened crack faces; results may be unreliable.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                        Toggle("Torn metal losing strength", isOn: Binding(
+                            get: { experiment.scene.damageSofteningOn },
+                            set: { on in
+                                experiment.edit(on ? "Turn On Torn Metal Losing Strength" : "Turn Off Torn Metal Losing Strength") { $0.damageSoftening = on ? true : nil }
+                            }
+                        )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Torn metal losing strength")
+                        Text("Reduces stiffness in tearing metal elements before they split; results may be unreliable.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }.padding(.top, 4)
+                }.font(.callout)
                 if !experiment.scene.parts.isEmpty {
                     Picker("Track body", selection: Binding(get: { experiment.scene.monitor ?? experiment.scene.parts.first?.id }, set: { id in
                         experiment.edit {

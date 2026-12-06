@@ -507,6 +507,7 @@ public struct AssemblySimulation: Sendable {
         // Ductile tearing (new experiments only): a uniform metal body that bends for good may also open where its
         // damage reaches 1. Off, this is exactly the old construction.
         let tearing = scene.ductileTearingOn
+        DuctileDamage.softeningOff = !scene.damageSofteningOn
         func tears(_ part: AssemblyPart) -> Bool {
             tearing && part.plasticity.response == .elastoplastic && part.bondedLayer == nil && part.shape != .round
                 && DuctileDamage.law(for: part.material) != nil && HeatSoftening.law(for: part.material) != nil
