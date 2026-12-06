@@ -358,7 +358,7 @@ struct AssemblyLab: View {
             let scene = builtIn ? opened.withHeatDefault() : opened
             try experiment.load(scene, title: next.title, url: next.url)
             let heats = scene.heatSofteningOn && scene.parts.contains { HeatSoftening.law(for: $0.material) != nil }
-            field = heats && next.field == .stress ? .temperature : next.field
+            field = heats && (next.field == .stress || next.field == .warming) ? .temperature : next.field
             signal = next.signal
         } catch { experiment.error = error.localizedDescription }
     }
