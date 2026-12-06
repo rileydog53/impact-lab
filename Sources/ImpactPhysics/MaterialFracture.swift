@@ -598,10 +598,14 @@ package struct MaterialFracture: Sendable {
             var seam = interfaces[i]
             let length = faces[seam.face].length
             var frame = seam.frame(position)
+            var framedOnRight = false
             if !(frame.length.isFinite && frame.length > 0.15 * length) {
                 // The left edge was squashed: measure the face along its other side instead (same direction). Runs
-                // that never reach this line are unchanged.
+                // that never reach this line are unchanged. The frame then turns with the right edge, so the
+                // frame-rotation force goes on the right edge's nodes (fixed 2026-12-06: it went on the left ones,
+                // so the force was not the slope of the stored energy).
                 frame = seam.frame(position, side: seam.right)
+                framedOnRight = true
             }
             let (gapA, gapB) = seam.gap(position)
             var crushed = false
@@ -636,10 +640,11 @@ package struct MaterialFracture: Sendable {
                 // Differentiate the rotating local frame as well as the gap.
                 let rotation = crushed ? Point.zero
                     : -weight * (sample.traction.x * local.y - sample.traction.y * local.x) / frame.length * frame.normal
-                force[seam.left.a] += a * traction + rotation
-                force[seam.left.b] += b * traction - rotation
-                force[seam.right.a] -= a * traction
-                force[seam.right.b] -= b * traction
+                let leftTurn = framedOnRight ? Point.zero : rotation, rightTurn = framedOnRight ? rotation : Point.zero
+                force[seam.left.a] += a * traction + leftTurn
+                force[seam.left.b] += b * traction - leftTurn
+                force[seam.right.a] += rightTurn - a * traction
+                force[seam.right.b] += -rightTurn - b * traction
                 values.storedEnergy += weight * sample.stored
                 values.dissipation += weight * sample.loss
                 contactEnergy += weight * sample.closure
