@@ -66,3 +66,23 @@ package struct DuctileDamage: Equatable, Sendable {
         }
     }
 }
+
+extension AssemblyScene {
+    /// "Steel ball tears a copper plate": an 8 mm x 60 mm copper plate struck through its thickness by a 10 mm elastic
+    /// steel ball. Heat softening and tearing on, shock smoothing off (crushing a torn sliver trips its step guard).
+    public static func copperTearExample(speed: Double = 500, resolution: Int = 7) -> AssemblyScene {
+        var scene = AssemblyScene()
+        var plate = AssemblyPart("Copper plate", size: Point(0.008, 0.06)); plate.center = Point(0.004, 0)
+        MaterialProfile.copperC110.apply(to: &plate)
+        var ball = AssemblyPart("Steel ball", size: Point(0.01, 0.01)); ball.shape = .round
+        ball.center = Point(-0.0051, 0); ball.velocity = Point(speed, 0)
+        MaterialProfile.structuralSteel.apply(to: &ball, elasticOnly: true)
+        scene.parts = [plate, ball]
+        scene.duration = 0.0001
+        scene.meshResolution = AssemblyScene.Resolution(rawValue: resolution)
+        scene.heatSoftening = true
+        scene.ductileTearing = true
+        scene.monitor = plate.id
+        return scene
+    }
+}

@@ -131,24 +131,10 @@ func ductileTearingCheck(quick: Bool) throws {
 }
 
 enum DuctileTearingScene {
-    /// Copper plate (8 mm x 60 mm) struck edge-on through its thickness by a 10 mm elastic steel ball. Heat softening and
-    /// ductile tearing on, shock smoothing off.
     static func copperPlate(speed: Double, resolution: Int) -> AssemblyScene {
-        var scene = AssemblyScene()
-        var plate = AssemblyPart("Copper plate", size: Point(0.008, 0.06)); plate.center = Point(0.004, 0)
-        MaterialProfile.copperC110.apply(to: &plate)
-        var ball = AssemblyPart("Steel ball", size: Point(0.01, 0.01)); ball.shape = .round
-        ball.center = Point(-0.0051, 0); ball.velocity = Point(speed, 0)
-        MaterialProfile.structuralSteel.apply(to: &ball, elasticOnly: true)
-        scene.parts = [plate, ball]
-        scene.duration = 0.0001
-        scene.meshResolution = AssemblyScene.Resolution(rawValue: resolution)
-        // Shock smoothing off: with it on, crushing a torn sliver trips its step guard and the run stops (a loud stop,
-        // reported in PLAN.md). TEAR_VISC=1 turns it back on to reproduce that.
-        scene.bulkViscosity = ProcessInfo.processInfo.environment["TEAR_VISC"] == nil ? nil : .standard
-        scene.heatSoftening = true
-        scene.ductileTearing = true
-        scene.monitor = plate.id
+        var scene = AssemblyScene.copperTearExample(speed: speed, resolution: resolution)
+        // TEAR_VISC=1 turns shock smoothing back on to reproduce its step-guard stop.
+        if ProcessInfo.processInfo.environment["TEAR_VISC"] != nil { scene.bulkViscosity = .standard }
         return scene
     }
 }
