@@ -18,5 +18,12 @@ public struct RealExperimentResult: Sendable {
 }
 
 public enum RealExperimentResults {
-    public static let recorded: [String: RealExperimentResult] = [:]
+    public static let recorded: [String: RealExperimentResult] = [
+        "VC-01": RealExperimentResult(
+            simulatedValue: 0.647, mesh: "6 elements across the thickness (x6; x4 gave 0.658)", recorded: "2026-12-06, PR 97 build",
+            note: "The lab's copper shortens more than the real rod: 0.647 against 0.795 measured at 166 m/s (about 19% low). At 120 m/s it is 0.799 against House's fit of 0.884 (about 10% low). The gap grows with speed and does not change between the two meshes, so it is not a mesh effect. Likely reasons, not tested: the Library copper is annealed (softer) while the real rod was half-hard, and plane strain is not a round rod. Both are unproven here."),
+        "VC-08": RealExperimentResult(
+            simulatedValue: 108.0, mesh: "1.2 mm", recorded: "2026-12-06, PR 97 build",
+            note: "The wall opened at 108 MPa against 66.5 MPa measured (about 62% high). Likely reasons, not tested: stronger 1045 steel stands in for the pipe's A106 steel, the pressure ramp is a fast guess, and tearing depends on the mesh. Treat the pressure as not predicted by the lab yet."),
+    ]
 }
