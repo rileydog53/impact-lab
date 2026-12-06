@@ -15,6 +15,10 @@ struct ContactResult {
     var wallImpulse = 0.0
     var wallAngularImpulse = 0.0
     var samples: [ContactSample] = []
+    /// Work turned into heat this step by friction and the approach damper (J per metre of depth), and where it went:
+    /// half at the pressing node, half shared by the two ends of the edge it presses on.
+    var dissipated = 0.0
+    var heat: [ContactHeat] = []
 
     mutating func add(_ other: Self) {
         energy += other.energy
@@ -25,6 +29,38 @@ struct ContactResult {
         wallImpulse += other.wallImpulse
         wallAngularImpulse += other.wallAngularImpulse
     }
+}
+
+struct ContactHeat {
+    let leftSide: Bool
+    let node: Int
+    let energy: Double
+}
+
+/// Half-step nodal velocities and lumped masses for one side of a contact, aligned with its position array.
+struct ContactMotion {
+    let velocity: [Point]
+    let mass: [Double]
+}
+
+/// Friction and approach damping for one contact pair (2026-12-06).
+/// - friction: Coulomb coefficient. The sliding force is μ times the normal push, but never more than a quarter of what
+///   would stop the sliding in this one step (the explicit "stick" limit), so it cannot reverse the slip or destabilise
+///   the step. Below that limit the faces creep slowly instead of sticking perfectly: a regularised Coulomb law.
+/// - damping: share of critical damping on the approach only. It acts while a node is still moving into the other
+///   body and never pulls the bodies together. It is capped the same way. Off (0) in the app: it barely lowered the
+///   overlap of fast hits (5.8% to 5.3%) and unsettled the energy books; kept for experiments only.
+///   Numerical: it takes the bounce out of the first-touch spike of a fast hit so the overlap stays small.
+struct ContactDissipation {
+    let dt: Double
+    let friction: Double
+    let damping: Double
+    let left: ContactMotion
+    let right: ContactMotion
+    /// Highest sliding stress the softer body can carry (Pa): its shear flow strength. Past it the surface layer
+    /// shears instead of sliding, so friction stress never exceeds it (the "sticking friction" limit). Infinite when
+    /// neither body bends for good.
+    var shearLimit = Double.infinity
 }
 
 struct ContactSample {
@@ -46,6 +82,8 @@ struct ContactSurface: Sendable {
     let edges: [Edge]
     let nodes: [Int]
     let stiffness: [Double]
+    /// Length of surface each node stands for (half of each edge beside it), m.
+    let tributary: [Double]
 
     init(body: Body) {
         if let materials = body.elementMaterials {
@@ -69,14 +107,17 @@ struct ContactSurface: Sendable {
          boundaryModuli: [SIMD2<Int>: Double]? = nil) {
         self.edges = edges
         let nodes = Set(edges.flatMap { [$0.a, $0.b] }).sorted()
-        var lengths: [Int: Double] = [:]
+        var lengths: [Int: Double] = [:], plain: [Int: Double] = [:]
         for edge in sourceEdges ?? edges {
             var halfLength = 0.5 * simd_distance(reference[edge.a], reference[edge.b])
+            plain[edge.a, default: 0] += halfLength
+            plain[edge.b, default: 0] += halfLength
             if let boundaryModuli { halfLength *= boundaryModuli[SIMD2(edge.a, edge.b)] ?? young }
             lengths[edge.a, default: 0] += halfLength
             lengths[edge.b, default: 0] += halfLength
         }
         self.nodes = nodes
+        tributary = nodes.map { plain[$0, default: 0] }
         // The two passes each carry half the tributary-length quadrature.
         stiffness = nodes.map { 0.5 * lengths[$0, default: 0] * (boundaryModuli == nil ? young : 1) * 2500 }
     }
@@ -102,6 +143,8 @@ struct ContactBounds {
         point.x >= lower.x && point.x <= upper.x && point.y >= lower.y && point.y <= upper.y
     }
 }
+
+@inline(__always) private func planarCross(_ a: Point, _ b: Point) -> Double { a.x * b.y - a.y * b.x }
 
 struct BoundaryContact: Sendable {
     private struct Hit {
@@ -143,28 +186,48 @@ struct BoundaryContact: Sendable {
                     leftBounds: ContactBounds, rightBounds: ContactBounds,
                     leftForce: inout [Point], rightForce: inout [Point],
                     leftExposed: Set<SIMD2<Int>> = [], rightExposed: Set<SIMD2<Int>> = [],
-                    matching: MatchingContact? = nil, sample: Bool = false) -> ContactResult {
+                    matching: MatchingContact? = nil, sample: Bool = false,
+                    dissipation: ContactDissipation? = nil) -> ContactResult {
         var result = ContactResult()
         guard leftBounds.intersects(rightBounds) else { return result }
         Self.apply(from: left, at: leftPosition, to: right, at: rightPosition, bounds: rightBounds,
                    sourceForce: &leftForce, targetForce: &rightForce, exposed: rightExposed, result: &result,
-                   matching: matching, leftToRight: true, sample: sample, stiffnessScale: stiffnessScale)
+                   matching: matching, leftToRight: true, sample: sample, stiffnessScale: stiffnessScale,
+                   motion: dissipation.map { ($0, $0.left, $0.right) })
         Self.apply(from: right, at: rightPosition, to: left, at: leftPosition, bounds: leftBounds,
                    sourceForce: &rightForce, targetForce: &leftForce, exposed: leftExposed, result: &result,
-                   matching: matching, leftToRight: false, sample: sample, stiffnessScale: stiffnessScale)
+                   matching: matching, leftToRight: false, sample: sample, stiffnessScale: stiffnessScale,
+                   motion: dissipation.map { ($0, $0.right, $0.left) })
         return result
     }
+
+    /// The sliding force (and the damper) may at most remove this share of the relative sliding (approach) speed in one
+    /// step. A quarter per pass: both passes (node-on-edge each way) can act on the same touching faces, and the force
+    /// is applied a half step late, so a larger share makes the faces chatter and pump energy in (seen at 1.0).
+    static let stickShare = 0.25
 
     private static func apply(from source: ContactSurface, at sourcePosition: [Point],
                               to target: ContactSurface, at targetPosition: [Point], bounds: ContactBounds,
                               sourceForce: inout [Point], targetForce: inout [Point],
                               exposed: Set<SIMD2<Int>>, result: inout ContactResult,
-                              matching: MatchingContact?, leftToRight: Bool, sample: Bool, stiffnessScale: Double) {
-        for (i, stiffness) in zip(source.nodes, source.stiffness) where stiffness > 0 {
+                              matching: MatchingContact?, leftToRight: Bool, sample: Bool, stiffnessScale: Double,
+                              motion: (settings: ContactDissipation, source: ContactMotion, target: ContactMotion)? = nil) {
+        var hits: [(node: Int, stiffness: Double, length: Double, hit: Hit)] = []
+        for (k, (i, stiffness)) in zip(source.nodes, source.stiffness).enumerated() where stiffness > 0 {
             let node = sourcePosition[i]
             guard bounds.contains(node), let hit = boundaryHit(node, target: target, position: targetPosition) else {
                 continue
             }
+            hits.append((i, stiffness, source.tributary[k], hit))
+        }
+        // How many pressing nodes share each target node: the sliding cap below divides that node's mass among them,
+        // so several fine nodes on one coarse edge cannot together over-stop it.
+        var sharing: [Int: Int] = [:]
+        if motion != nil {
+            for item in hits { sharing[item.hit.edge.a, default: 0] += 1; sharing[item.hit.edge.b, default: 0] += 1 }
+        }
+        for (i, stiffness, length, hit) in hits {
+            let node = sourcePosition[i]
             let relative = hit.distance / hit.length
             result.relativePenetration = max(result.relativePenetration, relative)
             var closure: Int?
@@ -185,8 +248,55 @@ struct BoundaryContact: Sendable {
             if load > (result.location?.load ?? 0) {
                 result.location = ContactLocation(position: node + hit.distance * hit.normal, load: load)
             }
-            result.normalLoad += load
-            let force = load * hit.normal
+            var push = load, force = load * hit.normal
+            if let motion, load > 0 {
+                let settings = motion.settings, a = hit.edge.a, b = hit.edge.b, f = hit.fraction
+                let relative = motion.source.velocity[i] - ((1 - f) * motion.target.velocity[a] + f * motion.target.velocity[b])
+                let sourceMass = motion.source.mass[i]
+                let targetMass = (1 - f) * motion.target.mass[a] / Double(sharing[a] ?? 1)
+                    + f * motion.target.mass[b] / Double(sharing[b] ?? 1)
+                let reduced = sourceMass * targetMass / (sourceMass + targetMass)
+                let approach = -simd_dot(relative, hit.normal)   // > 0 while the node is still moving in
+                var lost = 0.0
+                if settings.damping > 0, approach > 0 {
+                    let critical = 2 * (stiffnessScale * stiffness * reduced).squareRoot()
+                    let damper = min(settings.damping * critical * approach, Self.stickShare * reduced * approach / settings.dt)
+                    push += damper
+                    lost += damper * approach * settings.dt
+                }
+                force = push * hit.normal
+                if settings.friction > 0 {
+                    let sliding = relative + approach * hit.normal
+                    let speed = simd_length(sliding)
+                    if speed > 0 {
+                        let drag = min(ContactFriction.atSpeed(settings.friction, speed) * push,
+                                       Self.stickShare * reduced * speed / settings.dt,
+                                       0.5 * settings.shearLimit * length)
+                        let tangential = -(drag / speed) * sliding
+                        force += tangential
+                        lost += drag * speed * settings.dt
+                        // The pressing node sits a depth d inside the other body, so the sliding force and its reaction
+                        // on the edge are offset by d and would make a small spurious turning moment. A balancing couple
+                        // of equal and opposite forces on the edge's two ends removes it, so angular momentum is kept.
+                        let pa = targetPosition[a], pb = targetPosition[b], edge = pb - pa
+                        let across = Point(-edge.y, edge.x)
+                        let moment = planarCross(node - ((1 - f) * pa + f * pb), tangential)
+                        let lever = planarCross(pa - pb, across)
+                        if lever != 0 {
+                            let couple = (-moment / lever) * across
+                            targetForce[a] += couple
+                            targetForce[b] -= couple
+                        }
+                    }
+                }
+                if lost > 0 {
+                    result.dissipated += lost
+                    result.heat.append(ContactHeat(leftSide: leftToRight, node: i, energy: 0.5 * lost))
+                    result.heat.append(ContactHeat(leftSide: !leftToRight, node: a, energy: 0.5 * (1 - f) * lost))
+                    result.heat.append(ContactHeat(leftSide: !leftToRight, node: b, energy: 0.5 * f * lost))
+                }
+            }
+            result.normalLoad += push
             sourceForce[i] += force
             targetForce[hit.edge.a] -= (1 - hit.fraction) * force
             targetForce[hit.edge.b] -= hit.fraction * force

@@ -142,7 +142,10 @@ public struct AssemblyEnergy: Sendable {
     public internal(set) var pocketReleased = 0.0
     /// Gas pockets: gas energy carried out through a breach in the wall (J per metre of depth). 0 while sealed.
     public internal(set) var pocketVented = 0.0
-    public var total: Double { kinetic + elastic + contact + connection + hardening + plastic + fracture + cohesive + gravitational + viscous - gripWork + pocketGas + pocketHeat - pocketReleased + pocketVented }
+    /// Work lost at contacts so far to sliding friction and the approach damper (J per metre of depth). It heats the
+    /// touching faces of metals that track temperature; for other materials it is booked here only.
+    public internal(set) var contactLoss = 0.0
+    public var total: Double { kinetic + elastic + contact + connection + hardening + plastic + fracture + cohesive + gravitational + viscous - gripWork + pocketGas + pocketHeat - pocketReleased + pocketVented + contactLoss }
 }
 
 public struct FragmentContactReading: Sendable {
@@ -272,9 +275,17 @@ public struct AssemblySimulation: Sendable {
     private var steps: [BodyStep]
     private var fractures: [MaterialFracture?]
     private var contactWorkspaces: [TriangleContact.Workspace]
+    /// Elements around each node, for putting contact heat into a body; rebuilt when the mesh changes.
+    private var contactHeatAdjacency: [(nodes: Int, elements: Int, version: Int, around: [[Int]])?] = []
+    private var meshVersion: [Int] = []
+    /// Shear flow strength of each body for the friction limit (Pa): flow stress at a worked-surface strain of 0.5,
+    /// over √3. Infinite for a body that never bends for good.
+    private var shearStrength: [Double] = []
     private let hasFracture: Bool
     private let hasGrips: Bool
     private let interbodyStiffnessScale: Double
+    /// Multiplier on the contact stiffness between bodies for this run (1 plain, 2 with cracking, more for fast hits).
+    package var contactStiffnessScale: Double { interbodyStiffnessScale }
     private let insertionEnabled: Bool
     private let surfaces: [ContactSurface]
     private let pairs: [Pair]
@@ -503,8 +514,12 @@ public struct AssemblySimulation: Sendable {
         }
         self.fractures = fractures
         contactWorkspaces = Array(repeating: TriangleContact.Workspace(), count: bodies.count)
+        contactHeatAdjacency = Array(repeating: nil, count: bodies.count)
+        meshVersion = Array(repeating: 0, count: bodies.count)
         hasFracture = fractures.contains { $0 != nil }
-        self.interbodyStiffnessScale = interbodyStiffnessScale ?? (hasFracture ? 2 : 1)
+        let baseScale = hasFracture ? 2.0 : 1.0
+        self.interbodyStiffnessScale = interbodyStiffnessScale
+            ?? max(baseScale, Self.fastHitStiffnessScale(bodies: bodies, fixed: scene.parts.map { $0.support?.isFixture == true }))
         self.insertionEnabled = insertionEnabled
         self.strikerPad = strikerPad
         let surfaces = bodies.map(ContactSurface.init)
@@ -536,6 +551,10 @@ public struct AssemblySimulation: Sendable {
                 step.grip = GripState(nodes: nodes, start: nodes.map { body.position[$0] })
             }
             return step
+        }
+        shearStrength = steps.map { step in
+            guard let model = step.history?.model else { return .infinity }
+            return model.flowStress(at: 0.5) / 3.0.squareRoot()
         }
         hasGrips = scene.parts.contains { $0.grip != nil }
         for (part, step) in zip(scene.parts, steps) where (step.grip?.nodes.count ?? 2) < 2 {
@@ -722,6 +741,48 @@ public struct AssemblySimulation: Sendable {
 
     private static let trianglePenalty = 120.0
 
+    /// Fast hits (2026-12-06): how much stiffer the contact between bodies must be so that a hit at the starting
+    /// closing speed overlaps by at most `fastHitOverlapTarget` of an edge. Slow scenes get 1 or less, so the old
+    /// stiffness (1, or 2 with cracking) stands and nothing changes for them.
+    ///
+    /// The contact pressure of a hit is about the impact pressure p = v·Z₁Z₂/(Z₁+Z₂), with Z = ρc the materials'
+    /// wave impedances. The penalty holds it at an overlap d with p ≈ 2500·E·s·d (ContactSurface: node stiffness
+    /// 1250·E per metre of tributary edge in each of the two passes), so d/h = p / (2500·E·s·h) for the softer
+    /// body's E and the shorter typical surface edge h. `fastHitCalibration` matches this to the measured overlap of
+    /// "Steel ball tears a copper plate" (5.8% at 500 m/s with s = 2). Capped at `fastHitScaleCap`.
+    package static func fastHitStiffnessScale(bodies: [Body], fixed: [Bool]) -> Double {
+        var scale = 0.0
+        for a in bodies.indices {
+            for b in bodies.indices where b > a {
+                let va = fixed[a] ? Point.zero : bodies[a].centerVelocity
+                let vb = fixed[b] ? Point.zero : bodies[b].centerVelocity
+                let speed = simd_length(va - vb)
+                guard speed > 0 else { continue }
+                scale = max(scale, predictedOverlap(bodies[a], bodies[b], speed: speed, scale: 1) / fastHitOverlapTarget)
+            }
+        }
+        return min(scale, fastHitScaleCap)
+    }
+
+    /// Predicted peak contact overlap (share of an edge) for two bodies meeting at `speed` with contact scale `scale`.
+    package static func predictedOverlap(_ a: Body, _ b: Body, speed: Double, scale: Double) -> Double {
+        let za = a.material.density * a.material.waveSpeed, zb = b.material.density * b.material.waveSpeed
+        let pressure = speed * za * zb / (za + zb)
+        let soft = min(a.material.young, b.material.young)
+        let edge = min(typicalSurfaceEdge(a), typicalSurfaceEdge(b))
+        guard soft > 0, edge > 0 else { return 0 }
+        return fastHitCalibration * pressure / (2500 * soft * scale * edge)
+    }
+
+    private static func typicalSurfaceEdge(_ body: Body) -> Double {
+        let lengths = body.mesh.boundary.map { simd_distance(body.mesh.reference[$0.a], body.mesh.reference[$0.b]) }.sorted()
+        return lengths.isEmpty ? 0 : lengths[lengths.count / 2]
+    }
+
+    package static let fastHitOverlapTarget = 0.015
+    package static let fastHitCalibration = 1.0
+    package static let fastHitScaleCap = 16.0
+
     private func interbodyPotential(part i: Int, fracture: MaterialFracture, position: [Point]) -> Double {
         var energy = 0.0
         for left in fracture.surfaces {
@@ -792,6 +853,8 @@ public struct AssemblySimulation: Sendable {
         // Keep the existing boundary penetration measurement as an independent
         // check against deep crossings spanning more than one target triangle.
         var domains: [ContactDomain] = []
+        var motions: [Int: ContactMotion] = [:]
+        var heat: [(part: Int, node: Int, energy: Double)] = []
         for i in steps.indices {
             let position = steps[i].nextPosition
             if let fracture = fractures[i] {
@@ -821,15 +884,31 @@ public struct AssemblySimulation: Sendable {
                 }
                 let contact = BoundaryContact(left: domains[a].surface, right: domains[b].surface,
                                               stiffnessScale: interbodyStiffnessScale)
+                var losses: ContactDissipation?
+                if dissipates(partPair.x, partPair.y) {
+                    for i in [partPair.x, partPair.y] where motions[i] == nil { motions[i] = contactMotion(i) }
+                    func side(_ domain: ContactDomain) -> ContactMotion {
+                        let whole = motions[domain.part]!
+                        guard let proxy = domain.proxy else { return whole }
+                        return ContactMotion(velocity: proxy.positions(whole.velocity), mass: proxy.nodes.map { whole.mass[$0] })
+                    }
+                    losses = contactDissipation(partPair.x, partPair.y, left: side(domains[a]), right: side(domains[b]))
+                }
                 let result = domains.withUnsafeMutableBufferPointer { buffer in
                     let left = buffer.baseAddress!.advanced(by: a), right = buffer.baseAddress!.advanced(by: b)
                     return contact.accumulate(left: left.pointee.position, right: right.pointee.position,
                                               leftBounds: leftBounds, rightBounds: rightBounds,
                                               leftForce: &left.pointee.force, rightForce: &right.pointee.force,
                                               leftExposed: left.pointee.proxy?.exposedEdges ?? [],
-                                              rightExposed: right.pointee.proxy?.exposedEdges ?? [])
+                                              rightExposed: right.pointee.proxy?.exposedEdges ?? [],
+                                              dissipation: losses)
                 }
                 energy.contact += result.energy
+                energy.contactLoss += result.dissipated
+                for item in result.heat {
+                    let domain = domains[item.leftSide ? a : b]
+                    heat.append((domain.part, domain.proxy.map { $0.nodes[item.node] } ?? item.node, item.energy))
+                }
                 if result.relativePenetration > penetration {
                     penetration = result.relativePenetration
                     deepest = SIMD4(partPair.x, pieces.x, partPair.y, pieces.y)
@@ -853,6 +932,7 @@ public struct AssemblySimulation: Sendable {
                 steps[domain.part].nextApplied = domain.force
             }
         }
+        for item in heat { depositContactHeat(part: item.part, node: item.node, energy: item.energy) }
 
     }
 
@@ -902,19 +982,89 @@ public struct AssemblySimulation: Sendable {
         return "Stopped: \(names) pushed into each other deeper than the app can trust (more than 10% of a triangle edge, contact overlap). This usually happens when one body is far softer or far more coarsely meshed than the one it hits. Try a real material for both, a finer mesh, or a slower speed."
     }
 
+    /// Friction coefficient between two bodies (typical dry sliding values, ContactFriction.swift) and the approach
+    /// damper share. Both are zero for a pair that should stay frictionless, and then the contact is exactly the old one.
+    private func dissipates(_ a: Int, _ b: Int) -> Bool { contactFriction(a, b) > 0 || Self.approachDamping > 0 }
+
+    private func contactFriction(_ a: Int, _ b: Int) -> Double {
+        Self.frictionOverride ?? ContactFriction.coefficient(scene.parts[a].material, scene.parts[b].material)
+    }
+
+    package nonisolated(unsafe) static var frictionOverride: Double?
+    package nonisolated(unsafe) static var approachDamping = 0.0
+    package nonisolated(unsafe) static var contactHeatOn = true
+
+    private func contactDissipation(_ a: Int, _ b: Int, left: ContactMotion, right: ContactMotion) -> ContactDissipation {
+        ContactDissipation(dt: dt, friction: contactFriction(a, b), damping: Self.approachDamping, left: left, right: right,
+                           shearLimit: min(shearStrength[a], shearStrength[b]))
+    }
+
+    /// Half-step velocities (the drift of this step over dt) and lumped masses of body `i`. A fixture never moves and
+    /// acts as infinitely heavy.
+    private func contactMotion(_ i: Int) -> ContactMotion {
+        let step = steps[i], start = step.body.position, end = step.nextPosition
+        guard start.count == end.count else {
+            return ContactMotion(velocity: Array(repeating: .zero, count: end.count), mass: Array(repeating: 1e30, count: end.count))
+        }
+        let rate = 1 / dt
+        let velocity = zip(start, end).map { rate * ($1 - $0) }
+        let mass = step.fixture || !step.clamped.isEmpty
+            ? step.body.mass.indices.map { step.fixture || step.clamped.contains($0) ? 1e30 : step.body.mass[$0] }
+            : step.body.mass
+        return ContactMotion(velocity: velocity, mass: mass)
+    }
+
+    /// Puts contact heat (J per metre of depth) into the elements around a surface node, shared equally, when the body
+    /// tracks temperature. Bodies without temperature only book the work (AssemblyEnergy.contactLoss).
+    private mutating func depositContactHeat(part: Int, node: Int, energy: Double) {
+        guard Self.contactHeatOn, energy > 0, steps[part].history?.thermalNext.isEmpty == false else { return }
+        let mesh = steps[part].body.mesh
+        if contactHeatAdjacency[part]?.nodes != mesh.reference.count || contactHeatAdjacency[part]?.elements != mesh.elements.count
+            || contactHeatAdjacency[part]?.version != meshVersion[part] {
+            var around = Array(repeating: [Int](), count: mesh.reference.count)
+            for (e, element) in mesh.elements.enumerated() {
+                around[element.a].append(e); around[element.b].append(e); around[element.c].append(e)
+            }
+            contactHeatAdjacency[part] = (mesh.reference.count, mesh.elements.count, meshVersion[part], around)
+        }
+        // Read the laws first so no copy of the history is alive while its temperatures are written.
+        let heated: [(element: Int, capacity: Double)] = contactHeatAdjacency[part]!.around[node].compactMap { e in
+            guard let law = steps[part].history?.model(for: e)?.softening, mesh.elements[e].area > 0 else { return nil }
+            return (e, law.density * law.specificHeat * mesh.elements[e].area)
+        }
+        guard !heated.isEmpty else { return }
+        let share = energy / Double(heated.count)
+        for (e, capacity) in heated { steps[part].history!.thermalNext[e].temperature += share / capacity }
+    }
+
     private mutating func intactContact(energy: inout AssemblyEnergy, penetration: inout Double, depth: inout Double,
                                         active: inout [SIMD2<Int>], normal: inout [SIMD2<Int>: Double], locations: inout [SIMD2<Int>: ContactLocation]) {
         let bounds = steps.indices.map { ContactBounds(surface: surfaces[$0], position: steps[$0].nextPosition) }
         let contacts = pairs
+        var motions: [Int: ContactMotion] = [:]
+        for pair in contacts where bounds[pair.a].intersects(bounds[pair.b]) && dissipates(pair.a, pair.b) {
+            for i in [pair.a, pair.b] where motions[i] == nil { motions[i] = contactMotion(i) }
+        }
+        var heat: [(part: Int, item: ContactHeat)] = []
+        var dissipation: [SIMD2<Int>: ContactDissipation] = [:]
+        for pair in contacts {
+            if let left = motions[pair.a], let right = motions[pair.b] {
+                dissipation[SIMD2(pair.a, pair.b)] = contactDissipation(pair.a, pair.b, left: left, right: right)
+            }
+        }
         steps.withUnsafeMutableBufferPointer { buffer in
             for pair in contacts where bounds[pair.a].intersects(bounds[pair.b]) {
                 // The two indices always differ, so the force buffers are disjoint.
                 let a = buffer.baseAddress!.advanced(by: pair.a)
                 let b = buffer.baseAddress!.advanced(by: pair.b)
+                let losses = dissipation[SIMD2(pair.a, pair.b)]
                 let result = pair.contact.accumulate(left: a.pointee.nextPosition, right: b.pointee.nextPosition,
                                                      leftBounds: bounds[pair.a], rightBounds: bounds[pair.b],
-                                                     leftForce: &a.pointee.nextApplied, rightForce: &b.pointee.nextApplied)
+                                                     leftForce: &a.pointee.nextApplied, rightForce: &b.pointee.nextApplied,
+                                                     dissipation: losses)
                 energy.contact += result.energy
+                energy.contactLoss += result.dissipated
+                for item in result.heat { heat.append((item.leftSide ? pair.a : pair.b, item)) }
                 penetration = max(penetration, result.relativePenetration)
                 depth = max(depth, result.penetration)
                 if result.penetration > 0 {
@@ -925,7 +1075,7 @@ public struct AssemblySimulation: Sendable {
                 }
             }
         }
-
+        for (part, item) in heat { depositContactHeat(part: part, node: item.node, energy: item.energy) }
     }
 
     // The pointers are valid for the synchronous dispatch and each iteration
@@ -947,6 +1097,7 @@ public struct AssemblySimulation: Sendable {
         guard initialIssue == nil, failure == nil, !steps.isEmpty, time < scene.duration else { return false }
         var locations: [SIMD2<Int>: ContactLocation] = [:]
         var trial = AssemblyEnergy(kinetic: 0, elastic: 0, contact: 0, connection: 0, hardening: 0, plastic: 0, fracture: 0)
+        trial.contactLoss = energy.contactLoss  // cumulative, like the viscous work; contacts add this step's loss
         work?.start()
         if hasGrips {
             for (i, part) in scene.parts.enumerated() {
@@ -1037,6 +1188,7 @@ public struct AssemblySimulation: Sendable {
                                                damage: nextFractures[i]!.tears ? steps[i].history?.thermalNext.map(\.tearMeasure) : nil,
                                                time: time + dt) : nil
                 if let split {
+                    meshVersion[i] += 1
                     beforeSplit.append((i, steps[i]))
                     contactWorkspaces[i].origin.removeAll()
                     let balance = steps[i].splitNodes(mesh: split.mesh, sources: split.sources, dt: dt)

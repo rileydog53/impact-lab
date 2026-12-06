@@ -102,6 +102,11 @@ package struct J2Model: Sendable {
         (yieldStress ?? 0) * alpha + (table?.storedEnergy(at: alpha) ?? 0.5 * hardening * alpha * alpha)
     }
 
+    /// Flow stress (Pa) at accumulated equivalent plastic strain `alpha`, at room temperature and the reference rate.
+    package func flowStress(at alpha: Double) -> Double {
+        table?.flowStress(at: alpha) ?? ((yieldStress ?? 0) + hardening * alpha)
+    }
+
     /// Modelled dissipation per reference volume (J/m³): initial yield × alpha, exactly the `dissipation` the
     /// time step books. Read-only display helper.
     package func dissipation(at alpha: Double) -> Double { (yieldStress ?? 0) * alpha }
