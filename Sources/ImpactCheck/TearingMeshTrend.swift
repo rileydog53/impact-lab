@@ -45,7 +45,7 @@ func tearingMeshTrend(arguments: [String]) throws {
 
     struct Row { var label = ""; var firstTear: Double?; var torn = 0; var large = 0; var fragments = 0; var slivers = 0
         var fracture = 0.0; var bulk = 0.0; var hottest = 0.0; var hottestFragment: Double?; var ledger = 0.0; var seconds = 0.0
-        var breach: Double?; var stopped: String?; var crushed = 0; var through: Double? }
+        var breach: Double?; var stopped: String?; var crushed = 0; var through: Double?; var blocked: Bool? }
 
     func run(_ scene: AssemblyScene, label: String, timeout: Double) throws -> Row {
         let clock = Date()
@@ -82,6 +82,23 @@ func tearingMeshTrend(arguments: [String]) throws {
             let travel = simd_normalize(plateCentre - start)
             let far = plate.map { simd_dot($0 - plateCentre, travel) }.max() ?? 0
             row.through = simd_dot(centre(ball) - plateCentre, travel) - far
+            // Stricter: is any triangle of the plate's largest piece still in front of the ball (ahead of its centre
+            // along the travel direction, within one ball radius sideways)? If so, the plate has bulged, not been
+            // punched through.
+            let body = s.body(0), ids = s.elementPieces(0)
+            var mass: [Int: Double] = [:]
+            for (e, t) in body.mesh.elements.enumerated() { mass[ids[e], default: 0] += t.area }
+            if let main = mass.max(by: { $0.value < $1.value })?.key {
+                let radius = ball.position.map { simd_distance($0, centre(ball)) }.max() ?? 0
+                let c = centre(ball)
+                row.blocked = body.mesh.elements.indices.contains { e in
+                    guard ids[e] == main else { return false }
+                    let t = body.mesh.elements[e]
+                    let m = (body.position[t.a] + body.position[t.b] + body.position[t.c]) / 3
+                    let along = simd_dot(m - c, travel), side = abs(simd_dot(m - c, Point(-travel.y, travel.x)))
+                    return along > 0 && side < radius
+                }
+            }
         }
         row.seconds = Date().timeIntervalSince(clock)
         return row
@@ -94,7 +111,8 @@ func tearingMeshTrend(arguments: [String]) throws {
                      r.label, tear, r.breach.map { String(format: ", breach %.1f µs", 1e6 * $0) } ?? "", r.torn, r.large, r.fragments,
                      r.slivers, r.fracture + r.bulk, r.fracture, r.bulk, r.hottest - 294, frag, 100 * r.ledger, r.seconds, r.stopped.map { " [\($0)]" } ?? "")
               + (r.crushed > 0 ? ", crushed closed faces (peak at once) \(r.crushed)" : "")
-              + (r.through.map { String(format: ", ball centre %@ the far face by %.1f mm", $0 > 0 ? "PAST" : "short of", 1e3 * abs($0)) } ?? ""))
+              + (r.through.map { String(format: ", ball centre %@ the far face by %.1f mm", $0 > 0 ? "PAST" : "short of", 1e3 * abs($0)) } ?? "")
+              + (r.blocked.map { $0 ? ", NOT THROUGH (main plate still in front of the ball)" : ", ball THROUGH (no main-plate material in front)" } ?? ""))
     }
 
     func trend(_ rows: [Row]) {
