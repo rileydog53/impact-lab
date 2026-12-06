@@ -10,6 +10,9 @@ The recovery plan started at checkpoint `15e8a6d`. The [original recovery cards]
 - [x] Card 7 — Build the Experimental Scenario Library
 - [ ] Card 6 — Prove the Complete Product Works
 
+## Order of work (Joseph, 2026-12-06)
+A+C bursting vessels with their example scenes (gas pocket meets tearing; tank, can, buried charge, punched plate) -> D faster runs -> B mesh-independent tearing.
+
 ## Next phase: ductile tearing (started 2026-12-05)
 
 **Goal.** Ductile metals tear and shed hot fragments when struck hard, instead of only denting.
