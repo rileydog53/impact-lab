@@ -18,8 +18,11 @@ permissions:
   issues: write
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # PRs: a newer push replaces the older run. Main, nightly and manual runs are never cancelled, because a docs-only
+  # push to main right after a merge was cancelling the merge's full suite (PR 101 never got its full run).
+  # Each non-PR run gets its own group so runs queue side by side instead of replacing each other.
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Picks where the full build runs: Joseph's Mac (label impactlab-mac) when it is online and free, else GitHub-hosted macOS.
