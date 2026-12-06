@@ -13,6 +13,8 @@ package struct AssemblyWork: Sendable {
     package var parallelSteps = 0
     var last: UInt64 = 0
 
+    package init() {}
+
     mutating func start() { last = Self.now }
     mutating func end(_ phase: WritableKeyPath<Self, UInt64>) {
         let time = Self.now
