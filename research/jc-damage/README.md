@@ -30,7 +30,7 @@ Papers print D3 two ways. Most write `exp(D3 η)` with a negative D3. Some write
 
 `source_type` is `primary paper` when the fit's own paper or report was read, and `secondary` when the values were read only as quoted by another paper. Where fits disagree, the row holds one and lists the others in `notes`. Fits were **not** averaged: the five constants of one fit only make sense together.
 
-Count: 1 sourced, 8 typical, 3 blank (12 rows). Updated 2026-12-06: 304 and 6061-T6 filled, commercially pure titanium added as a blank row.
+Count: 2 sourced, 7 typical, 3 blank (12 rows). Updated 2026-12-06: 304 and 6061-T6 filled, commercially pure titanium added as a blank row.
 
 ## A general caveat
 
@@ -38,7 +38,7 @@ The fracture constants are much less settled than the strength constants. Fits f
 
 ## Materials
 
-**Copper (OFHC).** Johnson and Cook (1985), the classic set. D1–D3 (0.54, 4.89, −3.03) were confirmed as quoted in a Los Alamos report (Thissell et al. 2002). D4 (0.014) and D5 (1.12) are the values the app already uses; no readable source printing them was found in this pass, so treat them as unchecked. The stock is assumed to match the Rockwell F 30 strength fit. The test types and ranges behind the 1985 fit were not re-read. Stress state: tension and shear. Confidence typical.
+**Copper (OFHC).** Johnson and Cook (1985), the classic set. D1–D3 (0.54, 4.89, −3.03) were confirmed as quoted in a Los Alamos report (Thissell et al. 2002). D4 (0.014) and D5 (1.12), the values the app already uses, were checked by Joseph on 2026-12-06 in the paper on the publisher's site (found with the site's AI assistant, then each number confirmed against the paper's table or text), together with D1–D3 and the reference rate of 1 /s. The paper prints D3 as negative in the form [D1 + D2 exp(D3 σ*)], σ* = mean stress / equivalent stress, the same form as this table. The stock is assumed to match the Rockwell F 30 strength fit. The test types and ranges behind the 1985 fit were not re-read. Stress state: tension and shear. Confidence sourced.
 
 **Structural steel (A36).** BLANK ROW, searched again 2026-12-06 with no readable set. No A36 damage calibration with readable numbers was found. The app currently borrows the Armco iron set (Johnson and Cook 1985), which is soft, very ductile iron rather than structural steel. A set for Q235, a related Chinese structural grade, exists but prints a D3 sign that contradicts its own text, so it was not used.
 
@@ -68,6 +68,5 @@ The fracture constants are much less settled than the strength constants. Fits f
 - The 7075-T6 abstract prints its constants in an impossible order.
 - The common 1045 set is nearly the 1985 4340 set.
 - The 5083 D4 is large compared with the alloy's almost rate-free strength.
-- Copper D4 and D5 are the app's values but were not confirmed in a readable source (searched again 2026-12-06).
 - The 6061-T6 set from Hong et al. (2023) disagrees with its own measured point by about 2×.
 - 304 fails at much higher strain (1.1–1.9) than the other steels here, even when notched.
