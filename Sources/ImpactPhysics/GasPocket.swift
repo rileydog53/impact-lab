@@ -516,7 +516,10 @@ struct GasPocketState: Sendable {
         refreshSlots(openFaces)
         let parts = totalVolume(position)
         let newVolume = parts.cavity + parts.cracks
-        guard parts.cavity > (breachTime == nil ? 0 : 0.25 * startVolume), newVolume.isFinite else {
+        // With the experimental opening rule, a wall loop folded under 25% of its start area after breach counts as gas gone.
+        // The default timed rule keeps the original test (bit-identical to before the opening rule existed).
+        let floor = breachTime != nil && settings.ventModel == .opening ? 0.25 * startVolume : 0
+        guard parts.cavity > floor, newVolume.isFinite else {
             // After a breach the wall may fly apart and the loop stop enclosing anything: the gas is gone.
             if breachTime != nil { vent(all: true); return true }
             return false
