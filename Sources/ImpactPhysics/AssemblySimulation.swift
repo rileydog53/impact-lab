@@ -478,12 +478,23 @@ public struct AssemblySimulation: Sendable {
                 bodies[i].velocity = bodies[i].mesh.reference.map { initialVelocity(i, $0) }
             }
         }
-        let fractures = zip(made, scene.parts).map { made, part in
-            part.fracture.map { MaterialFracture(body: made.body, settings: $0, layers: part.fractureLayers(layers: made.layers)) }
+        // Ductile tearing (new experiments only): a uniform metal body that bends for good may also open where its
+        // damage reaches 1. Off, this is exactly the old construction.
+        let tearing = scene.ductileTearingOn
+        func tears(_ part: AssemblyPart) -> Bool {
+            tearing && part.plasticity.response == .elastoplastic && part.bondedLayer == nil && part.shape != .round
+                && DuctileDamage.law(for: part.material) != nil && HeatSoftening.law(for: part.material) != nil
+        }
+        let fractures = zip(made, scene.parts).map { made, part -> MaterialFracture? in
+            if let settings = part.fracture {
+                return MaterialFracture(body: made.body, settings: settings, layers: part.fractureLayers(layers: made.layers),
+                                        tears: tears(part))
+            }
+            return tears(part) ? MaterialFracture(tearingBody: made.body) : nil
         }
         self.fractures = fractures
         contactWorkspaces = Array(repeating: TriangleContact.Workspace(), count: bodies.count)
-        hasFracture = scene.parts.contains { $0.fracture != nil }
+        hasFracture = fractures.contains { $0 != nil }
         self.interbodyStiffnessScale = interbodyStiffnessScale ?? (hasFracture ? 2 : 1)
         self.insertionEnabled = insertionEnabled
         self.strikerPad = strikerPad
@@ -494,7 +505,7 @@ public struct AssemblySimulation: Sendable {
             let heat = scene.heatSofteningOn
             func model(_ material: Material) -> J2Model {
                 let plain = part.plasticity.model(for: material)
-                return heat ? plain.softened(HeatSoftening.law(for: material)) : plain
+                return heat ? plain.softened(HeatSoftening.law(for: material)?.tearing(tears(part) ? DuctileDamage.law(for: material) : nil)) : plain
             }
             var elementJ2 = part.elementPlasticity(layers: made.layers)
             if heat, let layered = elementJ2 {
@@ -506,7 +517,7 @@ public struct AssemblySimulation: Sendable {
                     ? Array(repeating: model(body.material), count: body.mesh.elements.count) : nil)
             var step = BodyStep(body, j2: elementJ2 == nil && part.plasticity.response == .elastoplastic
                                     ? model(body.material) : nil,
-                                recordsTraction: part.fracture != nil, elementJ2: elementJ2)
+                                recordsTraction: part.fracture != nil || tears(part), elementJ2: elementJ2)
             if let support = part.support {
                 step.fixture = support.isFixture
                 if !support.isFixture { step.clamped = part.clampedNodes(body, support) }
@@ -1013,7 +1024,9 @@ public struct AssemblySimulation: Sendable {
                 let position = steps[i].nextPosition
                 let mesh = steps[i].body.mesh
                 let split = insertionEnabled
-                    ? nextFractures[i]!.insert(position: position, piola: steps[i].trialPiola, mesh: mesh) : nil
+                    ? nextFractures[i]!.insert(position: position, piola: steps[i].trialPiola, mesh: mesh,
+                                               damage: nextFractures[i]!.tears ? steps[i].history?.thermalNext.map(\.damage) : nil,
+                                               time: time + dt) : nil
                 if let split {
                     beforeSplit.append((i, steps[i]))
                     contactWorkspaces[i].origin.removeAll()

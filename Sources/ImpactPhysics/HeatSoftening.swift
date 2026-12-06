@@ -22,6 +22,20 @@ package struct HeatSoftening: Equatable, Sendable {
     package let specificHeat: Double           // J/(kg·K)
     /// Share of the table stress that always remains (guess, 3%), so a melted element is weak but the run goes on.
     package let strengthFloor: Double
+    /// Ductile tearing criterion (damage from plastic strain), or nil: then no damage is counted, to the bit.
+    package var ductile: DuctileDamage? = nil
+
+    /// Homologous temperature T* of the fit, clamped to 0…1.
+    package func homologous(_ temperature: Double) -> Double {
+        min(1, max(0, (temperature - referenceTemperature) / (meltingTemperature - referenceTemperature)))
+    }
+
+    /// The same law with a ductile tearing criterion added (nil leaves it unchanged).
+    package func tearing(_ damage: DuctileDamage?) -> HeatSoftening {
+        var copy = self
+        copy.ductile = damage
+        return copy
+    }
 
     package static let defaultReferenceRate = 1.0
     package static let defaultFloor = 0.03
@@ -50,6 +64,8 @@ package struct ThermalPoint: Equatable, Sendable {
     /// Plastic work kept in the metal (hardening) and turned into heat, per reference volume, J/m³.
     package var storedWork = 0.0
     package var heatWork = 0.0
+    /// Ductile damage (0 = sound, 1 = torn), counted only when the law has a tearing criterion.
+    package var damage = 0.0
     package init(temperature: Double) { self.temperature = temperature }
 }
 

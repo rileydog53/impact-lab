@@ -23,6 +23,9 @@ public struct MaterialFractureReading: Sendable {
     public internal(set) var dissipation = 0.0
     public internal(set) var peakSeedTractionError = 0.0
     public internal(set) var peakBulkTractionGap = 0.0
+    /// Faces opened by the ductile tearing criterion (element damage reached 1), and the time of the first one.
+    public internal(set) var tornEdges = 0
+    public internal(set) var firstTear: Double? = nil
     package var insertionBalance = InsertionBalance()
 }
 
@@ -212,6 +215,8 @@ package struct MaterialFracture: Sendable {
     private var cornerNodes: [Int]
     private(set) var surfaces: [FractureSurface] = []
     package private(set) var reading = MaterialFractureReading()
+    /// True when faces may also open by ductile damage (see `DuctileDamage`).
+    package let tears: Bool
 
     mutating func record(_ balance: InsertionBalance) { reading.insertionBalance.accumulate(balance) }
 
@@ -219,11 +224,19 @@ package struct MaterialFracture: Sendable {
         cornerNodes.indices.filter { cornerNodes[$0] == node }
     }
 
-    package init(body: Body, settings: MaterialFractureSettings, layers: Layers? = nil) {
+    /// A body that opens only where ductile damage reaches 1: no stress-based cracking, crack faces only as stiff as
+    /// the bulk penalty needs.
+    package init(tearingBody body: Body) {
+        self.init(body: body, settings: MaterialFractureSettings(), layers: nil, tears: true, ductileOnly: true)
+    }
+
+    package init(body: Body, settings: MaterialFractureSettings, layers: Layers? = nil, tears: Bool = false,
+                 ductileOnly: Bool = false) {
         let mesh = body.mesh
         young = body.material.young
         density = body.material.density
-        let strength = settings.resolvedStrength(young: young)
+        self.tears = tears
+        let strength = ductileOnly ? .infinity : settings.resolvedStrength(young: young)
         let toughness = settings.energy
         elementMaterials = layers == nil ? nil : body.elementMaterials
         contactYoung = elementMaterials?.map(\.young).max() ?? young
@@ -255,7 +268,7 @@ package struct MaterialFracture: Sendable {
                         // A face that can never open never adds crack stiffness to a node.
                         if law != nil { for corner in [left.a, left.b, right.a, right.b] { stiffnesses[corner] += 4 * length * stiffness } }
                     } else {
-                        let stiffness = max(30 * young / altitude, 2 * strength * strength / toughness)
+                        let stiffness = ductileOnly ? 30 * young / altitude : max(30 * young / altitude, 2 * strength * strength / toughness)
                         faces.append(Face(left: left, right: right, normal: normal, length: length, stiffness: stiffness,
                                           strength: strength, toughness: toughness, canOpen: true, isBond: false))
                         for corner in [left.a, left.b, right.a, right.b] { stiffnesses[corner] += 4 * length * stiffness }
@@ -310,17 +323,21 @@ package struct MaterialFracture: Sendable {
         return fans
     }
 
-    package mutating func insert(position: [Point], piola: [ElementPiola], mesh: Mesh) -> (mesh: Mesh, sources: [Int])? {
-        var pending: [(index: Int, traction: Point, bulkGap: Double)] = []
+    package mutating func insert(position: [Point], piola: [ElementPiola], mesh: Mesh, damage: [Double]? = nil,
+                                 time: Double = 0) -> (mesh: Mesh, sources: [Int])? {
+        var pending: [(index: Int, traction: Point, bulkGap: Double, torn: Bool)] = []
         let minimumSquared = minimumStrength * minimumStrength
+        let torn = tears ? damage.map { $0.map { $0 >= 1 } } : nil
+        let anyTorn = torn?.contains(true) ?? false
         // A cheap upper bound avoids projecting every face in weak elastic
         // waves. The remaining candidates are evaluated in fixed mesh order.
-        if !piola.contains(where: { simd_length_squared($0.x) + simd_length_squared($0.y) >= minimumSquared }) {
+        if !anyTorn && !piola.contains(where: { simd_length_squared($0.x) + simd_length_squared($0.y) >= minimumSquared }) {
             return nil
         }
         let patch = MaterialFracture.recoveredInsertionStress ? Self.recover(piola, weights: recovery) : []
         for (i, face) in faces.enumerated() where slots[i] < 0 && face.canOpen {
             let strengthSquared = face.strength * face.strength
+            let tearing = anyTorn && (torn![face.a] || torn![face.b])
             let left = piola[face.a].traction(face.normal), right = piola[face.b].traction(face.normal)
             var mean = 0.5 * (left + right)
             if MaterialFracture.recoveredInsertionStress {
@@ -330,7 +347,7 @@ package struct MaterialFracture: Sendable {
                 }
             }
             // Relative 1e-12 allowance absorbs roundoff from the recovery average.
-            guard simd_length_squared(mean) >= strengthSquared * (1 - 1e-12) else { continue }
+            guard tearing || simd_length_squared(mean) >= strengthSquared * (1 - 1e-12) else { continue }
             let direction = edge(face.left)
             let tangent = simd_normalize(position[direction.b] - position[direction.a])
             let normal = Point(tangent.y, -tangent.x)
@@ -338,7 +355,8 @@ package struct MaterialFracture: Sendable {
             // Opening and shear fracture are supported under noncompressive
             // normal traction. Matching-face closure is separately unilateral.
             guard traction.x >= 0 else { continue }
-            pending.append((i, traction, simd_distance(left, right) / face.strength))
+            let stressed = simd_length_squared(mean) >= strengthSquared * (1 - 1e-12)
+            pending.append((i, traction, stressed ? simd_distance(left, right) / face.strength : 0, !stressed))
         }
         guard !pending.isEmpty else { return nil }
         var cuts = Array(repeating: false, count: faces.count)
@@ -375,9 +393,21 @@ package struct MaterialFracture: Sendable {
         }
         for item in pending {
             let face = faces[item.index]
-            let law = InsertedLaw(traction: item.traction, energy: face.toughness, stiffness: face.stiffness)
-            let seed = law.evaluate(gap: .zero, previous: law.onset, closes: true)
-            reading.peakSeedTractionError = max(reading.peakSeedTractionError, simd_distance(seed.traction, item.traction) / face.strength)
+            let law: InsertedLaw
+            if item.torn {
+                // Ductile tear: the face carries the traction it had when the metal next to it failed (floored so
+                // the law is defined), and gives it up over a short guessed opening (`DuctileDamage.tearOpening`).
+                let floor = 1e-5 * young
+                let traction = simd_length(item.traction) >= floor ? item.traction : Point(floor, 0)
+                law = InsertedLaw(traction: traction, energy: 0.5 * simd_length(traction) * DuctileDamage.tearOpening,
+                                  stiffness: face.stiffness)
+                reading.tornEdges += 1
+                if reading.firstTear == nil { reading.firstTear = time }
+            } else {
+                law = InsertedLaw(traction: item.traction, energy: face.toughness, stiffness: face.stiffness)
+                let seed = law.evaluate(gap: .zero, previous: law.onset, closes: true)
+                reading.peakSeedTractionError = max(reading.peakSeedTractionError, simd_distance(seed.traction, item.traction) / face.strength)
+            }
             reading.peakBulkTractionGap = max(reading.peakBulkTractionGap, item.bulkGap)
             exposedCorners.insert(face.left.a)
             exposedCorners.insert(face.right.b)
