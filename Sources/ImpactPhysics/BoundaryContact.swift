@@ -144,7 +144,7 @@ struct ContactBounds {
     }
 }
 
-@inline(__always) private func cross(_ a: Point, _ b: Point) -> Double { a.x * b.y - a.y * b.x }
+@inline(__always) private func planarCross(_ a: Point, _ b: Point) -> Double { a.x * b.y - a.y * b.x }
 
 struct BoundaryContact: Sendable {
     private struct Hit {
@@ -280,8 +280,8 @@ struct BoundaryContact: Sendable {
                         // of equal and opposite forces on the edge's two ends removes it, so angular momentum is kept.
                         let pa = targetPosition[a], pb = targetPosition[b], edge = pb - pa
                         let across = Point(-edge.y, edge.x)
-                        let moment = cross(node - ((1 - f) * pa + f * pb), tangential)
-                        let lever = cross(pa - pb, across)
+                        let moment = planarCross(node - ((1 - f) * pa + f * pb), tangential)
+                        let lever = planarCross(pa - pb, across)
                         if lever != 0 {
                             let couple = (-moment / lever) * across
                             targetForce[a] += couple
