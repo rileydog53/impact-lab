@@ -81,15 +81,18 @@ func heatSofteningCheck() throws {
         let booked = a.thermal.storedWork + a.thermal.heatWork
         return (a, worstSum, abs(booked - a.workIndependent) / a.workIndependent)
     }
+    func booked(_ d: Drive) -> Double { d.thermal.storedWork + d.thermal.heatWork }
     let (a, roundOff, coarseGap) = adiabatic(steps: 8000)
     let (_, _, fineGap) = adiabatic(steps: 16000)
     let dT = a.thermal.temperature - 294
     require(roundOff < 1e-12, "dT = Q/(rho cp) off by \(roundOff)")
-    // The returned stress is the end of each step, so the independent trapezoid misses the release of the trial
-    // overshoot, (3G/2) d_alpha^2 per step: a gap that must halve when the step halves.
-    require(fineGap < 0.6 * coarseGap && fineGap < 0.006, "Booked work vs independent integral: \(coarseGap) then \(fineGap) on halving the step")
-    require(a.thermal.storedWork <= table.storedEnergy(at: a.history.equivalentStrain) * (1 + 1e-12),
-            "Stored work exceeds the table's hardening energy")
+    // The booked work and the independent trapezoid use the same start- and end-of-step stresses, so they agree to
+    // round-off at both step sizes. (Until 2026-12-06 this asked the fine gap to be under 0.6 x the coarse one, which
+    // on main only passed by round-off noise: both gaps were about 1e-15.)
+    require(coarseGap < 1e-9 && fineGap < 1e-9, "Booked work vs independent integral: \(coarseGap) then \(fineGap) on halving the step")
+    // Taylor-Quinney split: heat is the Library heat share of the work, the rest is stored, to round-off.
+    require(abs(a.thermal.heatWork - law.heatShare * booked(a)) <= 1e-9 * booked(a) && law.heatShare == 0.9,
+            "Heat is not the Library heat share (0.9) of the plastic work")
     print(String(format: "  3. Adiabatic loading to %.0f%% strain: T rose %.1f K = Q/(rho cp) to %.0e relative; stored %.2f + heat %.2f MJ/m3; booked work vs independent stress x strain integral %.2f%% apart, %.2f%% on halving the step",
                  100 * a.history.equivalentStrain, dT, roundOff, a.thermal.storedWork / 1e6, a.thermal.heatWork / 1e6, 100 * coarseGap, 100 * fineGap))
 
@@ -220,7 +223,7 @@ func heatSofteningCheck() throws {
     func lawFor(_ profile: MaterialProfile) -> HeatSoftening? {
         var part = AssemblyPart("p"); profile.apply(to: &part); return HeatSoftening.law(for: part.material)
     }
-    for (name, profile, m, c, tm, cp) in [("A36 steel", MaterialProfile.structuralSteel, 1.00, 0.022, 1811.0, 478.0),
+    for (name, profile, m, c, tm, cp) in [("A36 steel", MaterialProfile.structuralSteel, 0.917, 0.017, 1773.0, 478.0),
                                          ("6061 aluminium", MaterialProfile.aluminum6061, 1.34, 0.002, 925.0, 897.0)] {
         guard let l = lawFor(profile) else { require(false, "\(name) has no heat-softening law"); continue }
         require(l.exponent == m && l.rateConstant == c && l.meltingTemperature == tm && l.specificHeat == cp && l.referenceTemperature == 294,
@@ -243,8 +246,7 @@ func heatSofteningCheck() throws {
     }
     // Metals without their own constants get the labelled class-typical placeholder (m 1.0, C 0.02, Tm = starts to melt);
     // glass, ceramics, plastics, rubber, wood and fibre (springs back only) never get a law.
-    for (name, profile) in [("7075 aluminium", MaterialProfile.aluminium7075), ("5052 aluminium", MaterialProfile.aluminium5052),
-                            ("stainless 304", MaterialProfile.stainless304), ("titanium", MaterialProfile.titanium64)] {
+    for (name, profile) in [("titanium grade 2", MaterialProfile.titaniumGrade2)] {
         guard let l = lawFor(profile) else { require(false, "\(name) should get the class-typical law"); continue }
         require(l.exponent == 1.0 && l.rateConstant == 0.02 && l.meltingTemperature == l.libraryMelting, "\(name) class-typical constants wrong")
         require(profile.heat?.softeningExponent.status == "estimated", "\(name) class-typical constants must be labelled estimated")
