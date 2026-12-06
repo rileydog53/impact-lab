@@ -195,7 +195,7 @@ jobs:
         run: scripts/ci-checks.sh
       - name: Timings
         if: always()
-        run: '[ -f ci-out/timings.txt ] && cat ci-out/timings.txt >> "$GITHUB_STEP_SUMMARY" || true'
+        run: '[ -f ci-out/timings-sorted.txt ] && { echo "Check time, slowest first:"; echo; echo "    seconds  share  check"; cat ci-out/timings-sorted.txt; } >> "$GITHUB_STEP_SUMMARY" || true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

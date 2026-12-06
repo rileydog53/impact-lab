@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run every CI check, CI_PARALLEL at a time (default 1). Longest checks start first.
-# Each check writes its own log in ci-out/; timings go to ci-out/timings.txt. Exit 1 if any check fails.
+# Each check writes its own log in ci-out/; timings go to ci-out/timings.txt (one line per check, unsorted) and
+# ci-out/timings-sorted.txt (slowest first, with each check's share of the total). Exit 1 if any check fails.
 set -u
 N="${CI_PARALLEL:-1}"
 mkdir -p ci-out/status
@@ -39,11 +40,12 @@ CHECKS=(
 )
 run_one() {
   local name="${1%%|*}" cmd="${1#*|}"
-  local start=$(date +%s) status=0
+  local start=$SECONDS status=0
   bash -c "$cmd" > "ci-out/$name.log" 2>&1 || status=$?
-  echo "$cmd: $(( $(date +%s) - start )) s (exit $status)" >> ci-out/timings.txt
+  local took=$(( SECONDS - start ))
+  echo "$cmd: $took s (exit $status)" >> ci-out/timings.txt
   echo "$status" > "ci-out/status/$name"
-  echo "::group::$cmd (exit $status)"; tail -40 "ci-out/$name.log"; echo "::endgroup::"
+  echo "::group::$cmd (exit $status, $took s)"; tail -40 "ci-out/$name.log"; echo "::endgroup::"
 }
 # CI_TIER=quick (app-UI-only PRs): only the fast checks, a few minutes in all.
 if [ "${CI_TIER:-full}" = pr ]; then
@@ -74,9 +76,10 @@ for c in "${CHECKS[@]}"; do case "$c" in *"|"*) ;; *) echo "Check without id: $c
 est() {
   case "$1" in
     outline-fracture) echo 437;; bend-rig) echo 301;; locking) echo 179;; spall) echo 125;;
-    test-machine) echo 112;; legacy-replay) echo 110;; regression) echo 96;; supports-gravity) echo 56;;
-    real-lab-examples) echo 240;; lab-examples) echo 45;; scene-documents|taylor-trend) echo 16;; plasticity|plate-impact|metal-plate-vtk) echo 10;;
-    layered-bodies) echo 8;; heat-softening) echo 60;; contact-speed) echo 70;; ductile-tearing) echo 60;; assembly-replay) echo 6;; materials) echo 4;; bulk-viscosity) echo 2;; *) echo 5;;
+    test-machine) echo 112;; legacy-replay) echo 110;; regression) echo 96;;
+    real-lab-examples) echo 240;; pocket-fills) echo 520;; supports-gravity) echo 74;; ductile-tearing) echo 60;;
+    scene-documents) echo 30;; gas-pocket) echo 20;; lab-examples) echo 45;; taylor-trend) echo 28;; plasticity|plate-impact|metal-plate-vtk) echo 10;;
+    layered-bodies) echo 8;; heat-softening) echo 60;; contact-speed) echo 70;; assembly-replay) echo 6;; materials) echo 4;; bulk-viscosity) echo 2;; *) echo 5;;
   esac
 }
 SHARDS="${CI_SHARDS:-1}"; SHARD="${CI_SHARD:-1}"
@@ -92,11 +95,23 @@ if [ "$SHARDS" -gt 1 ]; then
   echo "Shard $SHARD of $SHARDS: about ${loads[$SHARD]} s of checks"
   CHECKS=("${mine[@]+"${mine[@]}"}")
 fi
+# Longest-first (estimates above), so one slow check never starts last and leaves a long tail when N > 1.
+# With N = 1 the order does not change the total; it just puts the slow checks (and their failures) first.
+CHECKS=($(for c in "${CHECKS[@]}"; do echo "$(est "${c%%|*}")	${c//[[:space:]]/§}"; done | sort -t'	' -k1,1nr -s | cut -f2-))
+for i in "${!CHECKS[@]}"; do CHECKS[$i]="${CHECKS[$i]//§/ }"; done
 echo "Tier ${CI_TIER:-full}: ${#CHECKS[@]} checks, $N at a time"
 for c in "${CHECKS[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$N" ]; do sleep 2; done
   run_one "$c" &
 done
 wait
+# Sorted timing summary: slowest first, each check's share of the summed check time.
+if [ -s ci-out/timings.txt ]; then
+  total=$(awk -F': ' '{split($NF,a," "); t+=a[1]} END{print t+0}' ci-out/timings.txt)
+  awk -F': ' -v total="$total" '{split($NF,a," "); printf "%6d s  %3.0f%%  %s\n", a[1], (total ? 100*a[1]/total : 0), $0}' ci-out/timings.txt \
+    | sort -rn -s > ci-out/timings-sorted.txt
+  echo "Check time, slowest first (sum of checks $total s, wall-clock with $N at a time is shorter if N > 1):"
+  head -8 ci-out/timings-sorted.txt
+fi
 fail=$(grep -lv '^0$' ci-out/status/* 2>/dev/null | wc -l | tr -d ' ')
 echo "$fail check(s) failed"; [ "$fail" -eq 0 ]
