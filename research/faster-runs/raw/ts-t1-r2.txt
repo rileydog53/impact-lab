@@ -1,0 +1,4 @@
+faster-runs bench: 1500 steps max, best of 3, 1 thread(s) per large body
+metal-plate-fine: 3870 triangles, 1500 steps, 371.3 µs/step, force loop 89.4 ns/triangle, hash 93c6f3c9aaa98168
+deep-bar-large: 35736 triangles, 1500 steps, 1159.3 µs/step, force loop 20.5 ns/triangle, hash 1ad36e0bd724c049
+three-point-bend: 3330 triangles, 1500 steps, 94.5 µs/step, force loop 18.0 ns/triangle, hash e426ed9434023c5d

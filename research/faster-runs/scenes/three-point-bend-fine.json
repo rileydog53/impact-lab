@@ -1,0 +1,81 @@
+{
+  "description": "Benchmark copy of docs/lab-examples/three-point-bend.json with the bar refined x7 instead of x4, for timing the threaded force loop on a large elastic body.",
+  "gravity": 9.80665,
+  "duration": 0.3,
+  "parts": [
+    {
+      "name": "Bar",
+      "size": [
+        0.3,
+        0.025
+      ],
+      "center": [
+        0,
+        0
+      ],
+      "refinement": "x7",
+      "material": {
+        "young": 10000000.0,
+        "density": 1000,
+        "poisson": 0
+      }
+    },
+    {
+      "name": "Left roller",
+      "shape": "round",
+      "size": [
+        0.025,
+        0.025
+      ],
+      "center": [
+        -0.13,
+        -0.02501
+      ],
+      "support": "fixed",
+      "material": {
+        "young": 10000000.0,
+        "density": 2000,
+        "poisson": 0.2
+      }
+    },
+    {
+      "name": "Right roller",
+      "shape": "round",
+      "size": [
+        0.025,
+        0.025
+      ],
+      "center": [
+        0.13,
+        -0.02501
+      ],
+      "support": "fixed",
+      "material": {
+        "young": 10000000.0,
+        "density": 2000,
+        "poisson": 0.2
+      }
+    },
+    {
+      "name": "Weight",
+      "size": [
+        0.03,
+        0.03
+      ],
+      "center": [
+        0,
+        0.0285
+      ],
+      "velocity": [
+        0,
+        -0.2
+      ],
+      "material": {
+        "young": 10000000.0,
+        "density": 3000,
+        "poisson": 0.25
+      }
+    }
+  ],
+  "monitor": "Bar"
+}

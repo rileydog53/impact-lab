@@ -1,0 +1,4 @@
+faster-runs bench: 20000 steps max, best of 5, 1 thread(s) per large body
+metal-plate-impact: 1926 triangles, 20000 steps, 133.7 µs/step, force loop 61.3 ns/triangle, hash d990165d4f176c0c
+generated-stack: 1848 triangles, 20000 steps, 239.6 µs/step, force loop 120.6 ns/triangle, hash d9bcf32f04869bf7
+three-point-bend: 3330 triangles, 20000 steps, 96.9 µs/step, force loop 17.4 ns/triangle, hash 4fe1248331f638b0

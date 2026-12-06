@@ -1,0 +1,3 @@
+metal-plate-impact: 1926 triangles, 20000 steps, 169.4 µs/step, force loop 79.9 ns/triangle, hash d990165d4f176c0c
+generated-stack: 1848 triangles, 20000 steps, 301.5 µs/step, force loop 153.8 ns/triangle, hash d9bcf32f04869bf7
+three-point-bend: 3330 triangles, 20000 steps, 128.8 µs/step, force loop 26.8 ns/triangle, hash 4fe1248331f638b0
