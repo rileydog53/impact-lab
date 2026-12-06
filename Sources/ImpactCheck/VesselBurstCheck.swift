@@ -57,3 +57,30 @@ func vesselBurstCheck(quick: Bool) throws {
     }
     print("Trend is reported, not asserted: the tearing rule is local, so breach time is expected to move with mesh size.")
 }
+
+/// `--vessel-variants`: diagnostic, never asserts. Runs the gas examples with each venting rule and with gas pushing on
+/// crack faces on or off, and prints how each run ends (finished, stopped at the time limit, or the solver's failure).
+func vesselVariantsDiag() throws {
+    for example in [VesselExample.tankBurst, .canBurst, .blockSplit] {
+        for (model, loading) in [(GasPocket.VentModel.timed, false), (.opening, false), (.timed, true), (.opening, true)] {
+            var scene = try example.scene()
+            scene.parts[0].gasPocket!.ventModel = model
+            scene.parts[0].gasPocket!.crackLoading = loading
+            let clock = Date()
+            var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
+            var ledger = 0.0, peakCrack = 0.0
+            while s.step() {
+                let e = s.energies
+                ledger = max(ledger, abs(e.total - s.initialEnergy) / (s.initialEnergy + e.pocketReleased))
+                peakCrack = max(peakCrack, s.gasPocketReading(0)?.crackVolume ?? 0)
+                if Date().timeIntervalSince(clock) > 90 { break }
+            }
+            let p = s.gasPocketReading(0)
+            print(String(format: "%@ | vent %@, gas on cracks %@ | t %.1f µs | %@ | breach %@, vent gap %@, gas in cracks up to %.3f mm², p now %.1f MPa, vented %.0f J/m | %d pieces | ledger %.1e | %.0f s",
+                         example.rawValue, model.rawValue, loading ? "on" : "off", s.time * 1e6, s.failure ?? "ran",
+                         p?.breachTime.map { String(format: "%.1f µs", $0 * 1e6) } ?? "none",
+                         p?.ventWidth.map { String(format: "%.3f mm", $0 * 1000) } ?? "n/a", peakCrack * 1e6,
+                         (p?.pressure ?? 0) / 1e6, p?.vented ?? 0, s.fractureReading(0)?.pieces ?? 1, ledger, Date().timeIntervalSince(clock)))
+        }
+    }
+}
