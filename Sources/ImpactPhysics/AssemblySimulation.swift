@@ -278,6 +278,9 @@ public struct AssemblySimulation: Sendable {
     /// Elements around each node, for putting contact heat into a body; rebuilt when the mesh changes.
     private var contactHeatAdjacency: [(nodes: Int, elements: Int, version: Int, around: [[Int]])?] = []
     private var meshVersion: [Int] = []
+    /// Shear flow strength of each body for the friction limit (Pa): flow stress at a worked-surface strain of 0.5,
+    /// over √3. Infinite for a body that never bends for good.
+    private var shearStrength: [Double] = []
     private let hasFracture: Bool
     private let hasGrips: Bool
     private let interbodyStiffnessScale: Double
@@ -541,6 +544,10 @@ public struct AssemblySimulation: Sendable {
                 step.grip = GripState(nodes: nodes, start: nodes.map { body.position[$0] })
             }
             return step
+        }
+        shearStrength = steps.map { step in
+            guard let model = step.history?.model else { return .infinity }
+            return model.flowStress(at: 0.5) / 3.0.squareRoot()
         }
         hasGrips = scene.parts.contains { $0.grip != nil }
         for (part, step) in zip(scene.parts, steps) where (step.grip?.nodes.count ?? 2) < 2 {
@@ -981,7 +988,8 @@ public struct AssemblySimulation: Sendable {
     package nonisolated(unsafe) static var contactHeatOn = true
 
     private func contactDissipation(_ a: Int, _ b: Int, left: ContactMotion, right: ContactMotion) -> ContactDissipation {
-        ContactDissipation(dt: dt, friction: contactFriction(a, b), damping: Self.approachDamping, left: left, right: right)
+        ContactDissipation(dt: dt, friction: contactFriction(a, b), damping: Self.approachDamping, left: left, right: right,
+                           shearLimit: min(shearStrength[a], shearStrength[b]))
     }
 
     /// Half-step velocities (the drift of this step over dt) and lumped masses of body `i`. A fixture never moves and

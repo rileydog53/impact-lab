@@ -57,6 +57,10 @@ struct ContactDissipation {
     let damping: Double
     let left: ContactMotion
     let right: ContactMotion
+    /// Highest sliding stress the softer body can carry (Pa): its shear flow strength. Past it the surface layer
+    /// shears instead of sliding, so friction stress never exceeds it (the "sticking friction" limit). Infinite when
+    /// neither body bends for good.
+    var shearLimit = Double.infinity
 }
 
 struct ContactSample {
@@ -78,6 +82,8 @@ struct ContactSurface: Sendable {
     let edges: [Edge]
     let nodes: [Int]
     let stiffness: [Double]
+    /// Length of surface each node stands for (half of each edge beside it), m.
+    let tributary: [Double]
 
     init(body: Body) {
         if let materials = body.elementMaterials {
@@ -101,14 +107,17 @@ struct ContactSurface: Sendable {
          boundaryModuli: [SIMD2<Int>: Double]? = nil) {
         self.edges = edges
         let nodes = Set(edges.flatMap { [$0.a, $0.b] }).sorted()
-        var lengths: [Int: Double] = [:]
+        var lengths: [Int: Double] = [:], plain: [Int: Double] = [:]
         for edge in sourceEdges ?? edges {
             var halfLength = 0.5 * simd_distance(reference[edge.a], reference[edge.b])
+            plain[edge.a, default: 0] += halfLength
+            plain[edge.b, default: 0] += halfLength
             if let boundaryModuli { halfLength *= boundaryModuli[SIMD2(edge.a, edge.b)] ?? young }
             lengths[edge.a, default: 0] += halfLength
             lengths[edge.b, default: 0] += halfLength
         }
         self.nodes = nodes
+        tributary = nodes.map { plain[$0, default: 0] }
         // The two passes each carry half the tributary-length quadrature.
         stiffness = nodes.map { 0.5 * lengths[$0, default: 0] * (boundaryModuli == nil ? young : 1) * 2500 }
     }
@@ -259,7 +268,8 @@ struct BoundaryContact: Sendable {
                     let speed = simd_length(sliding)
                     if speed > 0 {
                         let drag = min(ContactFriction.atSpeed(settings.friction, speed) * push,
-                                       Self.stickShare * reduced * speed / settings.dt)
+                                       Self.stickShare * reduced * speed / settings.dt,
+                                       0.5 * settings.shearLimit * source.tributary[i])
                         force -= (drag / speed) * sliding
                         lost += drag * speed * settings.dt
                     }
