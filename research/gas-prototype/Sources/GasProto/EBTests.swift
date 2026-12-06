@@ -10,6 +10,11 @@ import Foundation
 //             pressure and density behind it, within 1% of the exact jump conditions; pressure in the
 //             cut cells along the wall within 2% (cut cells are first order).
 
+/// Diagnostic only: EB_UNSPLIT=1 runs the stage 2 tests with the stage 3 unsplit update.
+func ebDiagMode(_ s: EB2D) {
+    if ProcessInfo.processInfo.environment["EB_UNSPLIT"] != nil { s.unsplit = true }
+}
+
 func printGuardsEB(_ s: EB2D) {
     print("  positivity guard: slope fallbacks \(s.slopeFallbacks), floor clamps \(s.floorClamps)  (steps \(s.steps))")
 }
@@ -46,6 +51,7 @@ func testEBBox() {
     let n = 128, h = 1.0 / Double(n)
     let solids = ebBoxSolids()
     let s = EB2D(nx: n, ny: n, dx: h, dy: h, gamma: gammaAir, solids: solids)
+    ebDiagMode(s)
     s.bcLeft = .wall; s.bcRight = .wall; s.bcBottom = .wall; s.bcTop = .wall
     print("  grid \(n) x \(n) on [0,1]^2; block: square of side 0.3 turned 30 degrees; wedge in the lower right corner")
     printGeometryEB(s)
@@ -61,6 +67,7 @@ func testEBBox() {
 
     // 1) Still gas must stay still next to the sloped walls.
     let still = EB2D(nx: n, ny: n, dx: h, dy: h, gamma: gammaAir, solids: solids)
+    ebDiagMode(still)
     still.bcLeft = .wall; still.bcRight = .wall; still.bcBottom = .wall; still.bcTop = .wall
     still.run(to: 1e9, maxSteps: 200)
     var vmax = 0.0, dpmax = 0.0
@@ -102,6 +109,7 @@ func testEBBox() {
 
     // 3) For contrast only (no pass/fail): the same run without merging small cells, at the same dt.
     let raw = EB2D(nx: n, ny: n, dx: h, dy: h, gamma: gammaAir, solids: solids, merge: false)
+    ebDiagMode(raw)
     raw.bcLeft = .wall; raw.bcRight = .wall; raw.bcBottom = .wall; raw.bcTop = .wall
     setBump(raw)
     let dtFixed = 0.8 * h / (1.18 * 2.2) / s.geomFactor
@@ -150,6 +158,7 @@ func testEBWedge() {
     }
     let n = 400, h = 1.0 / Double(n)
     let s = EB2D(nx: n, ny: n, dx: h, dy: h, gamma: g, solids: [solid])
+    ebDiagMode(s)
     s.bcLeft = .exact; s.bcRight = .exact; s.bcBottom = .exact; s.bcTop = .exact
     s.exact = exactState
     print("  grid \(n) x \(n) on [0,1]^2; outer edges take the exact answer (so only the wall and the interior are being tested)")

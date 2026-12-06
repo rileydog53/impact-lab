@@ -142,6 +142,31 @@ final class EB2D {
     var time = 0.0, steps = 0
     var slopeFallbacks = 0, floorClamps = 0
 
+    // Stage 3: one moving rigid body (translation only, along moveDir). Only its front edge
+    // (frontA -> frontB, the face that meets the gas) is wetted; its other edges must lie against
+    // fixed solids. The front face's normal must be moveDir (a flat piston face).
+    private(set) var fixedSolids: [ConvexPolygon] = []
+    private(set) var body: ConvexPolygon?
+    private(set) var frontA = Pt(x: 0, y: 0), frontB = Pt(x: 0, y: 0)
+    private(set) var moveDir = Pt(x: 1, y: 0)
+    /// Body speed along moveDir during the current step (set by the coupling before step()).
+    var bodyVh = 0.0
+    /// true: the moving face pushes on the gas inside each sweep (per-sweep piston pressure);
+    /// the coupling then adds only the difference to the body's impulse. false: the face is
+    /// silent in the sweeps and the coupling applies the body's whole impulse afterwards.
+    var frontInSweeps = true
+    /// Unsplit update (stage 3): both directions' fluxes and the wall pressures come from the same
+    /// start-of-step state and are applied together, with the wall pressure from the gas speed along the
+    /// wall's true normal. False = the stage 2 split sweeps (x then y, alternating). See STAGE3.md.
+    var unsplit = false
+    private var dr0: [Double] = [], dm0: [Double] = [], dn0: [Double] = [], de0: [Double] = []
+    /// Impulse (per unit depth) the gas pushed onto the moving face during the last step, in x and y.
+    private(set) var sweepImpulseX = 0.0, sweepImpulseY = 0.0
+    var flen: [Double]                 // length of the front face inside each cell
+    private var wmx: [Double], wmy: [Double], pwm: [Double]
+    private var forced = Set<Int>()    // cells that must join a group this step (newly uncovered)
+    var vanishedTransfers = 0, newCells = 0
+
     // Extensive (kappa * U) work arrays.
     private var xr: [Double], xm: [Double], xn: [Double], xe: [Double]
     private var pw: [Double]
@@ -162,6 +187,7 @@ final class EB2D {
         ay = Array(repeating: 1, count: nx * (ny + 1))
         wallX = Array(repeating: 0, count: n); wallY = Array(repeating: 0, count: n)
         xr = Array(repeating: 0, count: n); xm = xr; xn = xr; xe = xr; pw = xr
+        flen = xr; wmx = xr; wmy = xr; pwm = xr
         let cap = max(nx, ny) + 4
         lr = Array(repeating: 0, count: cap); lu = lr; lv = lr; lp = lr; lk = lr; la = lr
         wLr = lr; wLu = lr; wLv = lr; wLp = lr; wRr = lr; wRu = lr; wRv = lr; wRp = lr
@@ -174,17 +200,30 @@ final class EB2D {
     }
 
     private func buildGeometry(_ solids: [ConvexPolygon]) {
+        fixedSolids = solids
+        updateGeometry(i0: 0, i1: nx - 1, j0: 0, j1: ny - 1)
+        buildGroups()
+    }
+
+    /// All solid polygons at their current positions (fixed ones plus the moving body, if any).
+    private var currentSolids: [ConvexPolygon] { body.map { fixedSolids + [$0] } ?? fixedSolids }
+
+    /// Recompute fractions, apertures and wall pieces for cells i0...i1, j0...j1 (clamped to the grid).
+    func updateGeometry(i0: Int, i1: Int, j0: Int, j1: Int) {
+        let i0 = max(0, i0), i1 = min(nx - 1, i1), j0 = max(0, j0), j1 = min(ny - 1, j1)
+        if i1 < i0 || j1 < j0 { return }
+        let solids = currentSolids
         let cellArea = dx * dy
-        for j in 0..<ny {
-            for i in 0..<nx {
+        for j in j0...j1 {
+            for i in i0...i1 {
                 let x0 = Double(i) * dx, y0 = Double(j) * dy
                 var covered = 0.0
                 for s in solids { covered += s.clipArea(x0: x0, y0: y0, x1: x0 + dx, y1: y0 + dy) }
                 kappa[i + nx * j] = snap(1 - covered / cellArea)
             }
         }
-        for j in 0..<ny {
-            for f in 0...nx {
+        for j in j0...j1 {
+            for f in i0...(i1 + 1) {
                 let x = Double(f) * dx
                 var c = 0.0
                 for s in solids { c += s.clipSegment(Pt(x: x, y: Double(j) * dy), Pt(x: x, y: Double(j + 1) * dy)) }
@@ -195,8 +234,8 @@ final class EB2D {
                 ax[f + (nx + 1) * j] = a
             }
         }
-        for f in 0...ny {
-            for i in 0..<nx {
+        for f in j0...(j1 + 1) {
+            for i in i0...i1 {
                 let y = Double(f) * dy
                 var c = 0.0
                 for s in solids { c += s.clipSegment(Pt(x: Double(i) * dx, y: y), Pt(x: Double(i + 1) * dx, y: y)) }
@@ -206,22 +245,59 @@ final class EB2D {
                 ay[i + nx * f] = a
             }
         }
-        for j in 0..<ny {
-            for i in 0..<nx {
+        // Wall pieces (cells next to the region too, since their shared faces may have changed).
+        let wi0 = max(0, i0 - 1), wi1 = min(nx - 1, i1 + 1), wj0 = max(0, j0 - 1), wj1 = min(ny - 1, j1 + 1)
+        for j in wj0...wj1 {
+            for i in wi0...wi1 {
                 let k = i + nx * j
-                guard kappa[k] > 0 else { continue }
+                wmx[k] = 0; wmy[k] = 0; flen[k] = 0
+                guard kappa[k] > 0 else { wallX[k] = 0; wallY[k] = 0; continue }
                 wallX[k] = (ax[i + (nx + 1) * j] - ax[i + 1 + (nx + 1) * j]) / dx
                 wallY[k] = (ay[i + nx * j] - ay[i + nx * (j + 1)]) / dy
-                if kappa[k] < 1 { minKappa = min(minKappa, kappa[k]) }
             }
         }
-        // Outer domain edges are not "wall pieces inside a cell": the divergence-theorem wall vector
-        // above treats an open outer face like an interior face, which is right because the outer
-        // boundary flux is applied through that face.
-        buildGroups()
+        if body != nil {
+            // Front-face length in each cell. A piece lying on a grid line, or in a cell whose fluid
+            // fraction snapped to zero, goes to the open cell whose closed faces hold it, so the face is
+            // counted exactly once and always where the cell's own wall pieces say it is.
+            let tol = 1e-10 * min(dx, dy), shift = 1e-7 * min(dx, dy)
+            func cellAt(_ p: Pt) -> Int {
+                let a = Int(floor(p.x / dx)), b = Int(floor(p.y / dy))
+                return (a >= 0 && a < nx && b >= 0 && b < ny) ? a + nx * b : -1
+            }
+            func clip(_ k: Int) -> (length: Double, p: Pt, q: Pt) {
+                let x0 = Double(k % nx) * dx, y0 = Double(k / nx) * dy
+                return segmentClipInRect(frontA, frontB, x0: x0, y0: y0, x1: x0 + dx, y1: y0 + dy)
+            }
+            for j in wj0...wj1 {
+                for i in wi0...wi1 {
+                    let k = i + nx * j
+                    let c = clip(k)
+                    guard c.length > 1e-12 * dx else { continue }
+                    let x0 = Double(i) * dx, y0 = Double(j) * dy
+                    let onEdge = (abs(c.p.x - x0) < tol && abs(c.q.x - x0) < tol) || (abs(c.p.x - x0 - dx) < tol && abs(c.q.x - x0 - dx) < tol)
+                        || (abs(c.p.y - y0) < tol && abs(c.q.y - y0) < tol) || (abs(c.p.y - y0 - dy) < tol && abs(c.q.y - y0 - dy) < tol)
+                    if kappa[k] > 0 && !onEdge { flen[k] += c.length; continue }
+                    let m = Pt(x: 0.5 * (c.p.x + c.q.x), y: 0.5 * (c.p.y + c.q.y))
+                    var owner = cellAt(Pt(x: m.x + shift * moveDir.x, y: m.y + shift * moveDir.y))
+                    if owner < 0 || kappa[owner] == 0 { owner = cellAt(Pt(x: m.x - shift * moveDir.x, y: m.y - shift * moveDir.y)) }
+                    guard owner >= 0, kappa[owner] > 0 else { continue }
+                    if owner == k || (kappa[k] == 0 && clip(owner).length <= 1e-12 * dx) { flen[owner] += c.length }
+                }
+            }
+            for j in wj0...wj1 {
+                for i in wi0...wi1 {
+                    let k = i + nx * j
+                    wmx[k] = flen[k] * moveDir.x / dy     // in aperture units for the x-sweep
+                    wmy[k] = flen[k] * moveDir.y / dx
+                }
+            }
+        }
+        minKappa = 1
+        for k in 0..<(nx * ny) where kappa[k] > 0 && kappa[k] < 1 { minKappa = min(minKappa, kappa[k]) }
     }
 
-    private func buildGroups() {
+    func buildGroups() {
         let n = nx * ny
         var parent = Array(0..<n)
         func find(_ a: Int) -> Int {
@@ -242,13 +318,15 @@ final class EB2D {
         }
         var isSmall = Array(repeating: false, count: n)
         smallCells = 0
-        for k in 0..<n where kappa[k] > 0 && kappa[k] < smallThreshold {
+        for k in 0..<n where kappa[k] > 0 && (kappa[k] < smallThreshold || forced.contains(k)) {
             isSmall[k] = true; smallCells += 1
         }
-        if mergeSmallCells {
-            for k in 0..<n where isSmall[k] {
+        if mergeSmallCells || !forced.isEmpty {
+            for k in 0..<n where isSmall[k] && (mergeSmallCells || forced.contains(k)) {
+                // A newly uncovered cell holds nothing yet, so it links to a cell that does.
                 var best = -1, bk = -1.0
-                for m in neighbours(k) where kappa[m] > bk { bk = kappa[m]; best = m }
+                for m in neighbours(k) where kappa[m] > bk && !(forced.contains(k) && forced.contains(m)) { bk = kappa[m]; best = m }
+                if best < 0 { for m in neighbours(k) where kappa[m] > bk { bk = kappa[m]; best = m } }
                 if best >= 0 { union(k, best) }
             }
             // Groups still under the threshold link again to the fullest cell next to any member.
@@ -294,6 +372,8 @@ final class EB2D {
     }
 
     // MARK: state access
+
+    func setAllWalls() { bcLeft = .wall; bcRight = .wall; bcBottom = .wall; bcTop = .wall }
 
     func setPrimitive(_ i: Int, _ j: Int, rho r: Double, u: Double, v: Double, p: Double) {
         let k = i + nx * j
@@ -345,11 +425,24 @@ final class EB2D {
             let c = (gamma * p / r).squareRoot()
             sx = max(sx, abs(u) + c); sy = max(sy, abs(v) + c)
         }
+        if unsplit { return cfl / (sx / dx + sy / dy) / geomFactor }   // both directions act at once
         return cfl * min(dx / sx, dy / sy) / geomFactor
     }
 
     func step(_ dt: Double) {
-        if steps % 2 == 0 { sweep(x: true, dt); sweep(x: false, dt) } else { sweep(x: false, dt); sweep(x: true, dt) }
+        sweepImpulseX = 0; sweepImpulseY = 0
+        if unsplit {
+            let n = nx * ny
+            if dr0.count != n { dr0 = .init(repeating: 0, count: n); dm0 = dr0; dn0 = dr0; de0 = dr0 }
+            sweep(x: true, dt, finish: false)
+            for k in 0..<n where kappa[k] > 0 {
+                let w = kappa[k]
+                dr0[k] = xr[k] - w * rho[k]; dm0[k] = xm[k] - w * mx[k]; dn0[k] = xn[k] - w * my[k]; de0[k] = xe[k] - w * en[k]
+            }
+            sweep(x: false, dt, finish: false)
+            for k in 0..<n where kappa[k] > 0 { xr[k] += dr0[k]; xm[k] += dm0[k]; xn[k] += dn0[k]; xe[k] += de0[k] }
+            finishAmounts()
+        } else if steps % 2 == 0 { sweep(x: true, dt); sweep(x: false, dt) } else { sweep(x: false, dt); sweep(x: true, dt) }
         time += dt; steps += 1
     }
 
@@ -368,20 +461,40 @@ final class EB2D {
 
     // MARK: sweep
 
-    private func sweep(x isX: Bool, _ dt: Double) {
+    private func sweep(x isX: Bool, _ dt: Double, finish: Bool = true) {
         let g = gamma
         // Wall pressure in every cell that holds a wall piece, from the start-of-sweep state.
+        let dSweep = isX ? moveDir.x : moveDir.y
         for k in 0..<(nx * ny) where kappa[k] > 0 {
-            let wx = wallX[k], wy = wallY[k]
-            let need = isX ? wx != 0 : wy != 0
-            if !need { continue }
+            let wm = isX ? wmx[k] : wmy[k]
+            let wf = (isX ? wallX[k] * dx : wallY[k] * dy) - wm     // fixed part of the wall piece
+            if wf == 0 && wm == 0 { continue }
             let r = rho[k], u = mx[k] / r, v = my[k] / r
-            let p = (g - 1) * (en[k] - 0.5 * r * (u * u + v * v))
-            // Speed into the wall piece as this sweep sees it: the sweep-direction velocity, signed
-            // toward the solid. (A first version used the full 3D-normal speed u.n in both sweeps;
-            // that over-pushed and cooled the gas at sloped walls: plateau 1.7% low at 30 degrees.)
-            let un = isX ? (wx > 0 ? u : -u) : (wy > 0 ? v : -v)
-            pw[k] = pistonPressure(PrimState(rho: r, u: un, p: max(p, pFloor)), wallU: 0, gamma: g).p
+            let p = max((g - 1) * (en[k] - 0.5 * r * (u * u + v * v)), pFloor)
+            let us = isX ? u : v
+            // Speed into the wall piece. Split sweeps (stage 2): the sweep-direction velocity, signed toward
+            // the solid (a first version used the full normal speed u.n in both split sweeps; that
+            // over-pushed at sloped walls, plateau 1.7% low at 30 degrees). Unsplit (stage 3): the full
+            // normal speed u.n, the same in both directions, since both use the start-of-step state.
+            if wf != 0 {
+                var toward = wf > 0 ? us : -us
+                if unsplit {
+                    let wx = (wallX[k] * dx - wmx[k]) * dy, wy = (wallY[k] * dy - wmy[k]) * dx
+                    let len = (wx * wx + wy * wy).squareRoot()
+                    toward = (u * wx + v * wy) / len
+                }
+                pw[k] = pistonPressure(PrimState(rho: r, u: toward, p: p), wallU: 0, gamma: g).p
+            }
+            if wm != 0 {
+                let sg = wm > 0 ? 1.0 : -1.0
+                if !frontInSweeps {
+                    pwm[k] = 0
+                } else if unsplit {
+                    pwm[k] = pistonPressure(PrimState(rho: r, u: u * moveDir.x + v * moveDir.y, p: p), wallU: bodyVh, gamma: g).p
+                } else {
+                    pwm[k] = pistonPressure(PrimState(rho: r, u: sg * us, p: p), wallU: sg * bodyVh * dSweep, gamma: g).p
+                }
+            }
         }
         let n = isX ? nx : ny
         let lines = isX ? ny : nx
@@ -466,16 +579,30 @@ final class EB2D {
                 let aL = la[c - 1], aR = la[c]
                 let r = lr[c], un = lu[c], ut = lv[c]
                 let e = lp[c] / (g - 1) + 0.5 * r * (un * un + ut * ut)
-                var wallF = 0.0
-                if aL != aR { wallF = pw[k] * (aL - aR) }
+                var wallF = 0.0, wallW = 0.0
+                let wm = isX ? wmx[k] : wmy[k]
+                let wf = (aL - aR) - wm
+                if wf != 0 { wallF = pw[k] * wf }
+                if wm != 0 {
+                    let fm = pwm[k] * wm
+                    wallF += fm
+                    wallW = fm * bodyVh * dSweep            // work done by the moving face on the gas
+                    let imp = fm * (isX ? dy : dx) * dt     // impulse on the body, per unit depth
+                    if isX { sweepImpulseX += imp } else { sweepImpulseY += imp }
+                }
                 xr[k] = kap * r - s * (aR * f0[c] - aL * f0[c - 1])
                 let nNew = kap * r * un - s * (aR * f1[c] - aL * f1[c - 1] + wallF)
                 let tNew = kap * r * ut - s * (aR * f2[c] - aL * f2[c - 1])
-                xe[k] = kap * e - s * (aR * f3[c] - aL * f3[c - 1])
+                xe[k] = kap * e - s * (aR * f3[c] - aL * f3[c - 1] + wallW)
                 if isX { xm[k] = nNew; xn[k] = tNew } else { xn[k] = nNew; xm[k] = tNew }
             }
         }
-        // Back to per-volume averages: small-cell groups share one state.
+        if finish { finishAmounts() }
+    }
+
+    /// New extensive amounts (xr, xm, xn, xe) back to per-volume averages; small-cell groups share one state.
+    private func finishAmounts() {
+        let g = gamma
         var grouped = [Bool](repeating: false, count: nx * ny)
         for grp in groups {
             var sr = 0.0, sm = 0.0, sn = 0.0, se = 0.0, sk = 0.0
@@ -491,6 +618,102 @@ final class EB2D {
             let kin = 0.5 * (mx[k] * mx[k] + my[k] * my[k]) / rho[k]
             if (g - 1) * (en[k] - kin) <= pFloor { floorClamps += 1; en[k] = kin + pFloor / (g - 1) }
         }
+    }
+
+    // MARK: moving body
+
+    /// Add the moving body. `shape` is its polygon at zero displacement; frontA -> frontB is its wetted
+    /// face. The gas sits on the -dir side of that face, so the gas pushes the body along +dir.
+    /// Rebuilds all geometry.
+    func setBody(shape: ConvexPolygon, frontA a: Pt, frontB b: Pt, dir: Pt) {
+        let l = (dir.x * dir.x + dir.y * dir.y).squareRoot()
+        moveDir = Pt(x: dir.x / l, y: dir.y / l)
+        body = shape; frontA = a; frontB = b
+        bodyShape0 = shape; frontA0 = a; frontB0 = b; bodyS = 0
+        updateGeometry(i0: 0, i1: nx - 1, j0: 0, j1: ny - 1)
+        buildGroups()
+    }
+    private var bodyShape0 = ConvexPolygon(v: []), frontA0 = Pt(x: 0, y: 0), frontB0 = Pt(x: 0, y: 0)
+    private(set) var bodyS = 0.0
+
+    /// Front-face cells and their share of the face (by length inside the cell).
+    func frontCells() -> [(Int, Double)] {
+        var out: [(Int, Double)] = []
+        var tot = 0.0
+        for k in 0..<(nx * ny) where flen[k] > 0 { out.append((k, flen[k])); tot += flen[k] }
+        return out.map { ($0.0, $0.1 / tot) }
+    }
+
+    /// Hand the gas an extra impulse dJ along moveDir (per unit depth) on the front face, with the
+    /// matching work dJ * vHalf, spread over the front cells by face length. Conservative bookkeeping:
+    /// the caller gives the body the opposite impulse.
+    func applyFrontImpulse(_ dJ: Double, vHalf: Double) {
+        let a = dx * dy
+        for (k, share) in frontCells() {
+            let w = kappa[k] * a
+            mx[k] -= dJ * share * moveDir.x / w
+            my[k] -= dJ * share * moveDir.y / w
+            en[k] -= dJ * share * vHalf / w
+        }
+        equalizeGroups()
+    }
+
+    /// Move the body by ds along moveDir and remap the gas conservatively onto the new cut cells.
+    func moveBody(by ds: Double) {
+        let n = nx * ny
+        bodyS += ds
+        let off = Pt(x: bodyS * moveDir.x, y: bodyS * moveDir.y)
+        // Cells that can change: around the front face, before and after the move.
+        let xs = [frontA.x, frontB.x, frontA0.x + off.x, frontB0.x + off.x]
+        let ys = [frontA.y, frontB.y, frontA0.y + off.y, frontB0.y + off.y]
+        let i0 = Int(floor(xs.min()! / dx)) - 2, i1 = Int(floor(xs.max()! / dx)) + 2
+        let j0 = Int(floor(ys.min()! / dy)) - 2, j1 = Int(floor(ys.max()! / dy)) + 2
+        let ci0 = max(0, i0), ci1 = min(nx - 1, i1), cj0 = max(0, j0), cj1 = min(ny - 1, j1)
+        // Amounts (kappa * U) and old fractions in the region.
+        var old: [Int: (Double, Double, Double, Double, Double)] = [:]
+        for j in cj0...cj1 { for i in ci0...ci1 {
+            let k = i + nx * j, w = kappa[k]
+            old[k] = (w, w * rho[k], w * mx[k], w * my[k], w * en[k])
+        } }
+        body = ConvexPolygon(v: bodyShape0.v.map { Pt(x: $0.x + off.x, y: $0.y + off.y) })
+        frontA = Pt(x: frontA0.x + off.x, y: frontA0.y + off.y)
+        frontB = Pt(x: frontB0.x + off.x, y: frontB0.y + off.y)
+        updateGeometry(i0: i0, i1: i1, j0: j0, j1: j1)
+        forced.removeAll()
+        var gain: [Int: (Double, Double, Double, Double)] = [:]
+        for (k, o) in old {
+            let w = kappa[k]
+            if o.0 > 0 && w == 0 {
+                // Swallowed by the advancing face: hand everything to the fullest open neighbour.
+                let i = k % nx, j = k / nx
+                var best = -1, bk = 0.0
+                for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)] {
+                    let a = i + di, b = j + dj
+                    if a >= 0 && a < nx && b >= 0 && b < ny && kappa[a + nx * b] > bk { bk = kappa[a + nx * b]; best = a + nx * b }
+                }
+                precondition(best >= 0, "swallowed cell has no open neighbour (body moved too far in one step)")
+                let gsum = gain[best] ?? (0, 0, 0, 0)
+                gain[best] = (gsum.0 + o.1, gsum.1 + o.2, gsum.2 + o.3, gsum.3 + o.4)
+                vanishedTransfers += 1
+            }
+            if o.0 == 0 && w > 0 { forced.insert(k); newCells += 1 }
+        }
+        for (k, o) in old where kappa[k] > 0 {
+            let w = kappa[k]
+            let gk = gain[k] ?? (0, 0, 0, 0)
+            if o.0 == 0 && gk.0 == 0 {
+                rho[k] = 0; mx[k] = 0; my[k] = 0; en[k] = 0       // empty until its group shares
+            } else {
+                rho[k] = (o.1 + gk.0) / w; mx[k] = (o.2 + gk.1) / w; my[k] = (o.3 + gk.2) / w; en[k] = (o.4 + gk.3) / w
+            }
+        }
+        // Gains into cells outside the region (cannot happen: neighbours of region cells inside
+        // the 2-cell margin) are checked here.
+        for (k, _) in gain { precondition(old[k] != nil, "transfer left the remap region") }
+        buildGroups()
+        equalizeGroups()
+        forced.removeAll()
+        _ = n
     }
 
     @inline(__always)
@@ -532,4 +755,26 @@ func hllcFlux(_ rL: Double, _ uL: Double, _ vL: Double, _ pL: Double,
         return (rR * uR + sR * (k - rR), rR * uR * uR + pR + sR * (k * sStar - rR * uR),
                 rR * uR * vR + sR * (k * vR - rR * vR), (eR + pR) * uR + sR * (us3 - eR))
     }
+}
+
+/// Length of segment a->b inside the rectangle [x0,x1] x [y0,y1] (Liang-Barsky clipping).
+func segmentLengthInRect(_ a: Pt, _ b: Pt, x0: Double, y0: Double, x1: Double, y1: Double) -> Double {
+    segmentClipInRect(a, b, x0: x0, y0: y0, x1: x1, y1: y1).length
+}
+
+/// Liang-Barsky clip of segment a-b against a closed rectangle: the piece's length and end points.
+func segmentClipInRect(_ a: Pt, _ b: Pt, x0: Double, y0: Double, x1: Double, y1: Double) -> (length: Double, p: Pt, q: Pt) {
+    let dx = b.x - a.x, dy = b.y - a.y
+    var t0 = 0.0, t1 = 1.0
+    let none = (0.0, a, a)
+    for (p, q) in [(-dx, a.x - x0), (dx, x1 - a.x), (-dy, a.y - y0), (dy, y1 - a.y)] {
+        if p == 0 {
+            if q < 0 { return none }
+        } else {
+            let r = q / p
+            if p < 0 { t0 = max(t0, r) } else { t1 = min(t1, r) }
+        }
+        if t1 <= t0 { return none }
+    }
+    return ((t1 - t0) * (dx * dx + dy * dy).squareRoot(), Pt(x: a.x + t0 * dx, y: a.y + t0 * dy), Pt(x: a.x + t1 * dx, y: a.y + t1 * dy))
 }

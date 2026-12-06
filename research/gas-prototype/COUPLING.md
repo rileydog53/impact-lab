@@ -275,7 +275,7 @@ Each stage stays in this prototype folder until its gate passes. Nothing goes in
    - Gas grid with solid cells inside it: a closed rigid box with an inner block, and a slanted wall.
    - Gate: mass conserved to 1e-12; a shock reflecting off a 30° wall matches the exact answer within 1%; no
      small-cell blow-up.
-3. **One moving rigid body in 2D, about 30 to 60 h.**
+3. **One moving rigid body in 2D, about 30 to 60 h.** Done 2026-12-06; see `STAGE3.md` for the gate result.
    - A lid pushed by pressure, a piston in a channel.
    - Gate: reproduces this 1D test's answers; the ledger closes; stable at foil masses.
 4. **Deforming triangle mesh, about 60 to 120 h.**

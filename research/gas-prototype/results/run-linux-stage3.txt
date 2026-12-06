@@ -1,0 +1,444 @@
+
+== sod1d: Sod shock tube, 1D, t = 0.2, against the exact Riemann solution ==
+  method: MUSCL-Hancock, van Leer limiter on primitive variables, HLLC flux, CFL 0.8
+  exact solver: p* = 0.30313018, u* = 0.92745262 (Toro's tabulated values: 0.30313, 0.92745)
+  PASS: exact solver matches Toro's tabulated p*, u* within 1e-4
+  -- 100 cells
+  totals start: mass 0.5625  momX 0  momY 0  energy 1.375
+  totals end  : mass 0.5625  momX 0.18  momY 0  energy 1.375
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 54)
+  L1 density error = 4.998e-03
+  -- 200 cells
+  totals start: mass 0.5625  momX 0  momY 0  energy 1.375
+  totals end  : mass 0.5625  momX 0.18  momY 0  energy 1.375
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 109)
+  L1 density error = 2.569e-03
+  -- 400 cells
+  totals start: mass 0.5625  momX 0  momY 0  energy 1.375
+  totals end  : mass 0.5625  momX 0.18  momY 0  energy 1.375
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 219)
+  L1 density error = 1.412e-03
+  -- 800 cells
+  totals start: mass 0.5625  momX 0  momY 0  energy 1.375
+  totals end  : mass 0.562500000000001  momX 0.18  momY 0  energy 1.375
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 439)
+  L1 density error = 7.904e-04
+  momentum grows by (p_left - p_right) x t = 0.18 because the two open ends hold different pressures; mass and energy stay fixed until waves reach the ends
+  observed order: 100->200 0.96, 200->400 0.863, 400->800 0.837
+  (a shock-capturing scheme converges at about first order or below on Sod in L1; second order is not expected)
+  PASS: L1 density error at 800 cells < 3e-3 (got 7.904e-04)
+  PASS: observed order between 0.6 and 1.3 for every refinement
+
+== sod2d: Sod tube on a 2D grid, diaphragm rotated 30 degrees, compared along the normal ==
+  grid 400 x 400 on [-1,1]^2, h = 0.005; diaphragm through the centre, normal at 30 degrees; outflow edges
+  totals start: mass 2.25  momX 0  momY 0  energy 5.5
+  totals end  : mass 2.2487151883848  momX 0.358629820779985  momY 0.195864433182928  energy 5.49287793559773
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 116)
+  line at tangential offset 0: L1 density error over |s| <= 0.5 = 2.443e-03
+  line at tangential offset 0.3: L1 density error over |s| <= 0.5 = 2.442e-03
+  line at tangential offset -0.3: L1 density error over |s| <= 0.5 = 2.447e-03
+  1D reference at the same spacing (200 cells on [0,1]): L1 = 2.569e-03
+  ratio 2D(30 deg) / 1D = 0.9511; spread between the three lines = 0.232%
+  largest velocity along the front (should be 0): 3.909e-03 (u* = 0.92745)
+  PASS: 2D rotated L1 within 2x of the grid-aligned 1D L1 at the same spacing
+  PASS: the three parallel lines agree within 5% (no position dependence along the front)
+  PASS: spurious velocity along the front <= 5% of u*
+
+== box: closed rigid box, off-centre pressure bump, many wave crossings ==
+  grid 200 x 200 on [0,1]^2, all four edges rigid walls; bump peak p = 3 on p = 1, rho = 1
+  run to t = 30.0: about 35 sound crossings of the box
+  totals start: mass 1  momX 0  momY 0  energy 2.5785398163397
+  totals end  : mass 1  momX 0.00434793915503994  momY 0.00148319264332321  energy 2.57853981633973
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 13271)
+  relative drift: mass 3.997e-15, energy 1.257e-14; wall time 56.1 s
+  pressure range at end: 0.96358 to 1.103 (waves still sloshing; no physical damping in the model)
+  momentum is not conserved by design here: the walls push on the gas
+  PASS: mass and energy drift below 1e-10 (round-off level)
+  PASS: no NaN and no floor clamps
+
+== reflect: Mach 2 shock running into a rigid wall ==
+  incident shock: Mach 2.0, speed 2.36643; behind it rho 2.66667, u 1.47902, p 4.5
+  exact reflected shock (jump conditions): speed -1.18322, p 15, rho 6
+  cross-check by exact Riemann solver (mirror problem): p* 15, u* 0.000e+00
+  totals start: mass 1.83333333333333  momX 1.97202659436653  momY 0  energy 8.33333333333335
+  totals end  : mass 3.45547730441327  momX 3.0113562046904  momY 0  energy 19.688341130893
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 1245)
+  budget with the open left edge: mass in 1.622144, energy in 11.355008; unexplained change: mass -8.354e-16, energy -7.218e-16 (relative)
+  measured reflected shock speed (t = 0.2613 to 0.4113): -1.18343  error 0.0183%
+  shock position at t = 0.4113: measured 0.763295, exact 0.763357  (-0.0498 cells)
+  plateau pressure 14.9984 (error -0.0108%), plateau density 5.99867 (error -0.0222%)
+  density in the cell touching the wall: 6.03235 vs exact 6 (error 0.539%: 'wall heating' artefact)
+  PASS: mass and energy budget closes to 1e-10 (wall face passes nothing)
+  PASS: reflected shock speed within 1% of the jump conditions
+  PASS: pressure behind the reflected shock within 1%
+  PASS: two independent exact answers agree (jump conditions vs exact Riemann solver)
+
+== stress (extra): hard 1D problems from Toro's book, to see how it fails ==
+  -- near-vacuum (Toro test 2, '123 problem'), 400 cells, t = 0.15
+  totals start: mass 1  momX 0  momY 0  energy 3
+  totals end  : mass 0.400000000000001  momX -5.38458166943201e-17  momY 0  energy 0.960000000000004
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 207)
+  L1 density error 2.009e-03; exact p* 0.0018939; min density 1.613e-02, min pressure 3.117e-03
+  PASS: near-vacuum (Toro test 2, '123 problem'): runs to the end with positive density and pressure
+  -- strong shock (Toro test 3, pressure ratio 1e5), 400 cells, t = 0.012
+  totals start: mass 1  momX 0  momY 0  energy 1250.01250000001
+  totals end  : mass 1.0000000000002  momX 11.9998799999924  momY 0  energy 1250.01250000071
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 321)
+  L1 density error 3.611e-02; exact p* 460.89; min density 5.680e-01, min pressure 1.000e-02
+  PASS: strong shock (Toro test 3, pressure ratio 1e5): runs to the end with positive density and pressure
+  -- vacuum forms (rho 1, p 0.4, u = -5 | +5), 400 cells, t = 0.08; no exact comparison
+  totals start: mass 1  momX 0  momY 0  energy 13.5
+  totals end  : mass 0.200000000004324  momX -4.30766533554561e-16  momY 0  energy 2.38000000007629
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 231)
+  min density 1.586e-03, min pressure 4.932e-04; in the emptiest cell p/rho is 0.777x the starting gas's (a real expansion only cools)
+  PASS: vacuum case u = +-5: no NaN (guard counters above say whether it was needed)
+  -- vacuum forms (rho 1, p 0.4, u = -20 | +20), 400 cells, t = 0.02; no exact comparison
+  totals start: mass 1  momX 0  momY 0  energy 201
+  totals end  : mass 0.2  momX 0  momY 0  energy 39.8799999999999
+  positivity guard: slope fallbacks 2, floor clamps 0  (steps 212)
+  min density 5.499e-04, min pressure 2.001e-03; in the emptiest cell p/rho is 9.1x the starting gas's (a real expansion only cools)
+  PASS: vacuum case u = +-20: no NaN (guard counters above say whether it was needed)
+  -- vacuum forms (rho 1, p 0.4, u = -100 | +100), 400 cells, t = 0.004; no exact comparison
+  totals start: mass 1  momX 0  momY 0  energy 5001
+  totals end  : mass 0.2  momX -4.40536496171262e-15  momY 0  energy 999.88
+  positivity guard: slope fallbacks 8, floor clamps 0  (steps 209)
+  min density 2.226e-04, min pressure 1.800e-02; in the emptiest cell p/rho is 202x the starting gas's (a real expansion only cools)
+  PASS: vacuum case u = +-100: no NaN (guard counters above say whether it was needed)
+
+== timing: single thread, box problem, cells per second ==
+  machine: x86_64, CPU Intel(R) Xeon(R) Processor @ 2.10GHz, 4 logical CPUs (one used)
+  200 x 200: 10.92 million cell-steps per second (best of 5 runs of 200 steps; one step = x and y sweep + time-step search)
+  400 x 400: 9.74 million cell-steps per second (best of 5 runs of 60 steps; one step = x and y sweep + time-step search)
+  -- estimate: 6 cm x 6 cm cavity at 0.25 mm cells = 240 x 240 = 57600 cells
+  gas steps per second (using the slower of the two measured rates): 169.1; 5.91 ms per gas step
+  solid step if set by steel (c = 5.9 km/s) on 0.25 mm elements, CFL 0.8: 33.9 ns
+  gas step allowed by its own CFL: room-temperature air (c = 343 m/s) 583 ns; hot gas 3000 K moving at 600 m/s (c = 1098 m/s) 118 ns
+  if the gas steps every solid step: 5.73 microseconds of physical time per second of computing
+  if the gas takes its own (hot-gas) step and the solid sub-cycles: 19.9 microseconds per second
+  for scale: 100 microseconds of event needs 2950 solid steps
+  (gas cost per solid step if locked: 5.91 ms; cost per solid step if the gas steps every 3 solid steps: 1.97 ms)
+  (room-temperature air could step every 17 solid steps: 0.348 ms per solid step)
+  PASS: hot-gas cavity costs <= 2 ms per solid step (about 10x an example scene's solid step) when the gas takes its own step (got 1.97 ms)
+
+== couple-spring: 2 mm steel wall (elastic, 8 elements) on a 10 cm air column, 1 atm ==
+  wall cell kept 1 to 2 gas cells long; wall pressure from the exact piston problem; solid sub-cycles
+  tolerances, set before the run: period within 1% of exact, energy ledger within 1% of the mode's energy, gas mass to 1e-12
+  scheme: traditional (pressure frozen over a step)
+    period 21.067 ms vs exact 21.0675 ms (error -0.0026%)
+    energy ledger (gas + wall) change / mode energy: 3.617e-06; gas mass drift 2.918e-15
+    amplitude loss per period (numerical damping in the gas): 0.000454%
+    gas steps 90400, solid sub-steps 2440783, wall-cell splits 15 merges 15, 1.8 s
+  PASS: traditional: period within 1%
+  PASS: traditional: energy ledger closes within 1% of mode energy
+  PASS: traditional: gas mass conserved to 1e-12
+  scheme: impedance-corrected
+    period 21.067 ms vs exact 21.0675 ms (error -0.0026%)
+    energy ledger (gas + wall) change / mode energy: 1.693e-08; gas mass drift 0.000e+00
+    amplitude loss per period (numerical damping in the gas): 0.000349%
+    gas steps 90400, solid sub-steps 2440781, wall-cell splits 15 merges 15, 1.78 s
+  PASS: impedance: period within 1%
+  PASS: impedance: energy ledger closes within 1% of mode energy
+  PASS: impedance: gas mass conserved to 1e-12
+
+== couple-light: rigid wall of decreasing mass on the same air column (the light-wall risk) ==
+  gas 'added mass' per step here: rho0 c0 dt = 4.756e-04 kg/m^2
+  PASS needs the impedance-corrected scheme stable with period within 1% and ledger within 1% at every mass;
+  the traditional scheme is reported for comparison (expected to blow up below some mass)
+  wall 2.700e+00 kg/m^2 (1 mm aluminium), gas/wall mass ratio 0.04404
+   traditional:
+    period 8.78942 ms vs exact 8.78964 ms (error -0.00255%)
+    energy ledger (gas + wall) change / mode energy: 4.134e-11; gas mass drift 0.000e+00
+    amplitude loss per period (numerical damping in the gas): 0.000541%
+    gas steps 37737, solid sub-steps 37737, wall-cell splits 15 merges 15, 0.808 s
+   impedance  :
+    period 8.78942 ms vs exact 8.78964 ms (error -0.00253%)
+    energy ledger (gas + wall) change / mode energy: 1.033e-11; gas mass drift 1.051e-15
+    amplitude loss per period (numerical damping in the gas): 0.000523%
+    gas steps 37737, solid sub-steps 37737, wall-cell splits 15 merges 15, 0.831 s
+  PASS: impedance scheme at 2.700e+00 kg/m^2: stable, period within 1%, ledger within 1%
+  wall 2.700e-01 kg/m^2 (0.1 mm aluminium), gas/wall mass ratio 0.4404
+   traditional:
+    period 2.95981 ms vs exact 2.95988 ms (error -0.00244%)
+    energy ledger (gas + wall) change / mode energy: 4.620e-11; gas mass drift 7.003e-16
+    amplitude loss per period (numerical damping in the gas): 0.000236%
+    gas steps 12729, solid sub-steps 12729, wall-cell splits 15 merges 15, 0.209 s
+   impedance  :
+    period 2.95981 ms vs exact 2.95988 ms (error -0.00232%)
+    energy ledger (gas + wall) change / mode energy: 1.040e-10; gas mass drift 2.334e-16
+    amplitude loss per period (numerical damping in the gas): -0.000326%
+    gas steps 12729, solid sub-steps 12729, wall-cell splits 15 merges 15, 0.212 s
+  PASS: impedance scheme at 2.700e-01 kg/m^2: stable, period within 1%, ledger within 1%
+  wall 2.700e-02 kg/m^2 (10 um foil), gas/wall mass ratio 4.404
+   traditional:
+    period 1.42324 ms vs exact 1.42324 ms (error -0.00015%)
+    energy ledger (gas + wall) change / mode energy: 6.739e-11; gas mass drift 4.669e-16
+    amplitude loss per period (numerical damping in the gas): -0.109%
+    gas steps 6132, solid sub-steps 6132, wall-cell splits 15 merges 15, 0.108 s
+   impedance  :
+    period 1.42324 ms vs exact 1.42324 ms (error -0.000114%)
+    energy ledger (gas + wall) change / mode energy: 0.000e+00; gas mass drift 0.000e+00
+    amplitude loss per period (numerical damping in the gas): -0.113%
+    gas steps 6132, solid sub-steps 6132, wall-cell splits 15 merges 15, 0.12 s
+  PASS: impedance scheme at 2.700e-02 kg/m^2: stable, period within 1%, ledger within 1%
+  wall 2.700e-03 kg/m^2 (1 um film), gas/wall mass ratio 44.04
+   traditional:
+    period 1.19214 ms vs exact 1.19216 ms (error -0.00195%)
+    energy ledger (gas + wall) change / mode energy: 7.968e-11; gas mass drift 2.334e-16
+    amplitude loss per period (numerical damping in the gas): 0.0207%
+    gas steps 5138, solid sub-steps 5138, wall-cell splits 5 merges 5, 0.101 s
+   impedance  :
+    period 1.19213 ms vs exact 1.19216 ms (error -0.00289%)
+    energy ledger (gas + wall) change / mode energy: 1.195e-10; gas mass drift 7.003e-16
+    amplitude loss per period (numerical damping in the gas): 0.0141%
+    gas steps 5138, solid sub-steps 5138, wall-cell splits 5 merges 5, 0.104 s
+  PASS: impedance scheme at 2.700e-03 kg/m^2: stable, period within 1%, ledger within 1%
+  wall 2.700e-04 kg/m^2 (0.1 um film), gas/wall mass ratio 440.4
+   traditional:
+    period 0.00217831 ms vs exact 1.16835 ms (error -99.8%)
+    energy ledger (gas + wall) change / mode energy: 1.016e-10; gas mass drift 1.167e-16
+    amplitude loss per period (numerical damping in the gas): -0.25%
+    gas steps 5363, solid sub-steps 5363, wall-cell splits 23 merges 23, 0.0904 s
+   impedance  :
+    period 1.16836 ms vs exact 1.16835 ms (error 0.000815%)
+    energy ledger (gas + wall) change / mode energy: 1.626e-10; gas mass drift 7.003e-16
+    amplitude loss per period (numerical damping in the gas): 0.015%
+    gas steps 5035, solid sub-steps 5035, wall-cell splits 5 merges 5, 0.079 s
+  PASS: impedance scheme at 2.700e-04 kg/m^2: stable, period within 1%, ledger within 1%
+  wall 2.700e-06 kg/m^2 (near weightless), gas/wall mass ratio 4.404e+04
+   traditional:
+    BLEW UP after 2 steps
+   impedance  :
+    period 1.16574 ms vs exact 1.16573 ms (error 0.000817%)
+    energy ledger (gas + wall) change / mode energy: 1.019e-10; gas mass drift 7.003e-16
+    amplitude loss per period (numerical damping in the gas): 0.0152%
+    gas steps 5024, solid sub-steps 5024, wall-cell splits 5 merges 5, 0.0778 s
+  PASS: impedance scheme at 2.700e-06 kg/m^2: stable, period within 1%, ledger within 1%
+
+== couple-bar: air at 10 MPa suddenly loads the end of a 20 cm bar (other end held) ==
+  exact interface pressure p* from gas rarefaction + solid stress wave. Two views of the answer:
+  gas side: pressure in the gas next to the wall; solid side: average compressive stress behind the solid's wave front.
+  tolerances (revised once, see COUPLING.md): pressure drop p0 - p* seen from the gas within 2%;
+  solid stress within 0.5% of p*; ledger (gas + bar energy) within 1e-3 of the energy put into the bar;
+  sub-cycled vs gas-locked-to-solid steps: gas-side drop within 1%, solid stress within 0.05%
+  steel, traditional:
+    exact p* 9989721 Pa (drop 10279 Pa)
+    gas side: wall pressure 9989716.4 Pa, drop 10283.6 (error 0.0443%)
+    solid side: stress 9991288.5 Pa (error 0.0157%), drop 8711.54 (error -15.2%)
+    ledger 2.702e-04; gas steps 26, solid sub-steps 360, wall-cell splits 0, 2.49 ms
+  PASS: steel, traditional: gas-side drop within 2%
+  PASS: steel, traditional: solid stress within 0.5% of p*
+  PASS: steel, traditional: energy ledger within 1e-3
+  steel, impedance:
+    exact p* 9989721 Pa (drop 10279 Pa)
+    gas side: wall pressure 9989710.9 Pa, drop 10289.1 (error 0.0982%)
+    solid side: stress 9991338 Pa (error 0.0162%), drop 8661.96 (error -15.7%)
+    ledger 2.692e-04; gas steps 26, solid sub-steps 360, wall-cell splits 0, 2.45 ms
+  PASS: steel, impedance: gas-side drop within 2%
+  PASS: steel, impedance: solid stress within 0.5% of p*
+  PASS: steel, impedance: energy ledger within 1e-3
+  soft plastic, 100 MPa, traditional:
+    exact p* 8906259.5 Pa (drop 1.09374e+06 Pa)
+    gas side: wall pressure 8899677.7 Pa, drop 1.10032e+06 (error 0.602%)
+    solid side: stress 8904712.1 Pa (error -0.0174%), drop 1.09529e+06 (error 0.141%)
+    ledger 4.663e-04; gas steps 184, solid sub-steps 184, wall-cell splits 11, 5.05 ms
+  PASS: soft plastic, 100 MPa, traditional: gas-side drop within 2%
+  PASS: soft plastic, 100 MPa, traditional: solid stress within 0.5% of p*
+  PASS: soft plastic, 100 MPa, traditional: energy ledger within 1e-3
+  soft plastic, 100 MPa, impedance:
+    exact p* 8906259.5 Pa (drop 1.09374e+06 Pa)
+    gas side: wall pressure 8899866.5 Pa, drop 1.10013e+06 (error 0.585%)
+    solid side: stress 8904324.8 Pa (error -0.0217%), drop 1.09568e+06 (error 0.177%)
+    ledger 5.008e-04; gas steps 183, solid sub-steps 183, wall-cell splits 11, 5.11 ms
+  PASS: soft plastic, 100 MPa, impedance: gas-side drop within 2%
+  PASS: soft plastic, 100 MPa, impedance: solid stress within 0.5% of p*
+  PASS: soft plastic, 100 MPa, impedance: energy ledger within 1e-3
+  steel, gas forced to the solid's step: gas-side drop 10279.5 Pa (exact 10279), stress 9990062.2, gas steps 337, 6.39 ms
+  steel, gas takes its own step, solid sub-cycles: gas-side drop 10289.1 Pa, stress 9991338, gas steps 26, 2.46 ms (speed-up 2.6x)
+  PASS: sub-cycled and locked runs agree (gas-side drop within 1%, stress within 0.05%)
+
+== eb-box: closed rigid box with a tilted block and a 30-degree slanted wall ==
+  method: cut cells with exact volume and face fractions, small cells merged with neighbours (EB2D.swift)
+  grid 128 x 128 on [0,1]^2; block: square of side 0.3 turned 30 degrees; wedge in the lower right corner
+  cells: 16384 total, 2566 covered by solid, 311 cut by a wall, 155 small (fluid fraction below 0.5)
+  smallest fluid fraction 3.314e-07; 115 merge groups, largest 3 cells, smallest group fraction 1.002
+  time-step factor from the cut geometry: 1.273 (dt is divided by this)
+  fluid area: from cells 0.833911888036406, exact 0.833911888036406, difference 1.110e-16
+  PASS: fluid area from the cell fractions matches the exact polygon area to 1e-12
+  PASS: the geometry really has tiny cut cells (smallest fluid fraction below 0.01, got 3.314e-07)
+  still gas (rho = 1, p = 1, at rest) after 200 steps: largest speed 2.695e-15, largest pressure change 1.088e-14
+  PASS: still gas stays still next to the sloped walls (speed and pressure change below 1e-12)
+  pressure bump peak p = 5 on p = 1 at (0.25, 0.3); run to t = 3.0, about 3 sound crossings
+  totals start: mass 0.833911888036406  momX 0  momY 0  energy 2.241859308555
+  totals end  : mass 0.833911888036409  momX 0.00822087211092891  momY -0.00690471600307793  energy 2.24185930855505
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 1357)
+  relative drift: mass 3.728e-15, energy 2.278e-14; wall time 5.15 s, 3.79 ms per step
+  pressure range at end: 0.84315 to 1.4442
+  PASS: mass and energy drift below 1e-12 (got 3.728e-15, 2.278e-14)
+  PASS: no NaN and no floor clamps (no small-cell blow-up)
+  contrast, small cells NOT merged, fixed dt 1.891e-03, to t = 0.0946: NaN true, floor clamps 422425, mass drift 2.169e+64
+
+== eb-wedge: Mach 2 shock hitting a wall tilted 30 degrees to the grid ==
+  same shock as the 1D reflect test: behind it rho 2.66667, speed 1.47902, p 4.5
+  exact reflected shock: speed 1.18322 away from the wall, p 15, rho 6
+  grid 400 x 400 on [0,1]^2; outer edges take the exact answer (so only the wall and the interior are being tested)
+  cells: 160000 total, 24144 covered by solid, 457 cut by a wall, 228 small (fluid fraction below 0.5)
+  smallest fluid fraction 7.671e-06; 167 merge groups, largest 3 cells, smallest group fraction 1.039
+  time-step factor from the cut geometry: 1.183 (dt is divided by this)
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 515)
+  wall time 22.9 s, 44.4 ms per step on 160000 cells
+  reflected shock distance from the wall: 0.0594187 at t = 0.1556, 0.236756 at t = 0.3056 (exact 0.236643)
+  measured speed 1.18225, error -0.0819%
+  behind the reflected shock (along the normal line): p 15.0009 (error 0.00631%), rho 5.99835 (error -0.0276%)
+  164 cut cells along the wall: mean p 14.9958 (error -0.0282%), range 14.953 to 15.018; mean rho 5.8195 (error -3.01%)
+  PASS: no NaN and no floor clamps
+  PASS: reflected shock speed within 1% of exact
+  PASS: pressure behind the reflected shock within 1%
+  PASS: density behind the reflected shock within 1%
+  PASS: pressure in the cut cells along the wall within 2%
+
+== eb-slide: gas sliding at speed 1 along a closed channel tilted 30 degrees ==
+  a slip wall must let gas slide freely; the middle of the channel (xi 0.35 to 0.65) is checked at t = 0.1,
+  before the waves from the two closed ends arrive
+  tolerance (set after the diagnostic run that found the problem): every cell within 1e-9 of the start state
+  unsplit update (stage 3): largest deviation 6.737e-13, slowest gas speed 1, 130 cut cells checked, floor clamps 0
+  split sweeps (stage 2), for comparison: largest deviation 9.785e-01, slowest gas speed 0.0215085 (gas next to the walls held back)
+  PASS: unsplit update: sliding gas stays uniform to 1e-9, cut cells included
+
+== eb-piston: piston pushed at a set speed into still gas, channel tilted 30 degrees ==
+  method: moving cut cells, the face pushes inside each sweep, gas remapped onto the new cells (Moving2D.swift)
+  grid 165 x 120, cell 0.00625; channel length 1.0, width 0.25; piston speed 1.0 into the gas
+  cells: 19800 total, 13128 covered by solid, 544 cut by a wall, 271 small (fluid fraction below 0.5)
+  smallest fluid fraction 7.671e-06; 198 merge groups, largest 3 cells, smallest group fraction 1.039
+  time-step factor from the cut geometry: 1.186 (dt is divided by this)
+  exact (1D piston problem): pressure behind the shock 2.92665, gas speed -1, shock speed 1.92665
+  tolerances, set before the run: plateau pressure and speed within 1%, shock speed within 1%,
+  mass to 1e-12, energy books to 1e-12 of the gas energy, no NaN, no floor clamps
+  totals start: mass 0.250000000000001  momX 0  momY 0  energy 0.625000000000002
+  totals end  : mass 0.25  momX -0.124976108888289  momY -0.0721192678394889  energy 0.844292119083141
+  positivity guard: slope fallbacks 0, floor clamps 0  (steps 306)
+  face moved -0.3 (exact -0.3); cells swallowed by the face 1985; 1.9 s
+  t = 0.15: shock at xi = 0.710817 (exact 0.711003), plateau pressure 2.92713, plateau speed -0.999543
+  t = 0.3: shock at xi = 0.421467 (exact 0.422005), plateau pressure 2.92665, plateau speed -0.999626
+  shock speed from the two times 1.929 (error 0.122%); plateau pressure error -0.00012%, speed error -0.0374%
+  gas energy change 2.193e-01, work the gas did on the piston -2.193e-01; books off by 1.119e-14; mass drift 2.220e-15
+  PASS: no NaN, run finished
+  PASS: plateau pressure and gas speed within 1% of the 1D piston answer
+  PASS: shock speed within 1% of the 1D piston answer
+  PASS: gas mass kept to 1e-12
+  PASS: energy books close to 1e-12 (gas energy change = minus the work done on the piston)
+  PASS: no floor clamps
+
+== eb-lid: free rigid lid of decreasing mass on a 10 cm air column, channel tilted 30 degrees ==
+  the 2D version of couple-spring / couple-light: slowest natural mode, 1 atm behind the lid, 80 cells along, 16 across
+  PASS needs the impedance scheme stable with period within 1%, energy books within 1% of the mode energy
+  and gas mass to 1e-12 at every mass; the traditional scheme is reported for comparison
+  lid 1.570e+01 kg/m^2 (2 mm steel), gas/lid mass ratio 0.007573
+   traditional:
+    period 21.067 ms vs exact 21.0675 ms (error -0.00234%)
+    energy books (gas + lid) change / mode energy: 2.354e-07; gas mass drift 1.388e-13
+    amplitude loss per period (numerical damping in the gas): -0.0119%
+    steps 69152, largest after-sweep impulse fix 1.574e-07 of the step impulse, floor clamps 0, 122 s
+   impedance  :
+    period 21.067 ms vs exact 21.0675 ms (error -0.00233%)
+    energy books (gas + lid) change / mode energy: 2.356e-07; gas mass drift 1.404e-13
+    amplitude loss per period (numerical damping in the gas): -0.0119%
+    steps 69152, largest after-sweep impulse fix 4.321e-14 of the step impulse, floor clamps 0, 121 s
+  PASS: impedance scheme at 1.570e+01 kg/m^2: stable, period within 1%, books within 1%, mass to 1e-12
+  lid 2.700e+00 kg/m^2 (1 mm aluminium), gas/lid mass ratio 0.04404
+   traditional:
+    period 8.78949 ms vs exact 8.78964 ms (error -0.00173%)
+    energy books (gas + lid) change / mode energy: 9.955e-08; gas mass drift 6.037e-14
+    amplitude loss per period (numerical damping in the gas): -0.0243%
+    steps 28863, largest after-sweep impulse fix 8.994e-07 of the step impulse, floor clamps 0, 49.5 s
+   impedance  :
+    period 8.78949 ms vs exact 8.78964 ms (error -0.00171%)
+    energy books (gas + lid) change / mode energy: 9.961e-08; gas mass drift 5.982e-14
+    amplitude loss per period (numerical damping in the gas): -0.0244%
+    steps 28863, largest after-sweep impulse fix 1.387e-12 of the step impulse, floor clamps 0, 51.8 s
+  PASS: impedance scheme at 2.700e+00 kg/m^2: stable, period within 1%, books within 1%, mass to 1e-12
+  lid 2.700e-01 kg/m^2 (0.1 mm aluminium), gas/lid mass ratio 0.4404
+   traditional:
+    period 2.95988 ms vs exact 2.95988 ms (error -0.000109%)
+    energy books (gas + lid) change / mode energy: 3.758e-08; gas mass drift 2.334e-14
+    amplitude loss per period (numerical damping in the gas): -0.0461%
+    steps 9733, largest after-sweep impulse fix 7.525e-06 of the step impulse, floor clamps 0, 17.5 s
+   impedance  :
+    period 2.95989 ms vs exact 2.95988 ms (error 8.1e-05%)
+    energy books (gas + lid) change / mode energy: 3.768e-08; gas mass drift 1.933e-14
+    amplitude loss per period (numerical damping in the gas): -0.0474%
+    steps 9733, largest after-sweep impulse fix 9.690e-11 of the step impulse, floor clamps 0, 15.4 s
+  PASS: impedance scheme at 2.700e-01 kg/m^2: stable, period within 1%, books within 1%, mass to 1e-12
+  lid 2.700e-02 kg/m^2 (10 um foil), gas/lid mass ratio 4.404
+   traditional:
+    period 1.42316 ms vs exact 1.42324 ms (error -0.00581%)
+    energy books (gas + lid) change / mode energy: 2.628e-08; gas mass drift 9.848e-15
+    amplitude loss per period (numerical damping in the gas): 0.0412%
+    steps 4686, largest after-sweep impulse fix 2.700e-05 of the step impulse, floor clamps 0, 8.51 s
+   impedance  :
+    period 1.42316 ms vs exact 1.42324 ms (error -0.00555%)
+    energy books (gas + lid) change / mode energy: 2.628e-08; gas mass drift 1.040e-14
+    amplitude loss per period (numerical damping in the gas): 0.0345%
+    steps 4686, largest after-sweep impulse fix 1.227e-09 of the step impulse, floor clamps 0, 8.43 s
+  PASS: impedance scheme at 2.700e-02 kg/m^2: stable, period within 1%, books within 1%, mass to 1e-12
+  lid 2.700e-03 kg/m^2 (1 um film), gas/lid mass ratio 44.04
+   traditional:
+    period 1.19223 ms vs exact 1.19216 ms (error 0.00594%)
+    energy books (gas + lid) change / mode energy: 2.634e-08; gas mass drift 8.389e-15
+    amplitude loss per period (numerical damping in the gas): 0.352%
+    steps 3926, largest after-sweep impulse fix 4.658e-05 of the step impulse, floor clamps 0, 6.84 s
+   impedance  :
+    period 1.19222 ms vs exact 1.19216 ms (error 0.00504%)
+    energy books (gas + lid) change / mode energy: 2.608e-08; gas mass drift 6.201e-15
+    amplitude loss per period (numerical damping in the gas): 0.339%
+    steps 3926, largest after-sweep impulse fix 3.022e-09 of the step impulse, floor clamps 0, 7.4 s
+  PASS: impedance scheme at 2.700e-03 kg/m^2: stable, period within 1%, books within 1%, mass to 1e-12
+  lid 2.700e-04 kg/m^2 (0.1 um film), gas/lid mass ratio 440.4
+   traditional:
+    period 0.00230137 ms vs exact 1.16835 ms (error -99.8%)
+    energy books (gas + lid) change / mode energy: 2.672e-08; gas mass drift 7.842e-15
+    amplitude loss per period (numerical damping in the gas): -0.277%
+    steps 4061, largest after-sweep impulse fix 4.230e-01 of the step impulse, floor clamps 0, 7.89 s
+   impedance  :
+    period 1.16846 ms vs exact 1.16835 ms (error 0.0094%)
+    energy books (gas + lid) change / mode energy: 2.598e-08; gas mass drift 6.748e-15
+    amplitude loss per period (numerical damping in the gas): 0.362%
+    steps 3848, largest after-sweep impulse fix 9.787e-09 of the step impulse, floor clamps 0, 7.18 s
+  PASS: impedance scheme at 2.700e-04 kg/m^2: stable, period within 1%, books within 1%, mass to 1e-12
+  lid 2.700e-06 kg/m^2 (near weightless), gas/lid mass ratio 4.404e+04
+   traditional:
+    BLEW UP after 2 steps
+   impedance  :
+    period 1.16597 ms vs exact 1.16573 ms (error 0.0207%)
+    energy books (gas + lid) change / mode energy: 2.583e-08; gas mass drift 5.836e-15
+    amplitude loss per period (numerical damping in the gas): 1.64%
+    steps 3839, largest after-sweep impulse fix 3.576e-08 of the step impulse, floor clamps 0, 6.93 s
+  PASS: impedance scheme at 2.700e-06 kg/m^2: stable, period within 1%, books within 1%, mass to 1e-12
+
+== eb-push: free lid pushed out by 2 atm air (1 atm behind it), channel tilted 30 degrees ==
+  compared with the 1D coupled solver (stage 1) at the same cell size; the lid moves many cells,
+  so cells keep opening up behind it
+  tolerances, set before the run: lid travel within 1% and speed within 2% of the 1D run; gas mass to 1e-12;
+  energy books to 1e-10 of the gas energy; impedance scheme at every mass, traditional reported only
+  lid 2.700e+00 kg/m^2 (1 mm aluminium)
+    1D reference: lid travel 0.410469 mm (0.328 cells), speed 5.43229 m/s
+    traditional: travel 0.410498 mm (0.00685%), speed 5.4326 m/s (0.00578%)
+      books 4.133e-15 of gas energy, mass drift 8.754e-15, cells opened 7, steps 124, floor clamps 0
+    impedance  : travel 0.410494 mm (0.00604%), speed 5.43258 m/s (0.00542%)
+      books 2.783e-15 of gas energy, mass drift 1.240e-14, cells opened 7, steps 124, floor clamps 0
+  PASS: impedance scheme at 2.700e+00 kg/m^2: travel within 1% and speed within 2% of 1D, mass 1e-12, books 1e-10
+  lid 2.700e-02 kg/m^2 (10 um foil)
+    1D reference: lid travel 16.5424 mm (13.2 cells), speed 151.664 m/s
+    traditional: travel 16.5344 mm (-0.0483%), speed 151.572 m/s (-0.0606%)
+      books 2.260e-15 of gas energy, mass drift 9.848e-15, cells opened 231, steps 148, floor clamps 0
+    impedance  : travel 16.5329 mm (-0.0577%), speed 151.569 m/s (-0.0623%)
+      books 1.542e-15 of gas energy, mass drift 1.112e-14, cells opened 231, steps 148, floor clamps 0
+  PASS: impedance scheme at 2.700e-02 kg/m^2: travel within 1% and speed within 2% of 1D, mass 1e-12, books 1e-10
+  lid 2.700e-04 kg/m^2 (0.1 um film)
+    1D reference: lid travel 24.1589 mm (19.3 cells), speed 161.777 m/s
+    traditional: travel 24.133 mm (-0.107%), speed 161.324 m/s (-0.28%)
+      books 2.522e-15 of gas energy, mass drift 1.131e-14, cells opened 337, steps 161, floor clamps 0
+    impedance  : travel 24.136 mm (-0.095%), speed 164.282 m/s (1.55%)
+      books 2.771e-15 of gas energy, mass drift 1.441e-14, cells opened 337, steps 160, floor clamps 0
+  PASS: impedance scheme at 2.700e-04 kg/m^2: travel within 1% and speed within 2% of 1D, mass 1e-12, books 1e-10
+
+ALL PASS (all)
