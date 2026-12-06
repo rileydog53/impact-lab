@@ -57,6 +57,8 @@ final class DeformCoupler {
     var broken = false
     /// Keep the solid where it is (for the still-gas check): it takes no steps.
     var holdSolid = false
+    /// Stage 5: a crack seam, if the solid has one (see Crack2D.swift).
+    var seam: CrackSeam?
 
     init(gas: EB2D, solid: TriSolid) {
         self.gas = gas; self.solid = solid
@@ -73,7 +75,7 @@ final class DeformCoupler {
     /// Rebuild fractions, apertures and wall pieces from the solid's current outline.
     func geometry() {
         let nx = gas.nx, ny = gas.ny, dx = gas.dx, dy = gas.dy
-        let sx = solid.x, sy = solid.y
+        let (sx, sy) = outlineXY()
         var hcross = [[Double]](repeating: [], count: ny + 1)
         var vcross = [[Double]](repeating: [], count: nx + 1)
         for lp in solid.loops {
@@ -208,7 +210,36 @@ final class DeformCoupler {
     /// Node speed at a point along an edge.
     @inline(__always) private func edgeV(_ p: WallPiece) -> (Double, Double) {
         let t = p.tMid
-        return ((1 - t) * solid.vx[p.a] + t * solid.vx[p.b], (1 - t) * solid.vy[p.a] + t * solid.vy[p.b])
+        let (vxa, vya) = outlineV(p.a), (vxb, vyb) = outlineV(p.b)
+        return ((1 - t) * vxa + t * vxb, (1 - t) * vya + t * vyb)
+    }
+
+    /// Node positions as the gas sees them. While a crack seam is sealed or leaking only through the
+    /// orifice model, the gas sees a closed outline through the midpoint of each seam pair.
+    func outlineXY() -> ([Double], [Double]) {
+        var px = solid.x, py = solid.y
+        if let s = seam, s.mode != .resolved {
+            for (a, b) in s.pairs { px[a] = 0.5 * (solid.x[a] + solid.x[b]); py[a] = 0.5 * (solid.y[a] + solid.y[b]) }
+        }
+        return (px, py)
+    }
+
+    @inline(__always) private func outlineV(_ i: Int) -> (Double, Double) {
+        if let s = seam, s.mode != .resolved, let b = s.copyOf[i] {
+            return (0.5 * (solid.vx[i] + solid.vx[b]), 0.5 * (solid.vy[i] + solid.vy[b]))
+        }
+        return (solid.vx[i], solid.vy[i])
+    }
+
+    /// Put a force on an outline node: on a seam midpoint it is shared half and half by the pair, so the
+    /// work it does is the force times the midpoint's move.
+    @inline(__always) private func addNodeForce(_ i: Int, _ fx: Double, _ fy: Double) {
+        if let s = seam, s.mode != .resolved, let b = s.copyOf[i] {
+            solid.fx[i] += 0.5 * fx; solid.fy[i] += 0.5 * fy
+            solid.fx[b] += 0.5 * fx; solid.fy[b] += 0.5 * fy
+        } else {
+            solid.fx[i] += fx; solid.fy[i] += fy
+        }
     }
 
     /// One coupled step. Returns the step size.
@@ -216,8 +247,10 @@ final class DeformCoupler {
     func step(maxDt: Double = .infinity) -> Double {
         if broken || solid.broken { broken = true; return 0 }
         let nx = gas.nx, h = min(gas.dx, gas.dy)
+        if let s = seam { seamBeforeStep(s) }
         var vmax = 1e-300
         for lp in solid.loops { for i in lp { vmax = max(vmax, hypot(solid.vx[i], solid.vy[i])) } }
+        if let s = seam { for (_, b) in s.pairs { vmax = max(vmax, hypot(solid.vx[b], solid.vy[b])) } }
         let dt = min(gas.maxStableDt(), maxDt, 0.25 * h / vmax)
         if !(dt.isFinite && dt > 0) { broken = true; return 0 }
         // Wall pressure per cut cell.
@@ -243,24 +276,25 @@ final class DeformCoupler {
         for p in pieces {
             let f = cellP[p.cell] * p.len
             let wa = 1 - p.tMid, wb = p.tMid
-            solid.fx[p.a] += wa * f * p.nx; solid.fy[p.a] += wa * f * p.ny
-            solid.fx[p.b] += wb * f * p.nx; solid.fy[p.b] += wb * f * p.ny
+            addNodeForce(p.a, wa * f * p.nx, wa * f * p.ny)
+            addNodeForce(p.b, wb * f * p.nx, wb * f * p.ny)
         }
         extraForce?(solid)
         let area = gas.dx * gas.dy
         gas.beforeFinish = { [self] dts in
-            let x0 = solid.x, y0 = solid.y
+            let (x0, y0) = outlineXY()
             if !holdSolid {
                 let m = max(1, Int((dts / solid.stableDt()).rounded(.up)))
                 for _ in 0..<m { solid.step(dts / Double(m)) }
                 solidSubsteps += m
             }
+            let (x1, y1) = outlineXY()
             var w = 0.0
             for p in pieces {
                 let f = cellP[p.cell] * p.len
                 let wa = 1 - p.tMid, wb = p.tMid
-                let mx = wa * (solid.x[p.a] - x0[p.a]) + wb * (solid.x[p.b] - x0[p.b])
-                let my = wa * (solid.y[p.a] - y0[p.a]) + wb * (solid.y[p.b] - y0[p.b])
+                let mx = wa * (x1[p.a] - x0[p.a]) + wb * (x1[p.b] - x0[p.b])
+                let my = wa * (y1[p.a] - y0[p.a]) + wb * (y1[p.b] - y0[p.b])
                 let work = f * (p.nx * mx + p.ny * my)
                 gas.xm[p.cell] -= f * p.nx * dts / area
                 gas.xn[p.cell] -= f * p.ny * dts / area
@@ -270,13 +304,14 @@ final class DeformCoupler {
             }
             workOnSolid += w
             for lp in solid.loops { for i in lp {
-                maxMove = max(maxMove, hypot(solid.x[i] - x0[i], solid.y[i] - y0[i]) / h)
+                maxMove = max(maxMove, hypot(x1[i] - x0[i], y1[i] - y0[i]) / h)
             } }
         }
         gas.step(dt)
         gas.beforeFinish = nil
         if solid.broken { broken = true; return dt }
         remap()
+        if let s = seam, s.mode == .orifice { orificeStep(s, dt) }
         if gas.hasNaN() { broken = true }
         return dt
     }
@@ -285,7 +320,7 @@ final class DeformCoupler {
     var extraForce: ((TriSolid) -> Void)?
 
     /// Rebuild the grid for the solid's new outline and move the gas onto it conservatively.
-    private func remap() {
+    func remap() {
         let n = gas.nx * gas.ny, nx = gas.nx, ny = gas.ny
         let oldK = gas.kappa
         var amt = [(Double, Double, Double, Double)](repeating: (0, 0, 0, 0), count: n)

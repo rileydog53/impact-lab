@@ -42,6 +42,9 @@ final class TriSolid {
     // it, and work removed by damping.
     var externalWork = 0.0, internalWork = 0.0, plasticWork = 0.0, dampingWork = 0.0
     var broken = false
+    /// Node pairs held together (stage 5 crack seam before it tears). Each pair must start at the same
+    /// place with the same speed; then they stay exactly together.
+    var ties: [(Int, Int)] = []
 
     private var gx: [Double], gy: [Double]
 
@@ -102,10 +105,21 @@ final class TriSolid {
         }
         let cd = 0.5 * damping * dt
         var ox = x, oy = y
+        // New half-step speeds. Tied pairs (a crack seam not yet released, stage 5) move as one node: they
+        // share the momentum-weighted speed, which is the same as summing their forces and masses.
+        var nvxs = vx, nvys = vy
         for i in 0..<n {
             // Damping is centred in time: v+ = ((1 - c dt/2) v- + dt f/m) / (1 + c dt/2).
-            let nvx = ((1 - cd) * vx[i] + dt * gx[i] / mass[i]) / (1 + cd)
-            let nvy = ((1 - cd) * vy[i] + dt * gy[i] / mass[i]) / (1 + cd)
+            nvxs[i] = ((1 - cd) * vx[i] + dt * gx[i] / mass[i]) / (1 + cd)
+            nvys[i] = ((1 - cd) * vy[i] + dt * gy[i] / mass[i]) / (1 + cd)
+        }
+        for (a, b) in ties {
+            let m = mass[a] + mass[b]
+            let ux = (mass[a] * nvxs[a] + mass[b] * nvxs[b]) / m, uy = (mass[a] * nvys[a] + mass[b] * nvys[b]) / m
+            nvxs[a] = ux; nvxs[b] = ux; nvys[a] = uy; nvys[b] = uy
+        }
+        for i in 0..<n {
+            let nvx = nvxs[i], nvy = nvys[i]
             if damping > 0 {
                 let ax = 0.5 * (vx[i] + nvx), ay = 0.5 * (vy[i] + nvy)
                 dampingWork += damping * mass[i] * (ax * ax + ay * ay) * dt
@@ -230,6 +244,52 @@ final class TriSolid {
         s.loops = [(0..<nt).map { c($0, nr) }, (0..<nt).reversed().map { c($0, 0) }]
         return s
     }
+}
+
+/// Stage 5: a ring with a crack seam along the radial line at angle 0. The quads just below the line
+/// (the last column) use their own copies of the seam nodes, so the ring can split there. Returns the solid
+/// (loops as for an unbroken ring, through the original seam nodes, and the seam copies tied to them), the
+/// seam pairs (original, copy) from the bore (k = 0) to the outside (k = nr), the outline to use once the
+/// crack is open (one loop, solid on the left) and the mid-wall polygon (to tell inside gas from outside).
+func crackedRing(cx: Double, cy: Double, ri: Double, ro: Double, nr: Int, nt: Int, mat: SolidMaterial)
+    -> (solid: TriSolid, pairs: [(Int, Int)], openLoop: [Int], midWall: [Int]) {
+    var x: [Double] = [], y: [Double] = []
+    for k in 0...nr {
+        let r = ri + (ro - ri) * Double(k) / Double(nr)
+        for i in 0..<nt {
+            let th = 2 * Double.pi * Double(i) / Double(nt)
+            x.append(cx + r * cos(th)); y.append(cy + r * sin(th))
+        }
+    }
+    func c(_ i: Int, _ k: Int) -> Int { k * nt + (i % nt) }
+    // Copies of the seam nodes (i = 0), used by the last column of quads.
+    var copy: [Int] = []
+    for k in 0...nr { copy.append(x.count); x.append(x[c(0, k)]); y.append(y[c(0, k)]) }
+    var tris: [(Int, Int, Int)] = []
+    for k in 0..<nr {
+        for i in 0..<nt {
+            let last = i == nt - 1
+            let a = c(i, k), b = last ? copy[k] : c(i + 1, k), cc = last ? copy[k + 1] : c(i + 1, k + 1), d = c(i, k + 1)
+            let r = ri + (ro - ri) * (Double(k) + 0.5) / Double(nr)
+            let th = 2 * Double.pi * (Double(i) + 0.5) / Double(nt)
+            let m = x.count
+            x.append(cx + r * cos(th)); y.append(cy + r * sin(th))
+            tris += [(a, b, m), (b, cc, m), (cc, d, m), (d, a, m)]
+        }
+    }
+    let s = TriSolid(x: x, y: y, tri: tris, mat: mat)
+    s.loops = [(0..<nt).map { c($0, nr) }, (0..<nt).reversed().map { c($0, 0) }]
+    let pairs = (0...nr).map { (c(0, $0), copy[$0]) }
+    s.ties = pairs
+    // Open outline: outside counter-clockwise from the original seam's outer corner to the copy's outer
+    // corner, down the copy face to the bore, the bore clockwise back to the original's bore corner, then
+    // up the original face.
+    var open: [Int] = (0..<nt).map { c($0, nr) }
+    open += (0...nr).reversed().map { copy[$0] }
+    open += (1..<nt).reversed().map { c($0, 0) }
+    open += (0..<nr).map { c(0, $0) }
+    let mid = (0..<nt).map { c($0, nr / 2) }
+    return (s, pairs, open, mid)
 }
 
 /// Power-law hardening fitted the way Zhu (2025) states it: flow stress K (eps0 + epsP)^n, with

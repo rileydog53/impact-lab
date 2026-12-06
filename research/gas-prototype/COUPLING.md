@@ -286,7 +286,12 @@ Each stage stays in this prototype folder until its gate passes. Nothing goes in
      need your approval.
    - Gate: an expanding pressurised ring matches thin-ring theory, and the pipe-burst validation case from
      PR 94 is within its stated band.
-5. **Tearing and venting, about 60 to 120 h.**
+5. **Tearing and venting, about 60 to 120 h.** Built 2026-12-06; see `STAGE5.md`. The crack opens by the
+   orifice model then by flow on the grid, the orifice blowdown matches the choked formula within 0.23%, and
+   a closed crack leaks 2e-14. A wide crack reads 0.94 to 0.97, above the guessed band, most likely because
+   the grid rounds its sharp entrance; a thin slit checked against published theory reads within 0.9%
+   (after two disclosed fixes to that test). Draft PR, not merged; whether to close the stage on this is
+   your call.
    - A crack opens, first by the orifice model, then by resolved flow.
    - Gate: the outflow through the crack matches the choked-flow formula, and no gas gets through closed
      walls (mass check).
