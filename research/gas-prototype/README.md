@@ -3,7 +3,8 @@
 Research prototype only. It is **not** part of the Impact Lab app, is not referenced by the root
 `Package.swift`, and nothing in `Sources/`, `scripts/` or `.github/` uses it. Coupling to the app is not
 approved. See `REPORT.md` for the gas-only results and recommendation, and `COUPLING.md` for the
-1D gas-plus-solid coupling tests and the staged plan for full coupling.
+1D gas-plus-solid coupling tests and the staged plan for full coupling, and `STAGE2.md` for stage 2
+(2D gas around fixed solid shapes cut into the grid).
 
 ## What it is
 
@@ -18,11 +19,14 @@ exact Riemann solver used as the reference answer.
     swift build -c release
     swift run -c release GasProto <sod1d | sod2d | box | reflect | timing | stress | all>
     swift run -c release GasProto <couple-spring | couple-light | couple-bar>   # 1D gas + solid coupling
+    swift run -c release GasProto <eb-box | eb-wedge>   # stage 2: fixed solid shapes cut into the 2D grid
+    EB_ANGLE=45 swift run -c release GasProto eb-wedge   # same wedge check at another wall angle (diagnostic)
 
 Each test prints mass, momentum and energy totals at start and end, how often the positivity guard fired,
 its numbers, and PASS or FAIL against a tolerance stated in the code. The process exits 1 if anything fails.
 `results/run-linux.txt` is the full output of `all` from the run `REPORT.md` quotes;
-`results/run-linux-coupled.txt` is the later `all` run (now including the coupling tests) that `COUPLING.md` quotes.
+`results/run-linux-coupled.txt` is the later `all` run (now including the coupling tests) that `COUPLING.md` quotes;
+`results/run-linux-stage2.txt` is the `all` run including the stage 2 tests that `STAGE2.md` quotes.
 
 Tested on Linux (Ubuntu 24.04, Swift 6.1.3). **macOS 14 build is untested** (no Mac was available to this
 session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` for the CPU name, with a
@@ -36,6 +40,9 @@ session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` fo
 - `Sources/GasProto/Coupled1D.swift`: 1D gas column with a moving wall inside a fixed grid, coupled to an
   elastic bar or rigid wall (traditional and impedance-corrected schemes).
 - `Sources/GasProto/CoupledTests.swift`: the `couple-*` tests against exact answers.
+- `Sources/GasProto/EB2D.swift`: stage 2 gas grid with fixed convex solid shapes cut in (exact volume and
+  face fractions, wall pressure from the reflection problem, small cells merged with neighbours).
+- `Sources/GasProto/EBTests.swift`: the `eb-*` tests (closed box with a tilted block, shock off a 30° wall).
 
 ## CREDITS
 
@@ -53,5 +60,9 @@ the published descriptions:
   K. Wang, A. Rallu, J.-F. Gerbeau and C. Farhat (2011), *Int. J. Numer. Meth. Fluids*; the impedance idea for
   light walls from J. W. Banks, W. D. Henshaw and B. Sjogreen, arXiv 1208.3511; conservative exact hand-over in
   the spirit of L. Monasse et al., arXiv 1012.5479. Full list in `COUPLING.md`.
+- Stage 2 cut cells (written from the published descriptions, no code taken): the cut-cell layout with
+  volume and face fractions follows the embedded-boundary literature summarised in `COUPLING.md` (Colella
+  et al.); merging small cells with a neighbour is the standard cell-merging idea; polygon clipping is the
+  textbook Sutherland-Hodgman (1974) and Cyrus-Beck (1978) algorithms.
 
 No licence notices are needed because no third-party code is included.
