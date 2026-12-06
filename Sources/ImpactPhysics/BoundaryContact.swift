@@ -246,7 +246,8 @@ struct BoundaryContact: Sendable {
                     let sliding = relative + approach * hit.normal
                     let speed = simd_length(sliding)
                     if speed > 0 {
-                        let drag = min(settings.friction * push, Self.stickShare * reduced * speed / settings.dt)
+                        let drag = min(ContactFriction.atSpeed(settings.friction, speed) * push,
+                                       Self.stickShare * reduced * speed / settings.dt)
                         force -= (drag / speed) * sliding
                         lost += drag * speed * settings.dt
                     }

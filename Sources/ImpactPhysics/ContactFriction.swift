@@ -10,10 +10,22 @@ import Foundation
 ///  - Engineering ToolBox, "Friction – Coefficients for Common Materials and Surfaces" (cross-check): steel–steel 0.42,
 ///    copper–steel 0.36, aluminium–steel 0.47, brass–steel 0.44, glass–glass 0.4, glass–metal 0.5–0.7 (static),
 ///    polyethylene–steel 0.2 (static).
-/// Real friction depends on surface finish, temperature and above all sliding speed: at hundreds of m/s the
-/// touching faces soften or melt and friction falls well below these numbers. The app does not model that, so at very
-/// fast hits the friction here is probably too high. Grouping by kind of material is itself a simplification.
+/// Real friction depends on surface finish, temperature and above all sliding speed: at tens to hundreds of m/s the
+/// touching faces heat, soften or melt and friction falls well below these numbers. `atSpeed` lowers the coefficient
+/// with sliding speed for that reason. Grouping by kind of material is itself a simplification.
 public enum ContactFriction {
+    /// Sliding friction at a sliding speed (m/s): μ·(r + (1 − r)·e^(−v / v_c)), the exponential fall-off from the
+    /// slow-sliding value used by common explicit impact codes. The trend is measured: Philippon, Sutter & Molinari,
+    /// "An experimental study of friction at high sliding velocities", Wear 257 (2004), steel on steel, found μ rising
+    /// up to about 3 m/s and falling steadily from about 14 m/s to their top speed of 60 m/s.
+    /// UNCHECKED GUESSES (2026-12-06): the floor r = 0.25 of the everyday value and the fall-off speed v_c = 30 m/s.
+    /// The paper's abstract gives no coefficients, so these are estimates to be replaced by sourced values.
+    public static let fastSlidingShare = 0.25, falloffSpeed = 30.0
+
+    public static func atSpeed(_ coefficient: Double, _ speed: Double) -> Double {
+        coefficient * (fastSlidingShare + (1 - fastSlidingShare) * exp(-speed / falloffSpeed))
+    }
+
     public enum Kind: Sendable { case metal, brittle, rubber, soft }
 
     public static func kind(of material: Material) -> Kind {
