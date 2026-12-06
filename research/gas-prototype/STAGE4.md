@@ -26,7 +26,14 @@ Half of the stage 4 gate from `COUPLING.md` passes on Linux. The other half miss
   clamps, no slope fallbacks.
 
 What this means for you: the coupling itself works for a solid that bends, stretches and yields, and its
-bookkeeping is exact. Whether the burst miss matters is your call (see the question at the end).
+bookkeeping is exact.
+
+**Decision (2026-12-06, yours): record and close.** With the paper's own steel curve (Figure 5), this model's
+burst pressure is 69.6 MPa, +4.7% from the measured 66.5 (+4.0% to +5.4% across the reading error). The
+remaining gap is the von Mises yield rule, which the paper says reads high. Stage 4 is closed on that
+basis: the ring part of the gate passes, and the burst part is recorded as von Mises reading about 4 to 5%
+high, at the edge of the 5% band. The test code still uses the original fitted curve and still reports FAIL
+on the 5% band; neither was changed. Details in "Looking into the steel" below.
 
 ## What I built
 
@@ -234,11 +241,15 @@ Nothing in the code or the band was changed by this section.
 
 ## Next
 
-Stage 5 in `COUPLING.md` (tearing and venting, about 60 to 120 h) needs your go-ahead. Before that, the
-question here is what to do about the burst miss:
+Stage 5 in `COUPLING.md` (tearing and venting, about 60 to 120 h) needs your go-ahead.
 
-1. **Accept it as a material-model gap** and move on, with the miss written into the record.
-2. **Look into the steel curve and wall thickness** (a research step on the pipe's real stress-strain data
-   and measured walls), with the band left at 5% and nothing tuned to fit.
+Open items carried forward:
+
+- The burst tests still use the original fitted steel curve. Switching them to the Figure 5 curve was not
+  done (it would land on either side of the 5% line).
+- A different yield rule (between Tresca and von Mises, like the paper's Zhu–Leis rule) would be the way to
+  close the remaining gap. Not started; it would be its own piece of work.
+- `research/vessel-data` lists the paper's 67.7 MPa prediction beside the measured 3.73 mm wall, but that
+  number matches the nominal 3.91 mm wall. That row needs a note. Not changed here (outside this folder).
 
 Time spent on stage 4: about 1 hour of building and checking, plus the 15-minute full run.
