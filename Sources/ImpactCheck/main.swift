@@ -424,6 +424,11 @@ if CommandLine.arguments.dropFirst().contains("--spall") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--tearing-mesh-trend") {
+    try tearingMeshTrend(arguments: Array(CommandLine.arguments.dropFirst()))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--ductile-tearing") {
     try ductileTearingCheck(quick: CommandLine.arguments.contains("quick"))
     print("Ductile tearing checks passed.")

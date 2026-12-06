@@ -97,16 +97,21 @@ extension MaterialProfile {
     private static func heat(cp: Double, _ cpStatus: String, meltsC: Double, _ meltStatus: String,
                              m: Double? = nil, c: Double? = nil, _ jcStatus: String = "not yet sourced",
                              fitMeltingK: Double? = nil, enabled: Bool = false, referenceRate: Double? = nil,
+                             heatFraction: MaterialHeat.Value = MaterialHeat.assumedHeatFraction,
                              source: String, url: String, note: String) -> MaterialHeat {
         MaterialHeat(specificHeat: .init(cp, cpStatus), melting: .init(celsius(meltsC), meltStatus),
                      softeningExponent: .init(m, m == nil ? "not yet sourced" : jcStatus),
                      rateConstant: .init(c, c == nil ? "not yet sourced" : jcStatus),
-                     heatFraction: MaterialHeat.assumedHeatFraction,
+                     heatFraction: heatFraction,
                      softening: (m != nil && c != nil && fitMeltingK != nil)
                          ? .init(exponent: m!, rateConstant: c!, referenceTemperature: MaterialHeat.referenceTemperature,
                                  meltingTemperature: fitMeltingK!, isEnabled: enabled, referenceRate: referenceRate) : nil,
                      sourceName: source, source: URL(string: url)!, note: note)
     }
+
+    /// Copper's share of bending work that becomes heat at impact rates (Dec 2026): 0.6, one checked source (Rittel et
+    /// al. 2012, polycrystal 0.5-0.7 in the dynamic regime), so "typical value". Every other metal keeps the assumed 0.9.
+    static let copperHeatShare = MaterialHeat.Value(0.6, "typical value")
 
     private static let toolbox = "Engineering ToolBox; MISUMI melting points"
     private static let toolboxURL = "https://www.engineeringtoolbox.com/specific-heat-metals-d_152.html"
@@ -136,9 +141,10 @@ extension MaterialProfile {
             source: "Wikipedia 5052 aluminium alloy; Engineering ToolBox", url: "https://en.wikipedia.org/wiki/5052_aluminium_alloy",
             note: "Specific heat 880 J/kg·K (Wikipedia 5052; general aluminium 897-910). Starts to melt at 607 °C from one source; MISUMI lists aluminium alloys at 640 °C. Softening constants from research/jc-constants/JC_CONSTANTS.csv (loaded 2026-12-06): 5052-H34, Al-Khafaji, Davoodi and Niknam 2024, reference rate 0.001/s; m = 1 is assumed by the source; melting temperature is the Library melting start."),
         "copper-c11000-annealed": heat(cp: 385, "sourced", meltsC: 1065, "sourced",
-            m: 1.09, c: 0.025, "sourced", fitMeltingK: 1356, enabled: true, source: "Copper Development Association C11000; Johnson and Cook 1983",
+            m: 1.09, c: 0.025, "sourced", fitMeltingK: 1356, enabled: true,
+            heatFraction: copperHeatShare, source: "Copper Development Association C11000; Johnson and Cook 1983",
             url: "https://alloys.copper.org/alloy/C11000",
-            note: "Specific heat 0.092 Btu/lb·°F = 385 J/kg·K (CDA; Wikipedia 385, HyperPhysics 386). Starts to melt at 1065 °C, fully at 1083 °C (CDA; pure copper 1084-1085 °C elsewhere). Softening constants for OFHC copper from Johnson and Cook 1983, repeated by Banerjee 2005."),
+            note: "Specific heat 0.092 Btu/lb·°F = 385 J/kg·K (CDA; Wikipedia 385, HyperPhysics 386). Starts to melt at 1065 °C, fully at 1083 °C (CDA; pure copper 1084-1085 °C elsewhere). Softening constants for OFHC copper from Johnson and Cook 1983, repeated by Banerjee 2005. Heat share 0.6 (not the usual 0.9): the middle of 0.5-0.7 measured for polycrystalline copper at high strain rate by Rittel et al., Acta Mater. 60 (2012) 3719 (checked in the paper 2026-12-06); other high-rate copper tests give 0.3-0.85, slow twisting tests about 0.9. See research/fragment-heat/FRAGMENT_HEAT.md."),
         "brass-c26000-annealed": heat(cp: 377, "sourced", meltsC: 916, "sourced",
             m: 1.68, c: 0.009, "estimated", fitMeltingK: 1189, enabled: true, source: "Copper Development Association C26000; Johnson and Cook 1983",
             url: "https://alloys.copper.org/alloy/C26000",

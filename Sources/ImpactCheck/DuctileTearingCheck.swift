@@ -117,7 +117,7 @@ func ductileTearingCheck(quick: Bool) throws {
             hottest.map { String(format: "%.0f K", $0) } ?? "n/a", fastest, e.fracture, e.plastic + e.hardening, 100 * worst,
             Date().timeIntervalSince(started)))
         // Heat books: peak element temperature, and what share of the plastic work the solver kept as stored
-        // (hardening) energy rather than heat. Real metals keep roughly 10% (Taylor-Quinney); see PLAN.md.
+        // (hardening) energy rather than heat: 1 − the Library heat share (copper 0.6 since 2026-12-06, so 40% stored).
         let temps = s.temperatureField(0)
         let heatJ = e.plastic, storedJ = e.hardening
         rows.append(String(format: "         heat books: hottest element %.0f K, plastic work %.0f J/m of which %.0f%% booked as stored, %.0f%% as heat",
@@ -127,7 +127,7 @@ func ductileTearingCheck(quick: Bool) throws {
     }
     print(String(format: "  3. Elastic steel ball (10 mm) into an 8 mm copper plate at %.0f m/s:", speed))
     rows.forEach { print($0) }
-    print("     Mesh dependence: the criterion is local (no length scale), so tear time and fragment count change with mesh size; compare the rows above, do not read one row as a prediction.")
+    print("     Mesh dependence: each torn face costs a fixed tearing energy (G_f), but where a tear starts is decided element by element, so tear time and the count of small slivers still change with mesh size; compare the rows above, do not read one row as a prediction. Fuller study: ImpactCheck --tearing-mesh-trend.")
 }
 
 enum DuctileTearingScene {

@@ -1207,7 +1207,7 @@ struct AssemblyEditor: View {
                         experiment.edit(on ? "Turn On Metal Tearing" : "Turn Off Metal Tearing") { $0.ductileTearing = on ? true : nil }
                     })).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Metal can tear")
                     if experiment.scene.ductileTearingOn {
-                        Text("Metal that bends too far tears, and torn pieces fly off carrying their heat. Where and when it tears depends on the mesh size, so treat it as a trend, not a prediction. Copper, mild steel and 6061 aluminium use published limits; other metals use a typical guess. Runs take longer. Strong shock smoothing can stop a run when a torn sliver is crushed.")
+                        Text("Metal that bends too far tears, and torn pieces fly off carrying their heat. Each tear costs the same energy on any mesh, but where and when it starts still depends on the mesh size and finer meshes shed more tiny slivers, so treat it as a trend, not a prediction. Copper, mild steel and 6061 aluminium use published limits; other metals use a typical guess. Runs take longer. Strong shock smoothing can stop a run when a torn sliver is crushed.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
