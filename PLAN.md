@@ -27,6 +27,14 @@ The recovery plan started at checkpoint `15e8a6d`. The [original recovery cards]
 - Fragments warm by about 100-170 K at 500 m/s. That is not glowing: a red glow needs roughly 800 K or more.
 
 **Out of scope.** MPM in production, a gas solver, new constitutive laws.
+## Feedback backlog (Dec 5 hands-on, docs/FEEDBACK.md findings 40 to 46)
+
+Shipped in the display-cleanup PR: 40 (piece colours hidden under heat views, plus a switch), 41 (partly: Overlays menu is now a checkbox list with piece colours and trails; fields stay a dropdown), 42 (red only for opened cracks), 43 (trails switch), 45 (label now says average so far), and the "Failed links 0" confusion (it counts springs/glue between bodies; opened crack faces now have their own count).
+Backlog, not blocking:
+- 44 Coated plate stopped on contact overlap (same family as finding 26): needs a solver look, ask for a reproducible scene.
+- 46 Gas pocket does not swell without an impact by design (release triggers at 150 MPa wall load). Product question for Joseph: add an "always release" option?
+- 41 remainder: move Smooth and Show mesh into the same list.
+- Unreported: L bracket at -75 with cracking, energetics showcase.
 
 ## Amended execution order
 

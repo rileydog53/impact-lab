@@ -273,6 +273,8 @@ struct AssemblyCanvas: View {
     var smooth = false
     var showInitial = false
     var showVelocity = false
+    var showPieceTints = true
+    var showTrails = true
     var limit = 1.0
     @State private var camera = AssemblyCamera()
     @State private var drag: Drag?
@@ -941,9 +943,11 @@ struct AssemblyCanvas: View {
                 context.stroke(edgePath([crack.first, crack.second], nodes: nodes), with: .color(.black.opacity(0.55)),
                                style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
             }
-            let shade = field == .separation ? field.shade(field.bin(crack.separation, limit: limit)) : crackColor
+            // Red means a crack that has opened. Faces still holding are a quiet gray, however damaged.
+            let shade = crack.failed ? (field == .separation ? field.shade(field.bin(crack.separation, limit: limit)) : crackColor)
+                                     : assemblyInk
             let faces = edgePath([crack.first, crack.second], nodes: nodes)
-            context.stroke(faces, with: .color(shade.opacity(crack.failed ? 1 : 0.45 + 0.5 * crack.damage)),
+            context.stroke(faces, with: .color(shade.opacity(crack.failed ? 1 : 0.2 + 0.3 * crack.damage)),
                            style: StrokeStyle(lineWidth: crack.failed ? 2 : 1, dash: crack.failed ? [] : [3, 2]))
         }
         let center = previewPosition(body.centerOfMass, relativeTo: part, preview: preview)
@@ -973,7 +977,8 @@ struct AssemblyCanvas: View {
     /// The streak length and glow are an illustration of the piece's calculated speed and temperature.
     private func drawFragments(_ i: Int, body: ImpactPhysics.Body, nodes: [CGPoint], context: GraphicsContext, projection: AssemblyProjection) {
         guard let state = experiment.frame?.bodies[i] else { return }
-        if !state.elementPieces.isEmpty {
+        // Piece tints are hidden while a heat view is on: they mark separate pieces, not temperature, and hid the heat colours.
+        if showPieceTints, !field.usesHeatColours, !state.elementPieces.isEmpty {
             var sizes: [Int: Int] = [:]
             for id in state.elementPieces { sizes[id, default: 0] += 1 }
             let largest = sizes.max { $0.value < $1.value }?.key
@@ -989,7 +994,7 @@ struct AssemblyCanvas: View {
                 context.fill(path, with: .color(Color(hue: hue, saturation: 0.7, brightness: 1).opacity(0.5)))
             }
         }
-        for spark in FragmentSparks.sparks(in: state, melting: IllustrativeHeating.melting(body)) {
+        for spark in (showTrails ? FragmentSparks.sparks(in: state, melting: IllustrativeHeating.melting(body)) : []) {
             let head = projection.screen(spark.position)
             let direction = spark.velocity / spark.speed
             let length = min(80.0, 10 + 0.9 * spark.speed)
