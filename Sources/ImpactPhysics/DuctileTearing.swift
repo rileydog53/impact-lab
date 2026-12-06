@@ -40,17 +40,27 @@ package struct DuctileDamage: Equatable, Sendable {
         return plastic / failureStrain(triaxiality: triaxiality, rate: rate, referenceRate: referenceRate, homologous: homologous)
     }
 
-    // Johnson and Cook 1985, Table 1, as widely repeated in later papers (values not re-read from the original in this
-    // change; marked unchecked in the Library notes). OFHC copper, Armco iron and 4340 steel are the three metals fitted.
+    // Sources and caveats for every set: research/jc-damage/JC_DAMAGE.csv (Dec 2026 pass). "Unchecked" means read from a
+    // quoting paper, not the original.
     package static let ofhcCopper = DuctileDamage(d1: 0.54, d2: 4.89, d3: -3.03, d4: 0.014, d5: 1.12,
-        source: "OFHC copper, Johnson and Cook 1985 (as widely quoted, unchecked)", isBorrowed: false)
+        source: "OFHC copper, Johnson and Cook 1985 (D1-D3 via Thissell et al. 2002; D4, D5 unchecked)", isBorrowed: false)
     package static let armcoIron = DuctileDamage(d1: -2.20, d2: 5.43, d3: -0.47, d4: 0.016, d5: 0.63,
-        source: "Armco iron, Johnson and Cook 1985 (as widely quoted, unchecked), borrowed for mild steel", isBorrowed: true)
+        source: "Armco iron, Johnson and Cook 1985 (unchecked), borrowed for A36: no A36 set found", isBorrowed: true)
     package static let steel4340 = DuctileDamage(d1: 0.05, d2: 3.44, d3: -2.12, d4: 0.002, d5: 0.61,
-        source: "4340 steel, Johnson and Cook 1985 (as widely quoted, unchecked)", isBorrowed: true)
-    /// Lesuer 2000 (LLNL, DOT/FAA/AR-00/25), as widely quoted; unchecked.
+        source: "4340 steel at Rockwell C 30, Johnson and Cook 1985 via Wuertemberger and Palazotto 2016; harder tempers tear sooner", isBorrowed: true)
+    package static let steel1045 = DuctileDamage(d1: 0.06, d2: 3.31, d3: -1.96, d4: 0.002, d5: 0.58,
+        source: "1045 steel, Duan et al. 2009 via Wuertemberger and Palazotto 2016 (may be adapted from the 4340 set)", isBorrowed: false)
+    package static let steelVeryHard = DuctileDamage(d1: 0.1088, d2: 2.281, d3: -3.649, d4: -0.0012, d5: 0,
+        source: "ARMSTAL 500 plate, Tria and Trebinski 2015 (no heat term fitted)", isBorrowed: false)
+    /// Numbers repeated online for 6061-T6; the usual Lesuer 2000 credit is wrong (that report has no 6061). Origin untraced.
     package static let aluminium6061 = DuctileDamage(d1: -0.77, d2: 1.45, d3: -0.47, d4: 0, d5: 1.6,
-        source: "6061-T6 aluminium, Lesuer 2000 (as widely quoted, unchecked)", isBorrowed: false)
+        source: "6061-T6, commonly repeated set of untraced origin (Lesuer 2000 credit is wrong)", isBorrowed: true)
+    package static let aluminium7075 = DuctileDamage(d1: -0.068, d2: 0.451, d3: -0.952, d4: 0.036, d5: 0.697,
+        source: "7075-T6, Brar, Joshi and Harris 2009 abstract (D1-D3 order inferred)", isBorrowed: false)
+    package static let aluminium5083 = DuctileDamage(d1: 0.178, d2: 0.389, d3: -2.25, d4: 0.147, d5: 0,
+        source: "5083-H116, Grytten et al. 2006 from Clausen et al. 2004, borrowed for H131", isBorrowed: true)
+    package static let titanium64 = DuctileDamage(d1: -0.09, d2: 0.25, d3: -0.5, d4: 0.014, d5: 3.87,
+        source: "Ti-6Al-4V, Lesuer 2000 Table 8 (authors say it fits measured failure poorly)", isBorrowed: false)
     /// Class-typical placeholder for any other metal that bends: the copper shape scaled down (a GUESS).
     package static let typicalMetal = DuctileDamage(d1: 0.3, d2: 2.5, d3: -2.0, d4: 0.01, d5: 0.8,
         source: "typical metal placeholder (guess, no sourced constants yet)", isBorrowed: true)
@@ -60,8 +70,14 @@ package struct DuctileDamage: Equatable, Sendable {
         guard let profile = MaterialProfile.libraryProfile(for: material.provenance), profile.heat != nil else { return nil }
         switch profile.provenance.referenceID ?? profile.id {
         case "copper-c11000-annealed": return ofhcCopper
-        case "structural-steel-a36", "steel-1045-hot-rolled": return armcoIron
+        case "structural-steel-a36": return armcoIron
+        case "steel-1045-hot-rolled": return steel1045
+        case "steel-4340-hardened": return steel4340
+        case "steel-very-hard-500": return steelVeryHard
         case "aluminum-6061-t6": return aluminium6061
+        case "aluminum-7075-t6": return aluminium7075
+        case "aluminum-5083-h131": return aluminium5083
+        case "titanium-ti6al4v-annealed": return titanium64
         default: return typicalMetal
         }
     }
