@@ -529,6 +529,10 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
     /// nil (absent on disk) keeps it off, bit for bit as before.
     public var ductileTearing: Bool?
     public var ductileTearingOn: Bool { ductileTearing == true && heatSofteningOn }
+    /// Experimental: reduces stiffness in tearing metal elements before they split (`DuctileDamage.softeningOff = false`).
+    /// nil (absent on disk) keeps it off, bit for bit as before.
+    public var damageSoftening: Bool?
+    public var damageSofteningOn: Bool { damageSoftening == true }
 
     /// Heat softening on by default for experiments built inside the app (Joseph, 2026-12-05). A scene that already
     /// states a setting, and every scene opened from a file, keeps it: only an unset value becomes on.
