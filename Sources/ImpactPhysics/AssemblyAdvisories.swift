@@ -37,6 +37,8 @@ extension AssemblyPart {
     public enum FractureStatus: Equatable, Sendable {
         case on
         case off
+        /// Cracking is off but the scene's "Metal can tear" setting is on, so metal can still tear.
+        case tearing
         /// Material fracture cannot be switched on for this body, with the plain-text cause and what to change.
         case unavailable(String)
 
@@ -44,6 +46,7 @@ extension AssemblyPart {
             switch self {
             case .on: "fracture on"
             case .off: "fracture off"
+            case .tearing: "tearing on"
             case .unavailable: "fracture n/a"
             }
         }
@@ -73,6 +76,12 @@ extension AssemblyPart {
 }
 
 extension AssemblyScene {
+    /// The part's fracture status, with "tearing on" in place of "off" when Metal can tear is on for the scene.
+    public func fractureStatus(of part: AssemblyPart) -> AssemblyPart.FractureStatus {
+        let status = part.fractureStatus
+        return status == .off && ductileTearingOn ? .tearing : status
+    }
+
     /// A resolution advisory for a body, or nil. It never blocks an edit or a run: it compares the number of
     /// elements the mesh places across a slender block's thickness with the roughly 8 that a bending response
     /// of linear triangles usually needs, and only speaks when that body can plausibly be loaded in bending.
