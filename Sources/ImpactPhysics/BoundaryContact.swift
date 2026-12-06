@@ -201,11 +201,22 @@ struct BoundaryContact: Sendable {
                               exposed: Set<SIMD2<Int>>, result: inout ContactResult,
                               matching: MatchingContact?, leftToRight: Bool, sample: Bool, stiffnessScale: Double,
                               motion: (settings: ContactDissipation, source: ContactMotion, target: ContactMotion)? = nil) {
+        var hits: [(node: Int, stiffness: Double, hit: Hit)] = []
         for (i, stiffness) in zip(source.nodes, source.stiffness) where stiffness > 0 {
             let node = sourcePosition[i]
             guard bounds.contains(node), let hit = boundaryHit(node, target: target, position: targetPosition) else {
                 continue
             }
+            hits.append((i, stiffness, hit))
+        }
+        // How many pressing nodes share each target node: the sliding cap below divides that node's mass among them,
+        // so several fine nodes on one coarse edge cannot together over-stop it.
+        var sharing: [Int: Int] = [:]
+        if motion != nil {
+            for item in hits { sharing[item.hit.edge.a, default: 0] += 1; sharing[item.hit.edge.b, default: 0] += 1 }
+        }
+        for (i, stiffness, hit) in hits {
+            let node = sourcePosition[i]
             let relative = hit.distance / hit.length
             result.relativePenetration = max(result.relativePenetration, relative)
             var closure: Int?
@@ -231,7 +242,8 @@ struct BoundaryContact: Sendable {
                 let settings = motion.settings, a = hit.edge.a, b = hit.edge.b, f = hit.fraction
                 let relative = motion.source.velocity[i] - ((1 - f) * motion.target.velocity[a] + f * motion.target.velocity[b])
                 let sourceMass = motion.source.mass[i]
-                let targetMass = (1 - f) * motion.target.mass[a] + f * motion.target.mass[b]
+                let targetMass = (1 - f) * motion.target.mass[a] / Double(sharing[a] ?? 1)
+                    + f * motion.target.mass[b] / Double(sharing[b] ?? 1)
                 let reduced = sourceMass * targetMass / (sourceMass + targetMass)
                 let approach = -simd_dot(relative, hit.normal)   // > 0 while the node is still moving in
                 var lost = 0.0
