@@ -4,7 +4,7 @@ import SwiftUI
 /// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
-    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
 
     var id: String { rawValue }
 
@@ -15,6 +15,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .castIronChip: "Chip the edge off a cast-iron block"
         case .ironShatter: "Shatter a cast-iron block with a steel slab"
         case .gasPocket: "Let a gas pocket swell inside a block"
+        case .tankBurst: "Pressure tank bursts"
+        case .canBurst: "Aluminium can over-pressurised"
+        case .blockSplit: "Splitting a block with a buried charge"
+        case .platePunch: "Punching a hole through a plate"
         case .bracketLoad: "Load a bracket until it bends"
         case .glassFirstCrack: "Find where a window cracks first"
         case .glassArch: "Find the weak spot of a glass arch"
@@ -31,6 +35,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .castIronChip: "Chips break away and fly off, drawn as streaks from their calculated speed."
         case .ironShatter: "Wear-plate slab at 150 m/s, about 80 pieces. Slow to calculate (a few minutes) and the contact is rough."
         case .gasPocket: "Aluminium block, ball lands on top, stored energy adds pressure. The pocket nearly triples; no cracking."
+        case .tankBurst: "Steel pipe filled to high pressure tears open and vents. Slow to calculate (a few minutes)."
+        case .canBurst: "Thin aluminium wall bulges, tears and vents as gas is added."
+        case .blockSplit: "Granite block, sealed pocket pressurised fast; cracks reach the surface and it splits."
+        case .platePunch: "Hard steel punch at 300 m/s shears a plug out of a titanium plate."
         case .bracketLoad: "Aluminium L-bracket, stress and heat while it yields."
         case .glassFirstCrack: "Slow motion of the very first crack."
         case .glassArch: "Pieces fly apart once it lets go."
@@ -47,12 +55,27 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .castIronChip: "scissors"
         case .ironShatter: "burst"
         case .gasPocket: "bubble.left"
+        case .tankBurst: "cylinder"
+        case .canBurst: "cylinder.split.1x2"
+        case .blockSplit: "square.split.diagonal"
+        case .platePunch: "smallcircle.filled.circle"
         case .bracketLoad: "l.square"
         case .glassFirstCrack: "tortoise"
         case .glassArch: "archivebox"
         case .beamBreak: "line.diagonal"
         case .barStretch: "arrow.left.and.right"
         case .rubberBall: "circle"
+        }
+    }
+
+    /// Limits note shown under the cards when this example is picked (nil when its notes live in the workshop).
+    var limits: String? {
+        switch self {
+        case .tankBurst: VesselExample.tankBurst.limitations
+        case .canBurst: VesselExample.canBurst.limitations
+        case .blockSplit: VesselExample.blockSplit.limitations
+        case .platePunch: VesselExample.platePunch.limitations
+        default: nil
         }
     }
 
@@ -69,6 +92,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .castIronChip: return (try ShowcasePreset.edgeChip.scene(), ShowcasePreset.edgeChip.rawValue, .stress)
         case .ironShatter: return (try ShowcasePreset.ironSlabShatter(), "Shatter a cast-iron block with a steel slab", .stress)
         case .gasPocket: return (try ShowcasePreset.gasPocket.scene(), ShowcasePreset.gasPocket.rawValue, .stress)
+        case .tankBurst: return (try VesselExample.tankBurst.scene(), VesselExample.tankBurst.rawValue, .stress)
+        case .canBurst: return (try VesselExample.canBurst.scene(), VesselExample.canBurst.rawValue, .stress)
+        case .blockSplit: return (try VesselExample.blockSplit.scene(), VesselExample.blockSplit.rawValue, .stress)
+        case .platePunch: return (try VesselExample.platePunch.scene(), VesselExample.platePunch.rawValue, .temperature)
         case .bracketLoad: return (try ShowcasePreset.aluminumBracket.scene(), ShowcasePreset.aluminumBracket.rawValue, .stress)
         case .glassFirstCrack: return (try ShowcasePreset.glassWindow.scene(), ShowcasePreset.glassWindow.rawValue, .stress)
         case .glassArch: return (try ShowcasePreset.glassArch.scene(), ShowcasePreset.glassArch.rawValue, .stress)
@@ -106,6 +133,10 @@ struct StartScreen: View {
                     .accessibilityLabel(example.job)
                     .accessibilityHint(example.detail)
                 }
+            }
+            if let limits = chosen?.limits {
+                Text("Limits: " + limits).font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: 720, alignment: .leading)
             }
             HStack(spacing: 14) {
                 Button(action: fire) {

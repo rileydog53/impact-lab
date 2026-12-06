@@ -1196,7 +1196,9 @@ public struct AssemblySimulation: Sendable {
             }
             guard EnergyAcceptance.accepts(residual: trial.total - initialEnergy, initialEnergy: initialEnergy,
                                            gravitationalRelease: peakGravitationalRelease,
-                                           gripWork: max(peakGripWork, trial.gripWork)) else {
+                                           // Energy released into a gas pocket is an energy source like grip work, so it
+                                           // belongs in the scale (0 without pockets: unchanged for every other scene).
+                                           gripWork: max(peakGripWork, trial.gripWork) + trial.pocketReleased) else {
                 rejectedEnergy = trial
                 rejectedPenetration = penetration
                 rejectedContactDomains = deepest

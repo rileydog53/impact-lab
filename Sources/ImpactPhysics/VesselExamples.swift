@@ -3,9 +3,9 @@ import Foundation
 /// Pressure-vessel and plate examples: a sealed gas pocket whose wall can crack or tear, so internal pressure breaks
 /// the wall open and the pieces fly (see `GasPocket` for the venting model), plus a plate-punching case.
 ///
-/// Every number here is a LABELLED TYPICAL VALUE, not a measured one for a particular vessel. They will be replaced
-/// by research/vessel-data/VESSEL_DATA.csv when it exists. Metals use the app's Library profiles (their own sources);
-/// the rock is typical granite (Wikipedia / MakeItFrom ranges, unchecked against a second source yet).
+/// Geometry and pressures come from research/vessel-data/VESSEL_DATA.csv (each labelled below with its source as
+/// given there); metals use the app's Library profiles with their own sources. Where the sheet has no value (granite
+/// stiffness, the gas-energy ramps, the vent time) the number is a labelled typical value or guess.
 /// Engineering framing only: burst testing, over-pressure failure, splitting stone, punching plate.
 public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
     case tankBurst = "Pressure tank bursts"
@@ -18,13 +18,13 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
     public var detail: String {
         switch self {
         case .tankBurst:
-            "A steel tank, seen end on, is filled to high pressure. The wall stretches, thins and tears, the gas escapes and the pieces fly apart."
+            "A steel pipe (2.375 in, 3.7 mm wall) seen end on is filled to high pressure. The wall stretches, thins and tears, the gas escapes and the pieces fly apart."
         case .canBurst:
             "A thin aluminium can has gas added inside until the wall gives way. The wall bulges, tears, and the pressure vents."
         case .blockSplit:
             "A small sealed pocket inside a granite block is pressurised quickly. Cracks run from the pocket to the surface, the gas vents and the block splits."
         case .platePunch:
-            "A hard steel punch is driven at 150 m/s into a titanium plate. The plate shears around the punch edge and a plug is pushed out."
+            "A hard steel punch is driven at 300 m/s into a titanium plate. The plate shears around the punch edge and a plug is pushed out."
         }
     }
 
@@ -56,20 +56,24 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
     package func documentObject() -> [String: Any] {
         switch self {
         case .tankBurst:
-            // 40 mm outside diameter, 2 mm wall. Starts at 40 MPa (typical), then a 60 µs ramp adds gas energy.
+            // Geometry of the burst-tested pipe in VESSEL_DATA.csv: 2.375 in SCH-40, OD 60.33 mm, wall 3.73 mm, measured burst
+            // 66.5 MPa (X.-K. Zhu, Applied Mechanics 6 (2025) 20). The Library has no A106 pipe steel: 1045 steel (YS and UTS
+            // higher than the pipe's 450/470 MPa) stands in. Starts at 50 MPa, then a 60 µs ramp (guess) adds gas energy.
             return [
                 "duration": 0.00025, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
                 "monitor": "Steel tank",
                 "parts": [
                     ["name": "Steel tank", "shape": "outline", "center": [0, 0],
-                     "outline": ["outer": Self.circle(0.020, 72), "holes": [Self.circle(0.018, 64)], "meshSize": 0.001],
-                     "material": ["profile": "steel-very-hard-500", "elasticOnly": false],
-                     "gasPocket": ["pressure": 4.0e7, "temperature": 293.15,
+                     "outline": ["outer": Self.circle(0.030165, 96), "holes": [Self.circle(0.026435, 88)], "meshSize": 0.0012],
+                     "material": ["profile": "steel-1045-hot-rolled", "elasticOnly": false],
+                     "gasPocket": ["pressure": 5.0e7, "temperature": 293.15,
                                    "release": ["trigger": "time", "triggerValue": 0, "duration": 6e-5,
-                                               "energyPerKilogram": 1.0e6, "fillDensity": 400, "gasPerKilogram": 30, "gasShare": 1.0]]]
+                                               "energyPerKilogram": 1.0e6, "fillDensity": 600, "gasPerKilogram": 30, "gasShare": 1.0]]]
                 ]
             ]
         case .canBurst:
+            // Starts at 62 psi gauge (0.53 MPa absolute), the drop-test can pressure in VESSEL_DATA.csv (US Patent 6,098,832).
+            // Can body alloy 3104-H19 is not in the Library: 5083 aluminium stands in. The ramp that over-pressurises it is a guess.
             return [
                 "duration": 0.0003, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
                 "monitor": "Aluminium can",
@@ -77,13 +81,15 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                     ["name": "Aluminium can", "shape": "outline", "center": [0, 0],
                      "outline": ["outer": Self.circle(0.020, 96), "holes": [Self.circle(0.019, 96)], "meshSize": 0.0007],
                      "material": ["profile": "aluminum-5083-h131", "elasticOnly": false],
-                     "gasPocket": ["pressure": 6.0e5, "temperature": 293.15,
+                     "gasPocket": ["pressure": 5.29e5, "temperature": 293.15,
                                    "release": ["trigger": "time", "triggerValue": 0, "duration": 1e-4,
                                                "energyPerKilogram": 1.0e6, "fillDensity": 60, "gasPerKilogram": 30, "gasShare": 1.0]]]
                 ]
             ]
         case .blockSplit:
-            // Typical granite: E 50 GPa, ρ 2650 kg/m³, ν 0.25, tensile strength 10 MPa, K_IC 1.5 MPa√m → G = K²(1−ν²)/E ≈ 42 J/m².
+            // Granite from VESSEL_DATA.csv: density 2630 kg/m³ and Brazilian tensile strength 8.6 MPa (G603, Kendrick et al.),
+            // K_IC 1.36 MPa√m (middle of 1.29-1.43, Cerna Voda granite, Vavro and Soucek). E 50 GPa and ν 0.25 are typical
+            // values (not in the sheet). G = K²(1−ν²)/E ≈ 35 J/m².
             let block: [[Double]] = [[-0.04, -0.03], [0.04, -0.03], [0.04, 0.03], [-0.04, 0.03]]
             return [
                 "duration": 0.0003, "meshResolution": "x4",
@@ -91,27 +97,27 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                 "parts": [
                     ["name": "Granite block", "shape": "outline", "center": [0, 0], "support": "clampBottom",
                      "outline": ["outer": block, "holes": [Self.circle(0.003, 16, center: (0, 0.008))], "meshSize": 0.002],
-                     "material": ["young": 5.0e10, "density": 2650, "poisson": 0.25],
-                     "fracture": ["strength": 1.0e7, "energy": 42,
+                     "material": ["young": 5.0e10, "density": 2630, "poisson": 0.25],
+                     "fracture": ["strength": 8.6e6, "energy": 35,
                                   "energySource": ["status": "estimated",
-                                                   "citation": "Typical granite: tensile strength about 10 MPa and K_IC about 1.5 MPa√m (Wikipedia, MakeItFrom ranges); G = K²(1−ν²)/E. Typical values, unchecked.",
+                                                   "citation": "Granite: Brazilian tensile strength 8.6 MPa (G603, J. E. Kendrick et al.); K_IC 1.29-1.43 MPa√m (Cerna Voda, L. Vavro and K. Soucek), both from research/vessel-data/VESSEL_DATA.csv; E 50 GPa typical; G = K²(1−ν²)/E.",
                                                    "url": "https://en.wikipedia.org/wiki/Granite",
-                                                   "caution": "Typical values; real granite varies with grain size, water and flaws. Cracks follow mesh edges."]],
+                                                   "caution": "Real granite varies with grain size, water and flaws. Cracks follow mesh edges."]],
                      "gasPocket": ["release": ["trigger": "time", "triggerValue": 0, "duration": 2e-5,
-                                               "energyPerKilogram": 1.0e6, "fillDensity": 1000, "gasShare": 0.5]]]
+                                               "energyPerKilogram": 3.0e5, "fillDensity": 1000, "gasShare": 0.5]]]
                 ]
             ]
         case .platePunch:
             let plate: [[Double]] = [[-0.03, -0.002], [0.03, -0.002], [0.03, 0.002], [-0.03, 0.002]]
             let punch: [[Double]] = [[-0.004, -0.006], [0.004, -0.006], [0.004, 0.006], [-0.004, 0.006]]
             return [
-                "duration": 0.00006, "meshResolution": "x5", "heatSoftening": true, "ductileTearing": true,
+                "duration": 0.00015, "meshResolution": "x5", "heatSoftening": true, "ductileTearing": true,
                 "monitor": "Titanium plate",
                 "parts": [
                     ["name": "Titanium plate", "shape": "outline", "center": [0, 0],
                      "outline": ["outer": plate, "meshSize": 0.0008],
                      "material": ["profile": "titanium-ti6al4v-annealed", "elasticOnly": false]],
-                    ["name": "Steel punch", "shape": "outline", "center": [0, 0.00805], "velocity": [0, -150],
+                    ["name": "Steel punch", "shape": "outline", "center": [0, 0.00805], "velocity": [0, -300],
                      "outline": ["outer": punch],
                      "material": ["profile": "steel-very-hard-500", "elasticOnly": true]]
                 ]
