@@ -46,6 +46,7 @@ func contactSpeedCheck(_ arguments: [String]) throws -> Bool {
         var sim = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity,
                                          interbodyStiffnessScale: scale)
         let initial = sim.initialEnergy
+        print(String(format: "  %@: contact stiffness x%.2f", name, sim.contactStiffnessScale))
         var steps = 0, worst = 0.0, failure: String?
         while sim.time < scene.duration - 1e-15 {
             guard sim.step() else { failure = sim.failure ?? "step rejected"; break }

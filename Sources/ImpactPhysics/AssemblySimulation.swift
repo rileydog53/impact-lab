@@ -281,6 +281,8 @@ public struct AssemblySimulation: Sendable {
     private let hasFracture: Bool
     private let hasGrips: Bool
     private let interbodyStiffnessScale: Double
+    /// Multiplier on the contact stiffness between bodies for this run (1 plain, 2 with cracking, more for fast hits).
+    package var contactStiffnessScale: Double { interbodyStiffnessScale }
     private let insertionEnabled: Bool
     private let surfaces: [ContactSurface]
     private let pairs: [Pair]
@@ -505,7 +507,9 @@ public struct AssemblySimulation: Sendable {
         contactHeatAdjacency = Array(repeating: nil, count: bodies.count)
         meshVersion = Array(repeating: 0, count: bodies.count)
         hasFracture = fractures.contains { $0 != nil }
-        self.interbodyStiffnessScale = interbodyStiffnessScale ?? (hasFracture ? 2 : 1)
+        let baseScale = hasFracture ? 2.0 : 1.0
+        self.interbodyStiffnessScale = interbodyStiffnessScale
+            ?? max(baseScale, Self.fastHitStiffnessScale(bodies: bodies, fixed: scene.parts.map { $0.support?.isFixture == true }))
         self.insertionEnabled = insertionEnabled
         self.strikerPad = strikerPad
         let surfaces = bodies.map(ContactSurface.init)
@@ -722,6 +726,48 @@ public struct AssemblySimulation: Sendable {
     }
 
     private static let trianglePenalty = 120.0
+
+    /// Fast hits (2026-12-06): how much stiffer the contact between bodies must be so that a hit at the starting
+    /// closing speed overlaps by at most `fastHitOverlapTarget` of an edge. Slow scenes get 1 or less, so the old
+    /// stiffness (1, or 2 with cracking) stands and nothing changes for them.
+    ///
+    /// The contact pressure of a hit is about the impact pressure p = v·Z₁Z₂/(Z₁+Z₂), with Z = ρc the materials'
+    /// wave impedances. The penalty holds it at an overlap d with p ≈ 2500·E·s·d (ContactSurface: node stiffness
+    /// 1250·E per metre of tributary edge in each of the two passes), so d/h = p / (2500·E·s·h) for the softer
+    /// body's E and the shorter typical surface edge h. `fastHitCalibration` matches this to the measured overlap of
+    /// "Steel ball tears a copper plate" (5.8% at 500 m/s with s = 2). Capped at `fastHitScaleCap`.
+    package static func fastHitStiffnessScale(bodies: [Body], fixed: [Bool]) -> Double {
+        var scale = 0.0
+        for a in bodies.indices {
+            for b in bodies.indices where b > a {
+                let va = fixed[a] ? Point.zero : bodies[a].centerVelocity
+                let vb = fixed[b] ? Point.zero : bodies[b].centerVelocity
+                let speed = simd_length(va - vb)
+                guard speed > 0 else { continue }
+                scale = max(scale, predictedOverlap(bodies[a], bodies[b], speed: speed, scale: 1) / fastHitOverlapTarget)
+            }
+        }
+        return min(scale, fastHitScaleCap)
+    }
+
+    /// Predicted peak contact overlap (share of an edge) for two bodies meeting at `speed` with contact scale `scale`.
+    package static func predictedOverlap(_ a: Body, _ b: Body, speed: Double, scale: Double) -> Double {
+        let za = a.material.density * a.material.waveSpeed, zb = b.material.density * b.material.waveSpeed
+        let pressure = speed * za * zb / (za + zb)
+        let soft = min(a.material.young, b.material.young)
+        let edge = min(typicalSurfaceEdge(a), typicalSurfaceEdge(b))
+        guard soft > 0, edge > 0 else { return 0 }
+        return fastHitCalibration * pressure / (2500 * soft * scale * edge)
+    }
+
+    private static func typicalSurfaceEdge(_ body: Body) -> Double {
+        let lengths = body.mesh.boundary.map { simd_distance(body.mesh.reference[$0.a], body.mesh.reference[$0.b]) }.sorted()
+        return lengths.isEmpty ? 0 : lengths[lengths.count / 2]
+    }
+
+    package static let fastHitOverlapTarget = 0.02
+    package static let fastHitCalibration = 1.0
+    package static let fastHitScaleCap = 16.0
 
     private func interbodyPotential(part i: Int, fracture: MaterialFracture, position: [Point]) -> Double {
         var energy = 0.0

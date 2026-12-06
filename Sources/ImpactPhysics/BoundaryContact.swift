@@ -44,10 +44,12 @@ struct ContactMotion {
 }
 
 /// Friction and approach damping for one contact pair (2026-12-06).
-/// - friction: Coulomb coefficient. The sliding force is μ times the normal push, but never more than what stops the
-///   sliding in this one step (the explicit "stick" limit), so it cannot reverse the slip or destabilise the step.
+/// - friction: Coulomb coefficient. The sliding force is μ times the normal push, but never more than a quarter of what
+///   would stop the sliding in this one step (the explicit "stick" limit), so it cannot reverse the slip or destabilise
+///   the step. Below that limit the faces creep slowly instead of sticking perfectly: a regularised Coulomb law.
 /// - damping: share of critical damping on the approach only. It acts while a node is still moving into the other
-///   body and never pulls the bodies together. It is capped the same way (at most stops the approach in one step).
+///   body and never pulls the bodies together. It is capped the same way. Off (0) in the app: it barely lowered the
+///   overlap of fast hits (5.8% to 5.3%) and unsettled the energy books; kept for experiments only.
 ///   Numerical: it takes the bounce out of the first-touch spike of a fast hit so the overlap stays small.
 struct ContactDissipation {
     let dt: Double
@@ -188,6 +190,11 @@ struct BoundaryContact: Sendable {
         return result
     }
 
+    /// The sliding force (and the damper) may at most remove this share of the relative sliding (approach) speed in one
+    /// step. A quarter per pass: both passes (node-on-edge each way) can act on the same touching faces, and the force
+    /// is applied a half step late, so a larger share makes the faces chatter and pump energy in (seen at 1.0).
+    static let stickShare = 0.25
+
     private static func apply(from source: ContactSurface, at sourcePosition: [Point],
                               to target: ContactSurface, at targetPosition: [Point], bounds: ContactBounds,
                               sourceForce: inout [Point], targetForce: inout [Point],
@@ -230,7 +237,7 @@ struct BoundaryContact: Sendable {
                 var lost = 0.0
                 if settings.damping > 0, approach > 0 {
                     let critical = 2 * (stiffnessScale * stiffness * reduced).squareRoot()
-                    let damper = min(settings.damping * critical * approach, reduced * approach / settings.dt)
+                    let damper = min(settings.damping * critical * approach, Self.stickShare * reduced * approach / settings.dt)
                     push += damper
                     lost += damper * approach * settings.dt
                 }
@@ -239,7 +246,7 @@ struct BoundaryContact: Sendable {
                     let sliding = relative + approach * hit.normal
                     let speed = simd_length(sliding)
                     if speed > 0 {
-                        let drag = min(settings.friction * push, reduced * speed / settings.dt)
+                        let drag = min(settings.friction * push, Self.stickShare * reduced * speed / settings.dt)
                         force -= (drag / speed) * sliding
                         lost += drag * speed * settings.dt
                     }
