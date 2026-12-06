@@ -91,3 +91,6 @@ When a face's left edge is squashed, the face is measured along its right edge. 
 
 ### Vessel burst (main's full suite), bisected headlessly
 `--vessel-burst` passes at PR 95, 100 and 102. It first fails at PR 101 (gas escapes through the real crack opening): "A cohesive face collapsed in Steel tank". From PR 108 on, the right-edge fallback lets the run live past that face, and it then stops at the 2% energy guard. That is the same failure caught by a different guard. The root cause is in PR 101's gas path and is not fixed here. The force fix above does not change it.
+
+### Tank results above are confounded (found later the same day)
+The gas thread's PR 114 (f0d7c14, which already contains PRs 104 and 108) restores the tank's gas path. There, `--tearing-mesh-trend tank` with everything off runs to the end on all three meshes: tearing energy 1761.6 / 1731.8 / 1689.4 J/m (−2%, −2%), ledger < 0.001%, hottest element +156 / +183 / +175 °C. Those are the same tearing energies as PR 95. So the tank stops reported above, both off and with the best variant, came from PR 101's gas fault, not from contact (PR 104) or tearing. The best variant's tank gate should be re-run on top of PR 114. It does not change the decision, because the copper ball-through gate already fails.
