@@ -1115,7 +1115,7 @@ public struct Simulation: Sendable {
     nonisolated(unsafe) package static var elementThreads = min(4, ProcessInfo.processInfo.activeProcessorCount)
     /// Bodies below this much work (triangles, x4 for plastic ones) stay serial: dispatch costs a few microseconds
     /// per step. A 3,330-triangle elastic bar gained nothing on the Mac; a 3,870-triangle plastic plate gained 2.4x.
-    nonisolated(unsafe) package static var elementThreadMinimum = 12_000
+    nonisolated(unsafe) package static var elementThreadMinimum = 8_000
 
     private struct PlasticTerms {
         var plastic = false
