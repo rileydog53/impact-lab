@@ -49,10 +49,11 @@ func contactSpeedCheck(_ arguments: [String]) throws -> Bool {
                                          interbodyStiffnessScale: scale)
         let initial = sim.initialEnergy
         print(String(format: "  %@: contact stiffness x%.2f", name, sim.contactStiffnessScale))
-        var steps = 0, worst = 0.0, failure: String?
+        var steps = 0, worst = 0.0, failure: String?, peakAt = 0.0, peak = 0.0
         while sim.time < scene.duration - 1e-15 {
             guard sim.step() else { failure = sim.failure ?? "step rejected"; break }
             steps += 1
+            if sim.peakRelativePenetration > peak { peak = sim.peakRelativePenetration; peakAt = sim.time }
             worst = max(worst, abs(sim.energies.total - initial) / initial)
             if let trace, steps % trace == 0 {
                 let e = sim.energies
@@ -67,6 +68,8 @@ func contactSpeedCheck(_ arguments: [String]) throws -> Bool {
                      ProcessInfo.processInfo.systemUptime - start, 100 * worst, 100 * sim.peakRelativePenetration,
                      sim.energies.plastic, sim.energies.contactLoss, pieces, hot,
                      failure.map { " — at \(String(format: "%.4g", 1e6 * sim.time)) µs: \($0)" } ?? ""))
+        let where_ = sim.peakContactDomains.map { d in d.x == d.z ? "two pieces of body \(d.x)" : "bodies \(d.x) and \(d.z)" } ?? "bodies (intact)"
+        print(String(format: "    deepest overlap at %.3g µs, between %@", 1e6 * peakAt, where_))
         if failure != nil { passed = false }
         if gated && sim.peakRelativePenetration > AssemblyScene.overlapWarningFraction { passed = false }
     }
