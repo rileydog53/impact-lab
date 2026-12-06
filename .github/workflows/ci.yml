@@ -64,53 +64,78 @@ jobs:
           if [ "$tier" = pr ] || [ "$tier" = quick ]; then shards='[1]'; else shards='[1,2,3]'; fi
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
           echo "tier=$tier" >> "$GITHUB_OUTPUT"; echo "Test tier: $tier" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Wait for earlier PR checks (one PR's checks at a time, oldest first)
-        # Scheduling only; no check is skipped or weakened. A PR run starts its build only after every older PR run
-        # (a different PR, older run id) has finished, so PRs finish one after another instead of all fighting for
-        # the same runners. Not a concurrency group on purpose: a group keeps only one waiting run and CANCELS the
-        # rest, which would silently drop checks. A newer push to the same PR still cancels this run (group above).
-        # Docs-only runs skip the wait. Cap 60 min: then it goes ahead anyway, so a stuck older run can never block
-        # the queue forever. Post-merge (main), nightly and manual runs are not queued here.
-        if: github.event_name == 'pull_request' && steps.tier.outputs.tier != 'docs'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          ME: ${{ github.run_id }}
-          MY_BRANCH: ${{ github.event.pull_request.head.ref }}
-          MY_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          start=$SECONDS; announced=""
-          while :; do
-            ahead=""
-            for st in queued in_progress waiting pending; do
-              ids=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&status=$st&per_page=100" \
-                --jq ".workflow_runs[] | select(.id < $ME) | select(.head_branch != \"$MY_BRANCH\" or .head_repository.full_name != \"$MY_REPO\") | .id" 2>/dev/null) || ids=""
-              ahead="$ahead $ids"
-            done
-            ahead=$(echo $ahead)
-            if [ -z "$ahead" ]; then echo "Queue: nothing ahead, starting (waited $((SECONDS-start))s)" | tee -a "$GITHUB_STEP_SUMMARY"; break; fi
-            if [ "$ahead" != "$announced" ]; then echo "Queue: waiting for older PR runs: $ahead"; announced="$ahead"; fi
-            if [ $((SECONDS-start)) -ge 3600 ]; then echo "Queue: waited 60 min, starting anyway (older runs still active: $ahead)" | tee -a "$GITHUB_STEP_SUMMARY"; break; fi
-            sleep 30
-          done
       - id: pick
+        # Three slots: the M4 Mac (impactlab-mac), the M1 Mac (impactlab-m1) and GitHub-hosted macOS. Each slot runs ONE PR's
+        # checks end to end, so up to 3 PRs check at once and none sits pending on a busy Mac. Scheduling only; no check is
+        # skipped or weakened. A PR run waits (oldest first) until a slot is free, then takes the first free one in the order
+        # M4, M1, cloud. A slot counts as taken by every older PR run that has not finished its shard-1 job. Older runs that have
+        # not picked yet take the first free slots before this run does. A Mac only counts as free if GitHub shows it online and
+        # not busy right now (so a post-merge or nightly job on it also blocks it). A newer push to the same PR still cancels
+        # this run (concurrency group above). Wait cap 60 min, then go to GitHub-hosted anyway. Fork PRs, docs-only, main,
+        # nightly and manual runs skip the queue. Repo variable IMPACTLAB_MAC=off forces GitHub-hosted.
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          RUNS_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ME: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          TIER: ${{ steps.tier.outputs.tier }}
+          MY_BRANCH: ${{ github.event.pull_request.head.ref }}
+          MY_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           FORCE_MAC: ${{ inputs.mac || false }}
           SWITCH: ${{ vars.IMPACTLAB_MAC }}
         run: |
-          hosted='"macos-15"'; mac='["self-hosted","impactlab-mac"]'; pick=$hosted; why="default"
+          hosted='"macos-15"'
+          m4='["self-hosted","impactlab-m4"]'; m1='["self-hosted","impactlab-m1"]'
+          pick=$hosted; why="default"
+          macs_free() {  # prints the Macs that are online and idle right now: m4 and/or m1
+            local st; st=$(GH_TOKEN="$GH_TOKEN" gh api "repos/$REPO/actions/runners" --paginate --jq '.runners[]|"\(.name) \(.status) \(.busy)"' 2>/dev/null) || return 0
+            echo "$st" | grep -qx 'impactlab-mac online false' && echo m4
+            echo "$st" | grep -qx 'impactlab-m1 online false' && echo m1
+            return 0
+          }
+          slot_json() { case "$1" in m4) echo "$m4";; m1) echo "$m1";; *) echo "$hosted";; esac; }
           if [ "$FORK" = true ]; then why="fork PR"
-          elif [ "$FORCE_MAC" = true ]; then pick=$mac; why="manual run asked for the Mac"
           elif [ "$SWITCH" = off ]; then why="IMPACTLAB_MAC=off"
           elif [ -z "$GH_TOKEN" ]; then why="no STATUS_TOKEN secret"
+          elif [ "$FORCE_MAC" = true ]; then pick=$m4; why="manual run asked for the M4"
+          elif [ "$EVENT" != pull_request ] || [ "$TIER" = docs ]; then
+            # Not queued: take a free Mac if there is one, else GitHub.
+            f=$(macs_free | head -1); [ -n "$f" ] && { pick=$(slot_json $f); why="$f free"; } || why="Macs busy or offline"
           else
-            status=$(gh api "repos/${{ github.repository }}/actions/runners" --jq '.runners[]|select(.name=="impactlab-mac")|"\(.status) \(.busy)"' 2>/dev/null || echo error)
-            # Free Mac takes the run; a busy or offline Mac sends it to GitHub at once instead of queueing.
-            if [ "$status" = "online false" ]; then pick=$mac; why="Mac free"; else why="Mac: ${status:-not found}"; fi
+            start=$SECONDS; announced=""
+            while :; do
+              known=""; unknown=0; aheadids=""
+              for st in queued in_progress waiting pending; do
+                ids=$(GH_TOKEN="$RUNS_TOKEN" gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&status=$st&per_page=100" \
+                  --jq ".workflow_runs[] | select(.id < $ME) | select(.head_branch != \"$MY_BRANCH\" or .head_repository.full_name != \"$MY_REPO\") | .id" 2>/dev/null) || ids=""
+                aheadids="$aheadids $ids"
+              done
+              for id in $(echo $aheadids | tr ' ' '\n' | sort -un); do
+                j=$(GH_TOKEN="$RUNS_TOKEN" gh api "repos/$REPO/actions/runs/$id/jobs" --jq '[.jobs[]|select(.name|startswith("checks shard 1"))][0]|"\(.status) \(.runner_name)"' 2>/dev/null) || j=""
+                case "$j" in
+                  "completed "*) ;;                                  # finished: slot is free again
+                  "in_progress impactlab-m1"*) known="$known m1";;
+                  "in_progress impactlab-mac"*) known="$known m4";;
+                  "in_progress "*) known="$known cloud";;
+                  *) unknown=$((unknown+1));;                        # not placed yet: will take the first free slot
+                esac
+              done
+              free=""; for sl in m4 m1 cloud; do echo " $known " | grep -q " $sl " || free="$free $sl"; done
+              set -- $free; [ "$unknown" -gt 0 ] && shift "$((unknown>$#?$#:unknown))"
+              macs=" $(macs_free | tr '\n' ' ') "
+              mine=""
+              for sl in "$@"; do
+                [ "$sl" = cloud ] && { mine=cloud; break; }
+                echo "$macs" | grep -q " $sl " && { mine=$sl; break; }
+              done
+              if [ -n "$mine" ]; then pick=$(slot_json $mine); why="slot $mine, waited $((SECONDS-start))s (ahead: ${known:-none}, unplaced: $unknown)"; break; fi
+              if [ "$free" != "$announced" ]; then echo "Waiting for a free slot (taken:$known, unplaced: $unknown)"; announced="$free"; fi
+              if [ $((SECONDS-start)) -ge 3600 ]; then why="waited 60 min, going to GitHub-hosted"; break; fi
+              sleep 20
+            done
           fi
           echo "runs_on=$pick" >> "$GITHUB_OUTPUT"
           echo "Runner: $pick ($why)" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -162,11 +187,11 @@ jobs:
         timeout-minutes: 120
         shell: bash
         env:
-          # Joseph's Mac (10 cores, passively cooled): 3 at a time. GitHub-hosted: one at a time, as before.
+          # Joseph's M4 Mac (10 cores, passively cooled): 3 at a time. The M1 (8 cores, 8 GB): 2 at a time. GitHub-hosted: one at a time.
           CI_TIER: ${{ needs.where.outputs.tier }}
           CI_SHARDS: ${{ needs.where.outputs.tier == 'pr' && 1 || needs.where.outputs.tier == 'quick' && 1 || 3 }}
           CI_SHARD: ${{ matrix.shard }}
-          CI_PARALLEL: ${{ runner.environment == 'github-hosted' && '1' || '3' }}
+          CI_PARALLEL: ${{ runner.environment == 'github-hosted' && '1' || runner.name == 'impactlab-m1' && '2' || '3' }}
         run: scripts/ci-checks.sh
       - name: Timings
         if: always()
