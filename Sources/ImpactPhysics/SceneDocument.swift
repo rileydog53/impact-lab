@@ -251,7 +251,7 @@ enum SceneDocument {
 
         mutating func scene(_ scene: Object) -> Object {
             keys(scene, "scene", allowed: ["$schema", "description", "assemblyVersion", "parts", "connections", "duration", "monitor",
-                                        "relativeTo", "gauges", "meshResolution", "bodyOrder", "groups", "gravity", "bulkViscosity", "heatSoftening"])
+                                        "relativeTo", "gauges", "meshResolution", "bodyOrder", "groups", "gravity", "bulkViscosity", "heatSoftening", "ductileTearing"])
             var out: Object = [:]
             if let version = scene["assemblyVersion"] {
                 if number(version, "assemblyVersion") != 1 { fail("assemblyVersion", "only version 1 is supported") }
@@ -294,6 +294,10 @@ enum SceneDocument {
             if let heat = scene["heatSoftening"] {
                 if let flag = heat as? Bool { if flag { out["heatSoftening"] = true } }
                 else { fail("heatSoftening", "use true or false") }
+            }
+            if let tear = scene["ductileTearing"] {
+                if let flag = tear as? Bool { if flag { out["ductileTearing"] = true } }
+                else { fail("ductileTearing", "use true or false") }
             }
             if let monitor = scene["monitor"] { out["monitor"] = reference(monitor, "monitor") }
             if let relative = scene["relativeTo"] { out["relativeTo"] = reference(relative, "relativeTo") }

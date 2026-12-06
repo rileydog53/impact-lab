@@ -10,6 +10,24 @@ The recovery plan started at checkpoint `15e8a6d`. The [original recovery cards]
 - [x] Card 7 — Build the Experimental Scenario Library
 - [ ] Card 6 — Prove the Complete Product Works
 
+## Next phase: ductile tearing (started 2026-12-05)
+
+**Goal.** Ductile metals tear and shed hot fragments when struck hard, instead of only denting.
+
+**Approach.** A failure criterion, not a new material law. Each element of a metal that bends for good adds up damage from its plastic strain, dD = dε_p / ε_f, where ε_f depends on stress triaxiality, strain rate and temperature (Johnson-Cook 1985 damage form). When D reaches 1, the element's faces open through the existing crack machinery, so torn pieces become real pieces carrying their own mass, momentum and temperature. The opening work goes into the fracture entry of the energy ledger. Constants: OFHC copper and Armco iron (borrowed for mild steel) from Johnson and Cook 1985, and 6061 from Lesuer 2000. These are all quoted second-hand and still unchecked. Every other metal that bends gets a labelled placeholder (`Sources/ImpactPhysics/DuctileTearing.swift`).
+
+**Switch.** The scene key `ductileTearing: true` works only together with heat softening. When the key is absent, every scene runs bit-identically to before. For now it is opt-in from scene files only: no app control yet, and it is not on by default for new experiments. Deciding that needs a run-cost look and the UI thread.
+
+**Gates.** `ImpactCheck --ductile-tearing [quick]` runs four checks: (1) a point test, where damage matches an independent sum of dε_p/ε_f to 1e-9; (2) switch-off identity; (3) energy closure on every step; (4) a copper plate struck by a steel ball at 500 m/s, at three mesh sizes. It is in the fast PR set (quick) and the full set.
+
+**Known limits.**
+- The criterion is local, so the tear time and the fragment count depend on the mesh. This is reported, not hidden.
+- The final face opening uses a guessed 0.05 mm tearing length.
+- With shock smoothing on, crushing a torn sliver trips the smoothing step guard and the run stops. This is a loud stop, not a wrong answer. Without tearing, a copper plate at 600 m/s also trips the same guard.
+- Fragments warm by about 100-170 K at 500 m/s. That is not glowing: a red glow needs roughly 800 K or more.
+
+**Out of scope.** MPM in production, a gas solver, new constitutive laws.
+
 ## Amended execution order
 
 **Card 2 → Card 3 core (3A and 3B) → Card 4 → Card 5 → Card 7 → Card 6.** Cards 1, 2, 3 core, 4, 5 and 7 are complete. Card 7 takes its own acceptance gate before final release verification. Card 6 retains its number and all four original end-to-end exercises.

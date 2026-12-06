@@ -520,6 +520,11 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
     /// is stronger. nil (absent on disk) keeps it off, bit for bit as before; true switches it on. Copper only for now.
     public var heatSoftening: Bool?
     public var heatSofteningOn: Bool { heatSoftening == true }
+    /// "Ductile tearing": metals that bend for good build up damage from plastic strain and tear when it reaches 1
+    /// (see `DuctileDamage`). Needs heat softening, since the criterion uses the metal's temperature and strain rate.
+    /// nil (absent on disk) keeps it off, bit for bit as before.
+    public var ductileTearing: Bool?
+    public var ductileTearingOn: Bool { ductileTearing == true && heatSofteningOn }
 
     /// Heat softening on by default for experiments built inside the app (Joseph, 2026-12-05). A scene that already
     /// states a setting, and every scene opened from a file, keeps it: only an unset value becomes on.

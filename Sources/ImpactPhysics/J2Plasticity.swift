@@ -193,6 +193,14 @@ package struct J2Model: Sendable {
                 point.storedWork += stored
                 point.heatWork += heat
                 point.temperature += heat / (softening.density * softening.specificHeat)
+                if let ductile = softening.ductile {
+                    // Triaxiality from the returned (Kirchhoff) stress: mean stress over equivalent stress.
+                    let equivalent = scale * trialStress
+                    let triaxiality = equivalent > 0 ? pressure / equivalent : 0
+                    point.damage += ductile.increment(increment, triaxiality: triaxiality, rate: point.rate,
+                                                      referenceRate: softening.referenceRate,
+                                                      homologous: softening.homologous(point.temperature))
+                }
             }
             point.stress = scale * trialStress
             newThermal = point

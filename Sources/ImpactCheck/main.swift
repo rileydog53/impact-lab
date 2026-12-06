@@ -414,6 +414,12 @@ if CommandLine.arguments.dropFirst().contains("--spall") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--ductile-tearing") {
+    try ductileTearingCheck(quick: CommandLine.arguments.contains("quick"))
+    print("Ductile tearing checks passed.")
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--heat-softening") {
     try heatSofteningCheck()
     print("Heat softening checks passed.")
