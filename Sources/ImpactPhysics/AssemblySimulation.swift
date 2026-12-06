@@ -773,7 +773,7 @@ public struct AssemblySimulation: Sendable {
     }
 
     package static let fastHitOverlapTarget = 0.015
-    package static let fastHitCalibration = 0.6
+    package static let fastHitCalibration = 1.0
     package static let fastHitScaleCap = 16.0
 
     private func interbodyPotential(part i: Int, fracture: MaterialFracture, position: [Point]) -> Double {
