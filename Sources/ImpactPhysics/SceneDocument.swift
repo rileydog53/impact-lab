@@ -398,14 +398,14 @@ enum SceneDocument {
                 if grip["ramp"] == nil { fail(gripPath + ".ramp", "give the time in seconds over which the grip speeds up from rest") }
                 out["grip"] = ["edge": grip["edge"].flatMap { choice($0, gripPath + ".edge", ["left": "left", "right": "right",
                                     "bottom": "bottom", "top": "top"]) } ?? "right",
-                               "velocity": point(grip["velocity"], gripPath + ".velocity") ?? [0, 0],
-                               "ramp": number(grip["ramp"], gripPath + ".ramp") ?? 0]
+                               "velocity": (point(grip["velocity"], gripPath + ".velocity") ?? [0, 0]) as [Double],
+                               "ramp": (number(grip["ramp"], gripPath + ".ramp") ?? 0) as Double]
             }
             if let notch = object(part["notch"], path + ".notch") {
                 keys(notch, path + ".notch", allowed: ["centerFraction", "widthFraction", "depthFraction"])
-                out["notch"] = ["centerFraction": number(notch["centerFraction"], path + ".notch.centerFraction") ?? 0,
-                                "widthFraction": number(notch["widthFraction"], path + ".notch.widthFraction") ?? 0.20,
-                                "depthFraction": number(notch["depthFraction"], path + ".notch.depthFraction") ?? 0.20]
+                out["notch"] = ["centerFraction": (number(notch["centerFraction"], path + ".notch.centerFraction") ?? 0) as Double,
+                                "widthFraction": (number(notch["widthFraction"], path + ".notch.widthFraction") ?? 0.20) as Double,
+                                "depthFraction": (number(notch["depthFraction"], path + ".notch.depthFraction") ?? 0.20) as Double]
             }
             if let layer = object(part["bondedLayer"], path + ".bondedLayer") {
                 let layerPath = path + ".bondedLayer"

@@ -67,7 +67,21 @@ func pocketFillCheck(quick: Bool = false) throws {
     do {
         let clock = Date()
         var worstAdiabat = 0.0, worst = 0.0, peakT = 0.0, minV = Double.infinity, lowestWeightV = 0.0
-        let s = try run(try VesselExample.airBumper.scene()) { s in
+        // Quick mode (PR check) meshes the bumper and weight coarser: the invariants checked below (ideal-gas adiabat, warming,
+        // rebound, closed ledger) do not depend on mesh size. The full suite runs the example as shipped.
+        var bumperDocument = VesselExample.airBumper.documentObject()
+        if quick {
+            let factor = 1.6   // 283 s -> about 75 s on the same machine; smallest chamber, peak warming and rebound within 1% of the full run
+            var parts = bumperDocument["parts"] as! [[String: Any]]
+            for i in parts.indices {
+                var outline = parts[i]["outline"] as! [String: Any]
+                outline["meshSize"] = (outline["meshSize"] as! Double) * factor
+                parts[i]["outline"] = outline
+            }
+            bumperDocument["parts"] = parts
+        }
+        let bumperScene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: bumperDocument))
+        let s = try run(bumperScene) { s in
             let r = s.gasPocketReading(0)!
             worstAdiabat = max(worstAdiabat, abs(r.pressure / r.adiabaticPressure - 1))
             worst = max(worst, ledger(s))
