@@ -15,12 +15,14 @@ struct PocketBoundary: Sendable {
     private var portIndex: Int?
     private var fixedPort: (Point, Point)?
     private(set) var nodes: [Int]
+    private(set) var materialSides: [Edge]
     private(set) var outlet: Edge?
     private let orientation: Double
 
     init(loop: [Int], mesh: Mesh, orientation: Double) throws {
         self.orientation = orientation
         nodes = loop
+        materialSides = loop.indices.map { Edge(loop[$0], loop[($0 + 1) % loop.count]) }
         var next = [Int: Int]()
         for i in loop.indices { next[loop[i]] = loop[(i + 1) % loop.count] }
         var byStart = [Int: Side]()
@@ -109,10 +111,13 @@ struct PocketBoundary: Sendable {
         } else if breached {
             throw Invalid("the through-crack has no defined outlet section")
         }
-        for i in ring.indices where ends[i] != ring[(i + 1) % ring.count] {
+        // Cohesive insertion can give one material point two IDs at identical
+        // coordinates. Each side keeps its own force endpoint even on that step.
+        for i in ring.indices where position[ends[i]] != position[ring[(i + 1) % ring.count]] {
             throw Invalid("wall sides no longer meet at material corner \(i)")
         }
         try validate(ring, position: position)
+        materialSides = ring.indices.compactMap { $0 == missing ? nil : Edge(ring[$0], ends[$0]) }
         nodes = ring
     }
 

@@ -391,6 +391,9 @@ struct GasPocketState: Sendable {
         }
         for face in failedFaces {
             let a = root(originalCorners[face.a]), b = root(originalCorners[face.b])
+            // The tests below query membership as well as connectivity. A union's
+            // terminal root may be the only node on the exterior (or the pocket).
+            if settings.ventModel == .opening { parent[b] = b }
             if a != b { parent[a] = b }
         }
         var wallRoots = Set<Int>()
@@ -579,20 +582,16 @@ struct GasPocketState: Sendable {
         if spent { return }
         let gauge = pressure - settings.outsidePressure
         let load = gauge * sign * 0.5
-        let loop = boundary?.nodes ?? self.loop
-        let n = loop.count
-        if let outlet = boundary?.outlet {
-            // Integral of gauge pressure times outward normal on material sides only.
-            for k in loop.indices {
-                let a = loop[k], b = loop[(k + 1) % n]
-                if a == outlet.a && b == outlet.b { continue }
-                let d = position[b] - position[a]
+        if let boundary {
+            for side in boundary.materialSides {
+                let d = position[side.b] - position[side.a]
                 let nodal = load * Point(d.y, -d.x)
-                force[a] += nodal
-                force[b] += nodal
+                force[side.a] += nodal
+                force[side.b] += nodal
             }
             return
         }
+        let n = loop.count
         for k in 0..<n {
             let before = position[loop[(k + n - 1) % n]], after = position[loop[(k + 1) % n]]
             force[loop[k]] += load * Point(after.y - before.y, before.x - after.x)
