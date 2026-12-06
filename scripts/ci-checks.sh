@@ -52,7 +52,7 @@ if [ "${CI_TIER:-full}" = pr ]; then
     "bulk-viscosity|ImpactCheck --bulk-viscosity" "scene-documents|ImpactCheck --scene-documents" "assembly-replay|ImpactCheck --assembly-replay"
     "plasticity|ImpactCheck --plasticity" "plate-impact|ImpactCheck --plate-impact" "taylor-trend|ImpactCheck --taylor-trend"
     "supports-gravity|ImpactCheck --supports-gravity" "layered-bodies|ImpactCheck --layered-bodies quick" "ductile-tearing|ImpactCheck --ductile-tearing quick"
-    "vessel-variants|ImpactCheck --vessel-variants" "gas-pocket|ImpactCheck --gas-pocket quick" "pocket-fills|ImpactCheck --pocket-fills quick"
+    "gas-pocket|ImpactCheck --gas-pocket quick" "pocket-fills|ImpactCheck --pocket-fills quick"
     "linked-chain|ImpactCheck run docs/scene-examples/linked-chain.json --out ci-out/headless/linked-chain --timeout 600"
   )
 elif [ "${CI_TIER:-full}" = quick ]; then

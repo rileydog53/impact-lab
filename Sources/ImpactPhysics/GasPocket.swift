@@ -152,8 +152,13 @@ public struct GasPocket: Codable, Equatable, Sendable {
     /// Molar mass of the gas, kg/mol (0.029 is air; hot products of a fill are typically 0.024-0.030). Only the escape
     /// rate and the sound speed use it.
     public var molarMass = 0.029
-    /// Let the gas push on opened crack faces joined to the pocket (before and after breakthrough).
-    public var crackLoading = true
+    /// Let the gas push on opened crack faces joined to the pocket, while the pocket is still sealed. OFF by default:
+    /// in the full suite (2026-12-06) it multiplied cracking in the granite block (250 pieces instead of 43) and made the
+    /// steel tank's crack faces collapse at breakthrough. Experimental until that feedback is understood.
+    public var crackLoading = false
+    /// Once the escape gap is at least this share of the pocket's size, the wall counts as wide open: the gas empties
+    /// over the time sound needs to cross the pocket instead of through a nozzle. A labelled rule of thumb.
+    public static let wideOpenShare = 0.1
 
     public init() {}
 
@@ -443,7 +448,9 @@ struct GasPocketState: Sendable {
 
     /// Opened faces whose starting-mesh nodes join the pocket wall through other opened faces.
     mutating func refreshSlots(_ open: [OpenCrackFace]) {
-        guard settings.crackLoading else { return }
+        // Gas in cracks only while sealed: after breakthrough the crack is the escape path, and fragments moving apart
+        // would make the "slot" between their faces meaningless.
+        guard settings.crackLoading, breachTime == nil else { slots = []; slotKeys = []; return }
         defer { slots = slotKeys.isEmpty ? [] : open.filter { slotKeys.contains(SIMD2($0.corners.a, $0.corners.b)) } }
         guard open.count != slotFaceCount else { return }
         slotFaceCount = open.count
@@ -507,7 +514,7 @@ struct GasPocketState: Sendable {
         refreshSlots(openFaces)
         let parts = totalVolume(position)
         let newVolume = parts.cavity + parts.cracks
-        guard parts.cavity > 0, newVolume.isFinite else {
+        guard parts.cavity > (breachTime == nil ? 0 : 0.25 * startVolume), newVolume.isFinite else {
             // After a breach the wall may fly apart and the loop stop enclosing anything: the gas is gone.
             if breachTime != nil { vent(all: true); return true }
             return false
@@ -548,7 +555,19 @@ struct GasPocketState: Sendable {
                 peakNonUniformity = max(peakNonUniformity, crossing / settings.ventTime)
             case .opening:
                 ventWidth = throatWidth(openFaces, position)
-                if let width = ventWidth {
+                if let width = ventWidth, width >= GasPocket.wideOpenShare * span {
+                    // Wide open: empties over the sound-crossing time (same decay form as the timed rule).
+                    let ambient = outside * volume / (settings.gamma - 1)
+                    let before = pressure
+                    let next = ambient + (internalEnergy - ambient) * exp(-dt / max(crossing, 1e-9))
+                    vented += internalEnergy - next
+                    internalEnergy = next
+                    if before > 0, pressure > 0 {
+                        let t = temperature * pow(pressure / before, (settings.gamma - 1) / settings.gamma)
+                        amount = pressure * volume / (GasPocket.gasConstant * t)
+                    }
+                    peakNonUniformity = max(peakNonUniformity, 1)
+                } else if let width = ventWidth {
                     let step = GasPocket.ventStep(internalEnergy: internalEnergy, amount: amount, volume: volume, width: width,
                                                   dt: dt, settings: settings)
                     vented += internalEnergy - step.internalEnergy
