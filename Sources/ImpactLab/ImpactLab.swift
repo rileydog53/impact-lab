@@ -210,11 +210,13 @@ private struct LaboratoryTabs: View {
         TabView(selection: $mode) {
             AssemblyLab()
                 .tabItem { Label("Assembly", systemImage: "square.3.layers.3d") }.tag(0)
+            RealExperimentsView()
+                .tabItem { Label("Real experiments", systemImage: "checkmark.seal") }.tag(2)
             VStack(spacing: 0) {
                 ReferenceChecksNote { mode = 0 }
                 LabView()
             }
-            .tabItem { Label("Reference checks", systemImage: "waveform.path") }.tag(1)
+            .tabItem { Label("Basic checks", systemImage: "waveform.path") }.tag(1)
         }
     }
 }
@@ -227,7 +229,7 @@ private struct ReferenceChecksNote: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.seal").foregroundStyle(assemblyMint)
-            Text("Reference checks: small, slow setups whose numbers are compared with hand calculations in the test suite. They are the checked foundation, not the showpieces. The fast, hot and breaking examples live in Assembly.")
+            Text("Basic checks: small, slow setups whose numbers are compared with hand calculations in the test suite. They are the checked foundation, not the showpieces. The fast, hot and breaking examples live in Assembly.")
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button("Open the examples", action: openAssembly).controlSize(.small)

@@ -393,6 +393,11 @@ if CommandLine.arguments.dropFirst().contains("--vessel-burst") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--real-experiments") {
+    try realExperimentsCheck()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--taylor-trend") {
     try taylorTrendCheck()
     exit(EXIT_SUCCESS)
