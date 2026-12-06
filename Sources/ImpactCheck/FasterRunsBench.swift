@@ -3,17 +3,23 @@ import ImpactPhysics
 
 /// Faster-runs benchmark (research/faster-runs/BENCHMARKS.md). Reporting only; changes no physics.
 ///
-///   ImpactCheck --faster-runs-bench [STEPS] [REPEATS] [SCENE.json ...]
+///   ImpactCheck --faster-runs-bench [STEPS] [REPEATS] [THREADS] [SCENE.json ...]
 ///
 /// For each scene it runs up to STEPS steps single-threaded (the two-lane body split is switched off),
 /// REPEATS times, and prints the fastest repeat: wall time per step, time in the internal-force
 /// loop (the `fem` phase: element kinematics, stress and force scatter) per triangle per step, and a
 /// bit-exact FNV-1a hash of every body's final positions and velocities plus the energy ledger, so a
-/// before/after pair of builds can be checked for bit-identical results.
+/// before/after pair of builds can be checked for bit-identical results. THREADS > 1 switches on the
+/// step-3 prototype that splits each body of at least 1,000 triangles across that many threads (default 1:
+/// the normal single-threaded loop).
 func runFasterRunsBench(_ arguments: [String]) throws {
     let numbers = arguments.prefix { Int($0) != nil }.compactMap { Int($0) }
     let limit = numbers.first ?? 2000
     let repeats = numbers.dropFirst().first ?? 3
+    let threads = numbers.dropFirst(2).first ?? 1
+    Simulation.elementThreads = threads
+    defer { Simulation.elementThreads = 1 }
+    print("faster-runs bench: \(limit) steps max, best of \(repeats), \(threads) thread(s) per large body")
     var paths = Array(arguments.dropFirst(numbers.count))
     if paths.isEmpty {
         paths = ["docs/scene-examples/metal-plate-impact.json", "docs/scene-examples/notched-beam-fracture.json",

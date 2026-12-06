@@ -67,11 +67,25 @@ public struct Mesh: Sendable {
     public let probe: [Int]
     public let interfaceLines: [[Int]]
     public var interfaceNodes: [Int] { interfaceLines.first ?? [] }
+    /// For each node, the lowest and highest index of an element that uses it (-1, -1 for an unused node).
+    /// Read only by the threaded force loop (faster-runs step 3) to tell which nodes one chunk of elements owns.
+    let nodeElementSpan: [SIMD2<Int32>]
 
     package init(reference: [Point], triangles: [(Int, Int, Int)], boundary: [Edge],
          probe: [Int] = [], interfaceLines: [[Int]] = []) {
         self.reference = reference
         elements = triangles.map { Triangle($0.0, $0.1, $0.2, reference) }
+        var span = [SIMD2<Int32>](repeating: SIMD2(-1, -1), count: reference.count)
+        for (i, t) in triangles.enumerated() {
+            let index = Int32(i)
+            if span[t.0].x < 0 { span[t.0].x = index }
+            if span[t.1].x < 0 { span[t.1].x = index }
+            if span[t.2].x < 0 { span[t.2].x = index }
+            span[t.0].y = index
+            span[t.1].y = index
+            span[t.2].y = index
+        }
+        nodeElementSpan = span
         self.boundary = boundary
         self.probe = probe
         self.interfaceLines = interfaceLines
@@ -920,6 +934,12 @@ public struct Simulation: Sendable {
         // so the loop holds each buffer uniquely and never copies an ElementHistory or a J2Model (no reference
         // counting per element). The hot arrays are read and written through unsafe buffers whose sizes are
         // checked once here instead of per element.
+        if Timing.self == UnmeasuredElementKernel.self, Simulation.elementThreads > 1,
+           body.mesh.elements.count >= Simulation.elementThreadMinimum {
+            return assembleElementsThreaded(body: body, position: position, forces: &forces, strain: &strain,
+                                            history: &history, piola: &piola, viscous: &viscous,
+                                            threads: Simulation.elementThreads)
+        }
         if viscous != nil {
             viscous!.trialWork = 0
             viscous!.trialDamping = 0
@@ -1075,6 +1095,356 @@ public struct Simulation: Sendable {
         }
         }
         if failed { return nil }
+        if plasticArea > 0 { energy.meanPlasticStrain /= plasticArea }
+        return energy.total.isFinite ? energy : nil
+    }
+
+    /// Faster-runs step 3 prototype (research/faster-runs/BENCHMARKS.md). Off unless `elementThreads` > 1.
+    /// Same element arithmetic as the serial loop above (copied, so the two must change together).
+    ///
+    /// The elements are cut into `threads` contiguous chunks that run at once. A node used only by elements of
+    /// one chunk gets its force added straight into `forces` by that chunk, in element order, as the serial loop
+    /// would. A node shared with another chunk gets nothing during the parallel part: its contributions are kept
+    /// in the chunk's log and added afterwards by one thread, chunk by chunk, so again in element order. The energy
+    /// terms are kept per element and summed in element order. So every number is bit-identical to the serial
+    /// loop for any thread count. A failed element stops the step as before, but other chunks may already have
+    /// written their (discarded) trial history.
+    nonisolated(unsafe) package static var elementThreads = 1
+    /// Bodies with fewer elements stay serial: dispatch costs a few microseconds per step.
+    nonisolated(unsafe) package static var elementThreadMinimum = 1_000
+
+    private struct PlasticTerms {
+        var plastic = false
+        var plasticStrain = 0.0, alpha = 0.0, outOfPlane = 0.0, hardening = 0.0, dissipation = 0.0
+    }
+
+    private struct ViscousTerms {
+        var compressing = false
+        var work = 0.0, damping = 0.0
+    }
+
+    private struct SharedForce {
+        let node: Int
+        let force: Point
+    }
+
+    private struct ThreadedKernel: @unchecked Sendable {
+        let elements: UnsafeBufferPointer<Triangle>
+        let span: UnsafeBufferPointer<SIMD2<Int32>>
+        let position: UnsafeBufferPointer<Point>
+        let reference: UnsafeBufferPointer<Point>
+        let models: UnsafeBufferPointer<J2Model>
+        let regionIndex: UnsafeBufferPointer<Int32>?
+        let materials: UnsafeBufferPointer<Material>?
+        let current: UnsafeBufferPointer<J2History>
+        let next: UnsafeMutableBufferPointer<J2History>
+        let thermal: UnsafeBufferPointer<ThermalPoint>
+        let thermalNext: UnsafeMutableBufferPointer<ThermalPoint>
+        let q: UnsafeBufferPointer<Double>
+        let qNext: UnsafeMutableBufferPointer<Double>
+        let viscousModel: BulkViscosity?
+        let viscousDt: Double
+        let strain: UnsafeMutableBufferPointer<Double>
+        let piola: UnsafeMutableBufferPointer<ElementPiola>
+        let forces: UnsafeMutableBufferPointer<Point>
+        let elastic: UnsafeMutableBufferPointer<Double>
+        let plasticTerms: UnsafeMutableBufferPointer<PlasticTerms>
+        let viscousTerms: UnsafeMutableBufferPointer<ViscousTerms>
+        let logs: UnsafeMutableBufferPointer<[SharedForce]>
+        let failedChunks: UnsafeMutableBufferPointer<Bool>
+        let uniformMu, uniformLambda, uniformDensity, stepTime: Double
+        let measuresVertical, heated, recordsTraction: Bool
+        let chunks: Int
+
+        func run(_ chunk: Int) {
+            let count = elements.count
+            let lower = count * chunk / chunks, upper = count * (chunk + 1) / chunks
+            var shared: [SharedForce] = []
+            // Each chunk uses its own copy of the models: no reference count shared between threads.
+            let local = models.map { $0.threadPrivateCopy() }
+            local.withUnsafeBufferPointer { local in
+            for i in lower..<upper {
+                guard element(i, models: local, lower: Int32(lower), upper: Int32(upper), shared: &shared) else {
+                    failedChunks[chunk] = true
+                    break
+                }
+            }
+            }
+            logs[chunk] = shared
+        }
+
+        @inline(__always) func add(_ node: Int, _ force: Point, lower: Int32, upper: Int32, shared: inout [SharedForce]) {
+            let used = span[node]
+            if used.x >= lower && used.y < upper {
+                forces[node] += force
+            } else {
+                shared.append(SharedForce(node: node, force: force))
+            }
+        }
+
+        @inline(__always) func element(_ i: Int, models: UnsafeBufferPointer<J2Model>, lower: Int32, upper: Int32,
+                                       shared: inout [SharedForce]) -> Bool {
+            let e = elements[i]
+            let mu, lambda: Double
+            if let materials {
+                let young = materials[i].young, poisson = materials[i].poisson
+                mu = Material.shear(young: young, poisson: poisson)
+                lambda = Material.lambda(young: young, poisson: poisson)
+            } else {
+                mu = uniformMu
+                lambda = uniformLambda
+            }
+            let pa = position[e.a]
+            let u = position[e.b] - pa
+            let v = position[e.c] - pa
+            let fx = u * e.g1.x + v * e.g2.x
+            let fy = u * e.g1.y + v * e.g2.y
+            let j = cross2D(fx, fy)
+            guard j > 0, j.isFinite else { return false }
+            let xx = simd_length_squared(fx)
+            let yy = simd_length_squared(fy)
+            strain[i] = 0.5 * ((measuresVertical ? yy : xx) - 1)
+            var stress: ElementPiola
+            let region: Int
+            if models.isEmpty {
+                region = -1
+            } else if let regionIndex {
+                region = Int(regionIndex[i])
+            } else {
+                region = 0
+            }
+            if region >= 0 {
+                let response: J2Response
+                if models[region].softening != nil, heated {
+                    guard let softened = models[region].update(x: fx, y: fy, from: current[i], thermal: thermal[i],
+                                                               dt: stepTime) else { return false }
+                    response = softened
+                    thermalNext[i] = softened.thermal!
+                } else {
+                    guard let plain = models[region].update(x: fx, y: fy, from: current[i]) else { return false }
+                    response = plain
+                    if heated { thermalNext[i] = thermal[i] }
+                }
+                next[i] = response.history
+                stress = ElementPiola(response.piolaX, response.piolaY)
+                let alpha = response.history.equivalentStrain
+                plasticTerms[i] = PlasticTerms(plastic: true, plasticStrain: e.area * alpha, alpha: alpha,
+                                               outOfPlane: abs(response.cauchyZZ),
+                                               hardening: e.area * response.hardeningEnergy,
+                                               dissipation: e.area * response.dissipation)
+                elastic[i] = e.area * response.elasticEnergy
+            } else {
+                if !models.isEmpty { plasticTerms[i].plastic = false }
+                let logJ = log(j)
+                let pressure = (lambda * logJ - mu) / j
+                stress = ElementPiola(mu * fx + pressure * Point(fy.y, -fy.x),
+                                      mu * fy + pressure * Point(-fx.y, fx.x))
+                elastic[i] = e.area * (0.5 * mu * (xx + yy - 2 - 2 * logJ) + 0.5 * lambda * logJ * logJ)
+            }
+            if let model = viscousModel {
+                let old0 = reference[e.b] - reference[e.a]
+                let old1 = reference[e.c] - reference[e.a]
+                let jOld = cross2D(old0 * e.g1.x + old1 * e.g2.x, old0 * e.g1.y + old1 * e.g2.y)
+                guard jOld > 0 else { return false }
+                let rate = log(j / jOld) / viscousDt
+                var q = 0.0
+                var terms = ViscousTerms()
+                if rate < 0 {
+                    let density = materials?[i].density ?? uniformDensity
+                    let length = (e.area * j).squareRoot()
+                    let waveSpeed = ((lambda + 2 * mu) / density).squareRoot()
+                    q = density / j * length
+                        * (model.linear * waveSpeed * -rate + model.quadratic * model.quadratic * length * rate * rate)
+                    stress = ElementPiola(stress.x - q * Point(fy.y, -fy.x), stress.y - q * Point(-fx.y, fx.x))
+                    terms.compressing = true
+                    terms.damping = model.damping(length: length, waveSpeed: waveSpeed, rate: rate)
+                }
+                terms.work = e.area * 0.5 * (self.q[i] + q) * (jOld - j)
+                viscousTerms[i] = terms
+                qNext[i] = q
+            }
+            guard stress.x.x.isFinite && stress.x.y.isFinite && stress.y.x.isFinite && stress.y.y.isFinite else {
+                return false
+            }
+            if recordsTraction { piola[i] = stress }
+            let px = -e.area * stress.x, py = -e.area * stress.y
+            add(e.a, px * e.g0.x + py * e.g0.y, lower: lower, upper: upper, shared: &shared)
+            add(e.b, px * e.g1.x + py * e.g1.y, lower: lower, upper: upper, shared: &shared)
+            add(e.c, px * e.g2.x + py * e.g2.y, lower: lower, upper: upper, shared: &shared)
+            return true
+        }
+    }
+
+    /// Reusable per-element energy scratch; a lock because two bodies can assemble at once on the two-lane path.
+    private final class TermScratch: @unchecked Sendable {
+        private let lock = NSLock()
+        private var free: [([Double], [PlasticTerms], [ViscousTerms])] = []
+        func take(_ count: Int, plastic: Bool, viscous: Bool) -> ([Double], [PlasticTerms], [ViscousTerms]) {
+            lock.lock()
+            var arrays = free.popLast() ?? ([], [], [])
+            lock.unlock()
+            if arrays.0.count < count { arrays.0 = [Double](repeating: 0, count: count) }
+            if plastic && arrays.1.count < count { arrays.1 = [PlasticTerms](repeating: PlasticTerms(), count: count) }
+            if viscous && arrays.2.count < count { arrays.2 = [ViscousTerms](repeating: ViscousTerms(), count: count) }
+            return arrays
+        }
+        func put(_ arrays: ([Double], [PlasticTerms], [ViscousTerms])) {
+            lock.lock()
+            if free.count < 4 { free.append(arrays) }
+            lock.unlock()
+        }
+    }
+    private static let termScratch = TermScratch()
+
+    private static func assembleElementsThreaded(
+        body: Body, position: [Point], forces: inout [Point], strain: inout [Double],
+        history: inout ElementHistory?, piola: inout [ElementPiola], viscous: inout ViscousState?, threads: Int
+    ) -> ElementEnergy? {
+        if viscous != nil {
+            viscous!.trialWork = 0
+            viscous!.trialDamping = 0
+        }
+        var plastic = history
+        history = nil
+        var damping = viscous
+        viscous = nil
+        defer {
+            history = plastic
+            viscous = damping
+        }
+        let elements = body.mesh.elements
+        let span = body.mesh.nodeElementSpan
+        let count = elements.count
+        precondition(strain.count == count && (piola.isEmpty || piola.count == count))
+        precondition(position.count == forces.count && span.count == forces.count
+                     && (damping == nil || body.position.count == forces.count))
+        precondition(plastic.map { $0.current.count == count && $0.next.count == count } ?? true)
+        precondition(plastic.map { $0.thermal.isEmpty || ($0.thermal.count == count && $0.thermalNext.count == count) } ?? true)
+        precondition(damping.map { $0.q.count == count && $0.next.count == count } ?? true)
+        for i in forces.indices { forces[i] = .zero }
+        let models = plastic.map { $0.elementModel == nil ? [$0.model] : $0.regionModels } ?? []
+        let regionIndex = plastic?.elementModel
+        let materials = body.elementMaterials
+        let reference = body.position
+        let heated = plastic.map { !$0.thermal.isEmpty } ?? false
+        let current = plastic?.current ?? []
+        var next = plastic?.next ?? []
+        let thermal = plastic?.thermal ?? []
+        var thermalNext = plastic?.thermalNext ?? []
+        let q = damping?.q ?? []
+        var qNext = damping?.next ?? []
+        let recordsTraction = !piola.isEmpty
+        let uniformMu = body.material.shear, uniformLambda = body.material.lambda
+        let uniformDensity = body.material.density, measuresVertical = body.measuresVerticalStrain
+        let stepTime = plastic?.stepTime ?? 0, viscousModel = damping?.model, viscousDt = damping?.dt ?? 0
+        // Take the per-element arrays out of their holders so the threads write uniquely held buffers.
+        plastic?.next = []
+        plastic?.thermalNext = []
+        damping?.next = []
+        var (elastic, plasticTerms, viscousTerms) = termScratch.take(count, plastic: !models.isEmpty,
+                                                                     viscous: viscousModel != nil)
+        var logs = [[SharedForce]](repeating: [], count: threads)
+        var failedChunks = [Bool](repeating: false, count: threads)
+        elements.withUnsafeBufferPointer { elements in
+        span.withUnsafeBufferPointer { span in
+        position.withUnsafeBufferPointer { position in
+        reference.withUnsafeBufferPointer { reference in
+        models.withUnsafeBufferPointer { models in
+        current.withUnsafeBufferPointer { current in
+        next.withUnsafeMutableBufferPointer { next in
+        thermal.withUnsafeBufferPointer { thermal in
+        thermalNext.withUnsafeMutableBufferPointer { thermalNext in
+        q.withUnsafeBufferPointer { q in
+        qNext.withUnsafeMutableBufferPointer { qNext in
+        strain.withUnsafeMutableBufferPointer { strain in
+        piola.withUnsafeMutableBufferPointer { piola in
+        forces.withUnsafeMutableBufferPointer { forces in
+        elastic.withUnsafeMutableBufferPointer { elastic in
+        plasticTerms.withUnsafeMutableBufferPointer { plasticTerms in
+        viscousTerms.withUnsafeMutableBufferPointer { viscousTerms in
+        logs.withUnsafeMutableBufferPointer { logs in
+        failedChunks.withUnsafeMutableBufferPointer { failedChunks in
+            func run(_ regionIndex: UnsafeBufferPointer<Int32>?, _ materials: UnsafeBufferPointer<Material>?) {
+                let kernel = ThreadedKernel(
+                    elements: elements, span: span, position: position, reference: reference, models: models,
+                    regionIndex: regionIndex, materials: materials, current: current, next: next,
+                    thermal: thermal, thermalNext: thermalNext, q: q, qNext: qNext,
+                    viscousModel: viscousModel, viscousDt: viscousDt, strain: strain, piola: piola, forces: forces,
+                    elastic: elastic, plasticTerms: plasticTerms, viscousTerms: viscousTerms, logs: logs,
+                    failedChunks: failedChunks, uniformMu: uniformMu, uniformLambda: uniformLambda,
+                    uniformDensity: uniformDensity, stepTime: stepTime, measuresVertical: measuresVertical,
+                    heated: heated, recordsTraction: recordsTraction, chunks: threads)
+                DispatchQueue.concurrentPerform(iterations: threads, execute: kernel.run)
+            }
+            switch (regionIndex, materials) {
+            case let (r?, m?): r.withUnsafeBufferPointer { r in m.withUnsafeBufferPointer { m in run(r, m) } }
+            case let (r?, nil): r.withUnsafeBufferPointer { r in run(r, nil) }
+            case let (nil, m?): m.withUnsafeBufferPointer { m in run(nil, m) }
+            case (nil, nil): run(nil, nil)
+            }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        }
+        plastic?.next = next
+        plastic?.thermalNext = thermalNext
+        damping?.next = qNext
+        defer { termScratch.put((elastic, plasticTerms, viscousTerms)) }
+        if failedChunks.contains(true) { return nil }
+        // Shared nodes, chunk by chunk: element order. Each started at zero, as in the serial loop.
+        forces.withUnsafeMutableBufferPointer { forces in
+            for chunkLog in logs { for entry in chunkLog { forces[entry.node] += entry.force } }
+        }
+        // Energy terms in element order: the same additions, in the same order, as the serial loop.
+        var energy = ElementEnergy()
+        var plasticArea = 0.0
+        var trialWork = 0.0, trialDamping = 0.0
+        elements.withUnsafeBufferPointer { elements in
+        elastic.withUnsafeBufferPointer { elastic in
+        plasticTerms.withUnsafeBufferPointer { plasticTerms in
+        viscousTerms.withUnsafeBufferPointer { viscousTerms in
+            let hasPlastic = !models.isEmpty, hasViscous = viscousModel != nil
+            for i in 0..<count {
+                if hasPlastic && plasticTerms[i].plastic {
+                    let t = plasticTerms[i]
+                    plasticArea += elements[i].area
+                    energy.meanPlasticStrain += t.plasticStrain
+                    energy.peakPlasticStrain = max(energy.peakPlasticStrain, t.alpha)
+                    energy.peakOutOfPlaneStress = max(energy.peakOutOfPlaneStress, t.outOfPlane)
+                    energy.elastic += elastic[i]
+                    energy.hardening += t.hardening
+                    energy.dissipation += t.dissipation
+                } else {
+                    energy.elastic += elastic[i]
+                }
+                if hasViscous {
+                    if viscousTerms[i].compressing { trialDamping = max(trialDamping, viscousTerms[i].damping) }
+                    trialWork += viscousTerms[i].work
+                }
+            }
+        }
+        }
+        }
+        }
+        if damping != nil {
+            damping!.trialWork = trialWork
+            damping!.trialDamping = trialDamping
+        }
         if plasticArea > 0 { energy.meanPlasticStrain /= plasticArea }
         return energy.total.isFinite ? energy : nil
     }

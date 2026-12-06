@@ -40,7 +40,7 @@ package struct J2Model: Sendable {
     let shear, bulk: Double
     let yieldStress: Double?
     let hardening: Double
-    private let table: HardeningTable?
+    private var table: HardeningTable?
     /// Heat softening and rate hardening (heating plan stage H3), or nil: then nothing below changes, to the bit.
     package let softening: HeatSoftening?
     /// True for a valid table (first row at zero strain, stresses never falling). Then a trial stress at or
@@ -71,6 +71,20 @@ package struct J2Model: Sendable {
     private init(copying other: J2Model, softening: HeatSoftening?) {
         shear = other.shear; bulk = other.bulk; yieldStress = other.yieldStress; hardening = other.hardening
         table = other.table; tableShortcuts = other.tableShortcuts; self.softening = softening
+    }
+
+    /// The same model with its hardening table and tearing note in fresh storage, so threads that each use their own
+    /// copy never update one shared reference count (faster-runs step 3 prototype). Same numbers, to the bit.
+    package func threadPrivateCopy() -> J2Model {
+        var law = softening
+        if let ductile = law?.ductile {
+            law!.ductile = DuctileDamage(d1: ductile.d1, d2: ductile.d2, d3: ductile.d3, d4: ductile.d4, d5: ductile.d5,
+                                         source: String(decoding: Array(ductile.source.utf8), as: UTF8.self),
+                                         isBorrowed: ductile.isBorrowed)
+        }
+        var copy = J2Model(copying: self, softening: law)
+        copy.table = table.map { HardeningTable(points: $0.points.map { $0 }) }
+        return copy
     }
 
     /// The same model with heat softening switched on. Only a model with a hardening table can use it;
