@@ -911,6 +911,12 @@ struct AssemblyLab: View {
                         metric("Heat softening", HeatSofteningNote.status(scene: experiment.scene, pastMelting: s.anyPastMelting))
                     }
                 }
+                if e.contactLoss > 0 {
+                    GridRow {
+                        metric("Lost to friction", e.contactLoss, "J/m")
+                            .help("Work turned into heat where bodies slide on each other (Coulomb friction, typical dry values for each pair of materials; at very fast sliding real friction is usually lower). It warms the touching faces of metals that track heat.")
+                    }
+                }
                 if experiment.scene.parts.contains(where: { $0.gasPocket?.enabled == true }) {
                     GridRow {
                         metric("Gas pocket (gas + outside air)", e.pocketGas, "J/m")

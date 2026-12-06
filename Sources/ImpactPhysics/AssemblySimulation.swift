@@ -1082,6 +1082,7 @@ public struct AssemblySimulation: Sendable {
         guard initialIssue == nil, failure == nil, !steps.isEmpty, time < scene.duration else { return false }
         var locations: [SIMD2<Int>: ContactLocation] = [:]
         var trial = AssemblyEnergy(kinetic: 0, elastic: 0, contact: 0, connection: 0, hardening: 0, plastic: 0, fracture: 0)
+        trial.contactLoss = energy.contactLoss  // cumulative, like the viscous work; contacts add this step's loss
         work?.start()
         if hasGrips {
             for (i, part) in scene.parts.enumerated() {
