@@ -8,15 +8,34 @@ import simd
 /// < 1%), tearing energy, hottest element and hottest fragment, energy-ledger error. Then the x4→x5 and x5→x7 changes.
 ///
 /// Variants (A/B against the pre-Dec-2026 rules, for the report only; the app never uses them):
-///   legacy   tearing energy ½ × traction × 0.05 mm (the pre-Dec-2026 rule)
-///   (none)   current rule: fixed tearing energy G_f per metal
+///   legacy        tearing energy ½ × traction × 0.05 mm (the pre-Dec-2026 rule)
+///   (none)        current app rule: fixed tearing energy G_f per metal on the crack face
+///   soften[=w]    damage softening trial (off in the app): a one-element crack band softens to w (default 0.5), then
+///                 the face opens and pays the rest of G_f
+///   oneface       add the one-face-per-torn-triangle rule (report step 3.0) to whichever rules are chosen
+///   nonlocal[=mm] average each element's damage increment over a fixed radius (report step 3.2, default 3 mm)
+///   gate          with nonlocal: an element takes the average only when its own increment is positive
+///   gate=stress   with nonlocal: an element takes the average only while it is not in strong compression
 /// `gf=<value>` overrides every metal's G_f (J/m²) for a sensitivity row.
 ///
 /// Numbers are reported, not asserted: this is a trend study, one mesh per size, no random jitter (so no seed spread).
 /// A settled trend means the numbers stop depending on the mesh; it does not mean they match real copper or steel.
 func tearingMeshTrend(arguments: [String]) throws {
-    let variant = arguments.contains("legacy") ? "legacy" : "current"
+    let soften = arguments.first(where: { $0.hasPrefix("soften") })
+    var variant = arguments.contains("legacy") ? "legacy" : soften != nil ? "damage softening" : "current"
     DuctileDamage.legacyTearEnergy = variant == "legacy"
+    DuctileDamage.softeningOff = soften == nil || variant == "legacy"
+    if let w = soften?.split(separator: "=").last.flatMap({ Double($0) }) { DuctileDamage.maximumSoftening = w }
+    if !DuctileDamage.softeningOff { variant += String(format: " to w = %.2f", DuctileDamage.maximumSoftening) }
+    DuctileDamage.oneFacePerTear = arguments.contains("oneface")
+    if DuctileDamage.oneFacePerTear { variant += " + one face per torn triangle" }
+    if let nonlocal = arguments.first(where: { $0.hasPrefix("nonlocal") }) {
+        DuctileDamage.nonlocalRadius = 1e-3 * (nonlocal.split(separator: "=").last.flatMap { Double($0) } ?? 3)
+        variant += String(format: " + nonlocal damage over %.2f mm", 1e3 * DuctileDamage.nonlocalRadius)
+        DuctileDamage.nonlocalGate = arguments.contains("gate=stress") ? 2 : arguments.contains("gate") ? 1 : 0
+        if DuctileDamage.nonlocalGate == 1 { variant += " (gated by the element's own increment)" }
+        if DuctileDamage.nonlocalGate == 2 { variant += " (gated by the element's own stress: not strong compression)" }
+    }
     if let gf = arguments.first(where: { $0.hasPrefix("gf=") }).flatMap({ Double($0.dropFirst(3)) }) {
         DuctileDamage.tearEnergyOverride = gf
     }
@@ -24,7 +43,7 @@ func tearingMeshTrend(arguments: [String]) throws {
     print("Tearing mesh trend, rules: \(variant)\(DuctileDamage.tearEnergyOverride.map { String(format: ", G_f overridden to %.0f J/m²", $0) } ?? "")")
 
     struct Row { var label = ""; var firstTear: Double?; var torn = 0; var large = 0; var fragments = 0; var slivers = 0
-        var fracture = 0.0; var hottest = 0.0; var hottestFragment: Double?; var ledger = 0.0; var seconds = 0.0
+        var fracture = 0.0; var bulk = 0.0; var hottest = 0.0; var hottestFragment: Double?; var ledger = 0.0; var seconds = 0.0
         var breach: Double?; var stopped: String? }
 
     func run(_ scene: AssemblyScene, label: String, timeout: Double) throws -> Row {
@@ -47,6 +66,7 @@ func tearingMeshTrend(arguments: [String]) throws {
         row.slivers = pieces.filter { $0.mass < 0.01 * total }.count
         row.hottestFragment = pieces.filter { $0.mass < 0.05 * total }.compactMap(\.temperature).max()
         row.fracture = s.energies.fracture
+        row.bulk = s.bulkTearingWork(0)
         row.hottest = s.temperatureField(0).max() ?? 0
         row.breach = s.gasPocketReadings.first?.breachTime
         row.seconds = Date().timeIntervalSince(clock)
@@ -56,9 +76,9 @@ func tearingMeshTrend(arguments: [String]) throws {
     func show(_ r: Row) {
         let tear = r.firstTear.map { String(format: "%.1f µs", 1e6 * $0) } ?? "none"
         let frag = r.hottestFragment.map { String(format: "%+.0f °C", $0 - 294) } ?? "n/a"
-        print(String(format: "  %@: first tear %@%@, torn faces %d, pieces %d large + %d fragments (1-5%%) + %d slivers (<1%%), tearing energy %.1f J/m, hottest element %+.0f °C, hottest small piece %@, ledger %.3f%%, %.0f s%@",
+        print(String(format: "  %@: first tear %@%@, torn faces %d, pieces %d large + %d fragments (1-5%%) + %d slivers (<1%%), tearing energy %.1f J/m (faces %.1f + softening band %.1f), hottest element %+.0f °C, hottest small piece %@, ledger %.3f%%, %.0f s%@",
                      r.label, tear, r.breach.map { String(format: ", breach %.1f µs", 1e6 * $0) } ?? "", r.torn, r.large, r.fragments,
-                     r.slivers, r.fracture, r.hottest - 294, frag, 100 * r.ledger, r.seconds, r.stopped.map { " [\($0)]" } ?? ""))
+                     r.slivers, r.fracture + r.bulk, r.fracture, r.bulk, r.hottest - 294, frag, 100 * r.ledger, r.seconds, r.stopped.map { " [\($0)]" } ?? ""))
     }
 
     func trend(_ rows: [Row]) {
@@ -69,7 +89,7 @@ func tearingMeshTrend(arguments: [String]) throws {
         }
         let pick: [(String, (Row) -> Double?)] = [
             ("first tear", { $0.firstTear }), ("large+fragments", { Double($0.large + $0.fragments) }),
-            ("all pieces", { Double($0.large + $0.fragments + $0.slivers) }), ("tearing energy", { $0.fracture }),
+            ("all pieces", { Double($0.large + $0.fragments + $0.slivers) }), ("tearing energy", { $0.fracture + $0.bulk }),
             ("hottest element rise", { $0.hottest - 294 })]
         for i in 1..<rows.count {
             let a = rows[i - 1], b = rows[i]

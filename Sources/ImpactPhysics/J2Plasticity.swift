@@ -80,7 +80,8 @@ package struct J2Model: Sendable {
         if let ductile = law?.ductile {
             law!.ductile = DuctileDamage(d1: ductile.d1, d2: ductile.d2, d3: ductile.d3, d4: ductile.d4, d5: ductile.d5,
                                          source: String(decoding: Array(ductile.source.utf8), as: UTF8.self),
-                                         isBorrowed: ductile.isBorrowed)
+                                         isBorrowed: ductile.isBorrowed, tearEnergy: ductile.tearEnergy,
+                                         tearEnergySource: String(decoding: Array(ductile.tearEnergySource.utf8), as: UTF8.self))
         }
         var copy = J2Model(copying: self, softening: law)
         copy.table = table.map { HardeningTable(points: $0.points.map { $0 }) }
@@ -128,7 +129,8 @@ package struct J2Model: Sendable {
     /// `thermal` is the element's temperature state and `dt` the step length; both are used only when this
     /// model has heat softening. The flow stress is the table stress times a factor taken from the temperature
     /// and plastic strain rate at the START of the step (staggered), so the return map stays a scalar radial return.
-    package func update(x: Point, y: Point, from old: J2History, thermal: ThermalPoint?, dt: Double) -> J2Response? {
+    /// `size` is the element's length (m), used only by damage softening for its crack band; 0 means no softening.
+    package func update(x: Point, y: Point, from old: J2History, thermal: ThermalPoint?, dt: Double, size: Double = 0) -> J2Response? {
         let jacobian = cross2D(x, y)
         guard jacobian > 0 && jacobian.isFinite else { return nil }
         let trial = old.inversePlasticMetric.pushed(x: x, y: y)
@@ -182,13 +184,38 @@ package struct J2Model: Sendable {
             history.inversePlasticMetric = returned.pushed(x: inverseX, y: inverseY)
         }
 
+        // Damage softening (see `DuctileDamage.maximumSoftening`): the stiffness loss w is set from the band opening at
+        // the START of the step (staggered, like temperature). It scales the deviatoric stress and a tensile pressure;
+        // a compressive pressure is kept whole. With w = 0 every product below is exact, so results are unchanged.
+        var loss = 0.0
+        if let ductile = softening?.ductile, let thermal, thermal.tearStretch > 0, !DuctileDamage.softeningOff {
+            let full = 2 * ductile.resolvedTearEnergy / max(thermal.onsetStress, 1)
+            loss = max(thermal.softening, min(DuctileDamage.maximumSoftening, thermal.tearStretch / full))
+        }
+        // Squeezed shut, a torn band carries shear again (crack closure): the loss on the shear part is w × s, with s
+        // going smoothly from 1 (volume growing) to 0 (volume squeezed by `closureStrain`). Without this, torn triangles
+        // under the striker were crushed flat and the run stopped. The pressure picks up −w s' × (shear energy) so the
+        // stress stays the slope of the energy and the ledger closes.
+        let shearEnergy = shear * scale * scale * normSquared
+        var closure = 1.0, closureSlope = 0.0
+        if logJ < 0 && softening?.ductile != nil {
+            let t = max(0, 1 + logJ / DuctileDamage.closureStrain)
+            closure = t * t * (3 - 2 * t)
+            closureSlope = 6 * t * (1 - t) / DuctileDamage.closureStrain
+        }
+        let kept = 1 - loss * closure
+        let nominalPressure = loss > 0 ? (logJ > 0 ? (1 - loss) * pressure : pressure - loss * closureSlope * shearEnergy) : pressure
         // Flow includes the zz deviator even though the total Fzz is one.
-        let amplitude = 2 * shear * scale
-        let meanXYStress = pressure + amplitude * centeredXY
+        let amplitude = loss > 0 ? 2 * shear * scale * kept : 2 * shear * scale
+        let meanXYStress = nominalPressure + amplitude * centeredXY
         let direction = radius > 0 ? amplitude * logRadius / radius : 0
         let tau = Symmetric3(xx: meanXYStress + direction * difference, yy: meanXYStress - direction * difference,
-                             zz: pressure + amplitude * centeredZZ, xy: direction * trial.xy)
-        let elastic = 0.5 * bulk * logJ * logJ + shear * scale * scale * normSquared
+                             zz: nominalPressure + amplitude * centeredZZ, xy: direction * trial.xy)
+        var elastic = 0.5 * bulk * logJ * logJ + shear * scale * scale * normSquared
+        // Elastic energy the element would hold with no loss in the parts that soften (shear, and volume in tension).
+        let intact = closure * shearEnergy + (logJ > 0 ? 0.5 * bulk * logJ * logJ : 0)
+        if loss > 0 { elastic -= loss * intact }
+        let nominalStress = loss > 0 ? kept * scale * trialStress : scale * trialStress
         let alpha = history.equivalentStrain
         let columnX = tau.applied(to: Point(inverseX.x, inverseY.x))
         let columnY = tau.applied(to: Point(inverseX.y, inverseY.y))
@@ -196,13 +223,18 @@ package struct J2Model: Sendable {
         if let softening, var point = thermal, let table {
             point.rate = dt > 0 ? increment / dt : 0
             point.factor = factor
+            if DuctileDamage.nonlocalRadius > 0 {
+                // Read by nonlocal damage (check-only "gate=stress"): the element's own stress state this step.
+                let equivalent = scale * trialStress
+                point.triaxiality = equivalent > 0 ? pressure / equivalent : 0
+            }
             if increment > 0 {
                 // Plastic work of this step: mean of the stress at the start and at the end of the step times the
                 // strain increment. This is the number that closes the energy ledger (work of the internal forces
                 // less the change in elastic energy). The Taylor-Quinney heat share of it heats the metal; the rest
                 // stays as stored cold-work energy. (Before 2026-12-06 the whole hardening part was kept as stored,
                 // which left only about 40% of copper's work as heat.)
-                let work = 0.5 * (point.stress + scale * trialStress) * increment
+                let work = 0.5 * (point.stress + nominalStress) * increment
                 let heat = softening.heatShare * work
                 let stored = work - heat
                 point.storedWork += stored
@@ -212,18 +244,43 @@ package struct J2Model: Sendable {
                     // Triaxiality from the returned (Kirchhoff) stress: mean stress over equivalent stress.
                     let equivalent = scale * trialStress
                     let triaxiality = equivalent > 0 ? pressure / equivalent : 0
+                    let before = point.damage
                     point.damage += ductile.increment(increment, triaxiality: triaxiality, rate: point.rate,
                                                       referenceRate: softening.referenceRate,
                                                       homologous: softening.homologous(point.temperature))
+                    // With nonlocal damage the averaged damage is written after every element has been updated, so
+                    // onset is read from the start of the step (the local sum here is replaced by the average).
+                    let onset = DuctileDamage.nonlocalRadius > 0 ? before >= 1 : point.damage >= 1
+                    if onset && size > 0 && !DuctileDamage.softeningOff && triaxiality > 0 {
+                        // Past onset: the share of this increment after D crossed 1 opens the crack band.
+                        let share = before >= 1 ? 1 : (point.damage - 1) / (point.damage - before)
+                        if before < 1 { point.onsetStress = equivalent }
+                        point.tearStretch += size * share * increment
+                        // Work of tearing counts only while the band is still softening; once it has lost all the
+                        // strength it can before its faces open, further flow is ordinary plastic work.
+                        if point.softening < DuctileDamage.maximumSoftening { point.tearWork += share * work }
+                    }
                 }
             }
-            point.stress = scale * trialStress
+            if point.damage >= 1 && size > 0 && !DuctileDamage.softeningOff, softening.ductile != nil {
+                // Elastic energy released by this step's rise in w (booked against the energy the element held with
+                // no loss at the end of the last step), so the ledger closes. It turns into heat with the rest.
+                let released = (loss - point.softening) * point.intactEnergy
+                if released > 0 {
+                    point.heatWork += released
+                    point.tearWork += released
+                    point.temperature += released / (softening.density * softening.specificHeat)
+                }
+                point.softening = loss
+                point.intactEnergy = intact
+            }
+            point.stress = nominalStress
             newThermal = point
         }
         guard (elastic + alpha + tau.zz + columnX.x + columnX.y + columnY.x + columnY.y).isFinite
         else { return nil }
         var response = J2Response(history: history, piolaX: columnX, piolaY: columnY, cauchyZZ: tau.zz / jacobian,
-                          equivalentStress: scale * trialStress, elasticEnergy: elastic,
+                          equivalentStress: nominalStress, elasticEnergy: elastic,
                           hardeningEnergy: table.map { tableShortcuts && alpha == 0 ? 0 : $0.storedEnergy(at: alpha) }
                               ?? 0.5 * hardening * alpha * alpha,
                           dissipation: (yieldStress ?? 0) * alpha)
