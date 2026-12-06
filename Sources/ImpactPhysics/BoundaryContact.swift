@@ -262,9 +262,13 @@ struct BoundaryContact: Sendable {
                 let settings = motion.settings, a = hit.edge.a, b = hit.edge.b, f = hit.fraction
                 let relative = motion.source.velocity[i] - ((1 - f) * motion.target.velocity[a] + f * motion.target.velocity[b])
                 let sourceMass = motion.source.mass[i]
-                let targetMass = (1 - f) * motion.target.mass[a] / Double(sharing[a] ?? 1)
-                    + f * motion.target.mass[b] / Double(sharing[b] ?? 1)
-                let reduced = sourceMass * targetMass / (sourceMass + targetMass)
+                // Effective mass of the edge point the reaction acts on: the reaction is split (1 − f, f) between the
+                // edge's ends, so the point's velocity changes by ((1 − f)²/m_a + f²/m_b) per unit impulse. (An
+                // average of the two masses let a held end make a free neighbour look as heavy as the held one.)
+                let compliance = (1 - f) * (1 - f) * Double(sharing[a] ?? 1) / motion.target.mass[a]
+                    + f * f * Double(sharing[b] ?? 1) / motion.target.mass[b]
+                let targetMass = compliance > 0 ? 1 / compliance : .infinity
+                let reduced = targetMass.isInfinite ? sourceMass : sourceMass * targetMass / (sourceMass + targetMass)
                 let approach = -simd_dot(relative, hit.normal)   // > 0 while the node is still moving in
                 var lost = 0.0
                 if settings.damping > 0, approach > 0 {
@@ -272,6 +276,11 @@ struct BoundaryContact: Sendable {
                     let damper = min(settings.damping * critical * approach, Self.stickShare * reduced * approach / settings.dt)
                     push += damper
                     lost += damper * approach * settings.dt
+                    // Booked with the sliding forces (AssemblySimulation.frictionStepLoss), so its work is counted.
+                    let normalDamper = damper * hit.normal
+                    result.friction.append(.init(leftSide: leftToRight, node: i, force: normalDamper))
+                    result.friction.append(.init(leftSide: !leftToRight, node: a, force: -(1 - f) * normalDamper))
+                    result.friction.append(.init(leftSide: !leftToRight, node: b, force: -f * normalDamper))
                 }
                 force = push * hit.normal
                 if settings.friction > 0 {

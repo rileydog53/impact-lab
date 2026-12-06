@@ -421,6 +421,10 @@ if CommandLine.arguments.dropFirst().contains("--test-machine") {
     exit(EXIT_SUCCESS)
 }
 
+if let index = CommandLine.arguments.firstIndex(of: "--friction-review") {
+    exit(try frictionReviewCheck(Array(CommandLine.arguments.dropFirst(index + 1))) ? EXIT_SUCCESS : EXIT_FAILURE)
+}
+
 if let index = CommandLine.arguments.firstIndex(of: "--contact-speed") {
     exit(try contactSpeedCheck(Array(CommandLine.arguments.dropFirst(index + 1))) ? EXIT_SUCCESS : EXIT_FAILURE)
 }

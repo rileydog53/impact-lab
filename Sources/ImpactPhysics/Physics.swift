@@ -398,8 +398,12 @@ struct BodyStep: Sendable {
     }
 
     mutating func assemble(timing: inout ElementKernelTiming?) -> ElementEnergy? {
-        // The fixture never deforms, so its internal force and strain stay zero.
-        if fixture { return ElementEnergy() }
+        // The fixture never deforms, so its internal force and strain stay zero. Its temperatures carry over unchanged
+        // (contact heat is added to the next list, which is swapped in on accept).
+        if fixture {
+            if let thermal = history?.thermal, !thermal.isEmpty { history!.thermalNext = thermal }
+            return ElementEnergy()
+        }
         let energy = Simulation.assemble(body: body, position: nextPosition, forces: &nextInternal, strain: &nextStrain,
                             history: &history, piola: &trialPiola, timing: &timing, viscous: &viscous)
         // Nonlocal damage (off unless `DuctileDamage.nonlocalRadius` > 0): average this step's damage increments once
