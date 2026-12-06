@@ -344,6 +344,13 @@ public struct AssemblySimulation: Sendable {
     public var bodyCount: Int { steps.count }
     /// Temperature (K) of each element of body `index` when heat softening is on, else empty.
     public func temperatureField(_ index: Int) -> [Double] { steps[index].history?.temperatures ?? [] }
+    /// Work of tearing in body `index` (J per metre of depth): plastic work done after damage onset plus the elastic
+    /// energy released as torn metal softens. The bulk share of the tearing energy; the crack faces book the rest.
+    public func bulkTearingWork(_ index: Int) -> Double {
+        guard let density = steps[index].history?.tearWorkDensity, !density.isEmpty else { return 0 }
+        let elements = steps[index].body.mesh.elements
+        return zip(elements, density).reduce(0) { $0 + $1.0.area * $1.1 }
+    }
     /// Hottest element (K) over all bodies, nil when heat softening is off or no body can heat.
     public var peakTemperature: Double? {
         steps.compactMap { $0.history?.temperatures.max() }.max()
@@ -1027,7 +1034,7 @@ public struct AssemblySimulation: Sendable {
                 let mesh = steps[i].body.mesh
                 let split = insertionEnabled
                     ? nextFractures[i]!.insert(position: position, piola: steps[i].trialPiola, mesh: mesh,
-                                               damage: nextFractures[i]!.tears ? steps[i].history?.thermalNext.map(\.damage) : nil,
+                                               damage: nextFractures[i]!.tears ? steps[i].history?.thermalNext.map(\.tearMeasure) : nil,
                                                time: time + dt) : nil
                 if let split {
                     beforeSplit.append((i, steps[i]))

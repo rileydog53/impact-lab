@@ -56,6 +56,57 @@ func ductileTearingCheck(quick: Bool) throws {
     print(String(format: "  1. Point tests: plastic strain %.3f in plane-strain tension gave damage %.3f (independent sum of dε_p/ε_f from the returned stress agrees to 1e-9; triaxiality %.2f…%.2f, stretch with partial contraction); stress and temperature identical with and without the criterion; biaxial compression adds none",
                  alpha, t2.damage, etaRange.0, etaRange.1))
 
+    // 1b. Damage softening, one copper element pulled past onset with a 1.8 mm element size. Until damage reaches 1 the
+    //     answer is the same as with no element size (no softening). After it, the stiffness loss w rises to its
+    //     maximum and the stress falls to the kept share; the work done by the stress equals elastic + stored + heat
+    //     (energy closes); the work of tearing per volume is about G_f / h (the crack band); squeezing the torn
+    //     element back gives the same pressure as an intact one (it is not crushed).
+    do {
+        // The trial is off in the app; switch it on for this point test only, and back off after.
+        DuctileDamage.softeningOff = false
+        defer { DuctileDamage.softeningOff = true }
+        let h = 0.0018
+        var hs = J2History(), ts = ThermalPoint(temperature: 294), hn = J2History(), tn = ThermalPoint(temperature: 294)
+        var work = 0.0, previous: (Point, Point, Point, Point)? = nil, peak = 0.0, last = 0.0, onsetSame = true
+        var stretch = 1.0, lateral = 1.0
+        for _ in 1...6000 {
+            // Nearly volume-keeping stretch (a real metal barely changes volume), slightly dilating so it tears.
+            stretch *= 1.001; lateral = pow(stretch, -0.999)
+            let x = Point(stretch, 0), y = Point(0, lateral), dt = 1e-7
+            guard let rs = tearing.update(x: x, y: y, from: hs, thermal: ts, dt: dt, size: h),
+                  let rn = tearing.update(x: x, y: y, from: hn, thermal: tn, dt: dt) else { require(false, "softening update failed"); return }
+            if ts.damage < 1 && (rs.piolaX != rn.piolaX || rs.thermal!.temperature != rn.thermal!.temperature) { onsetSame = false }
+            if let (px, py, ox, oy) = previous { work += 0.5 * simd_dot(px + rs.piolaX, x - ox) + 0.5 * simd_dot(py + rs.piolaY, y - oy) }
+            previous = (rs.piolaX, rs.piolaY, x, y)
+            peak = max(peak, rs.equivalentStress); last = rs.equivalentStress
+            hs = rs.history; ts = rs.thermal!; hn = rn.history; tn = rn.thermal!
+            if ts.softening >= DuctileDamage.maximumSoftening && ts.tearStretch > 0 { break }
+        }
+        require(onsetSame, "Softening changed the answer before damage reached 1")
+        require(ts.softening >= DuctileDamage.maximumSoftening, String(format: "Stiffness loss only reached %.3f", ts.softening))
+        guard let final = tearing.update(x: previous!.2, y: previous!.3, from: hs, thermal: ts, dt: 1e-7, size: h) else { require(false, "update failed"); return }
+        let books = final.elasticEnergy + final.hardeningEnergy + final.dissipation
+        // Work counted from the first step on (the first increment's work is the elastic energy of step 1 to good accuracy).
+        let closure = abs(work - books) / books
+        require(closure < 2e-3, String(format: "Softening element: work %.4g J/m³ vs elastic+stored+heat %.4g (%.3f%%)", work, books, 100 * closure))
+        require(last <= 1.2 * (1 - DuctileDamage.maximumSoftening) * peak,
+                String(format: "Torn element still carries %.0f MPa of %.0f MPa peak", last / 1e6, peak / 1e6))
+        let opened = DuctileDamage.maximumSoftening
+        let band = ts.tearWork, expected = damageLaw.resolvedTearEnergy * (1 - (1 - opened) * (1 - opened)) / h
+        // Released elastic energy + plastic work after onset, per volume, against the share of G_f the band pays before
+        // the face opens, over h (linear softening: G_f × (1 − (1 − w)²); the face pays the rest).
+        require(band > 0.5 * expected && band < 2 * expected, String(format: "Band work %.3g J/m³ vs G_f/h %.3g", band, expected))
+        // Squeeze the torn element and an intact one by 2% in volume from the unstrained shape.
+        let squeeze = Point(0.98, 0), keep = Point(0, 1)
+        guard let torn = tearing.update(x: squeeze, y: keep, from: J2History(), thermal: ts, dt: 1e-7, size: h),
+              let sound = tearing.update(x: squeeze, y: keep, from: J2History(), thermal: { var t = ts; t.tearStretch = 0; t.softening = 0; return t }(), dt: 1e-7, size: h)
+        else { require(false, "squeeze update failed"); return }
+        require(torn.piolaX == sound.piolaX && torn.piolaY == sound.piolaY,
+                String(format: "Squeezed torn element stress %.4g vs intact %.4g", torn.piolaX.x, sound.piolaX.x))
+        print(String(format: "  1b. Damage softening trial, off in the app (h = 1.8 mm): identical to no softening before onset; stress fell from %.0f to %.1f MPa (stiffness loss %.2f); work of the stress vs elastic + stored + heat agrees to %.3f%%; band work %.2g J/m³ vs its share of G_f over h %.2g; squeezed 2%% the torn element pushes back exactly as an intact one (shear and pressure)",
+                     peak / 1e6, last / 1e6, ts.softening, 100 * closure, band, expected))
+    }
+
     // 2. Switch off is bit-identical: tearing absent, false, or true without heat softening.
     func finish(_ scene: AssemblyScene) throws -> AssemblySimulation {
         require(scene.issues().isEmpty, scene.issues().joined(separator: "; "))

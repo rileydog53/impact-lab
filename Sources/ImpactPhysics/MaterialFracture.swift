@@ -184,8 +184,9 @@ package struct MaterialFracture: Sendable {
 
         var failed: Bool { min(maxima.x, maxima.y) >= law.finalOpening }
 
-        func frame(_ positions: [Point]) -> (tangent: Point, normal: Point, length: Double) {
-            let chord = positions[left.b] - positions[left.a]
+        func frame(_ positions: [Point], side: Edge? = nil) -> (tangent: Point, normal: Point, length: Double) {
+            let edge = side ?? left
+            let chord = positions[edge.b] - positions[edge.a]
             let length = simd_length(chord)
             let t = chord / length
             return (t, Point(t.y, -t.x), length)
@@ -345,7 +346,13 @@ package struct MaterialFracture: Sendable {
             let tearing = anyTorn && (torn![face.a] || torn![face.b])
             let left = piola[face.a].traction(face.normal), right = piola[face.b].traction(face.normal)
             var mean = 0.5 * (left + right)
-            if MaterialFracture.recoveredInsertionStress {
+            // Damage softening on: a torn triangle has already lost its strength, so the new face carries only what the
+            // torn side carried (not the average with a sound neighbour, which would make the face suddenly stronger).
+            let softTear = tearing && !DuctileDamage.softeningOff
+            if softTear {
+                mean = torn![face.a] && torn![face.b] ? mean : (torn![face.a] ? left : right)
+            }
+            if MaterialFracture.recoveredInsertionStress && !softTear {
                 mean = .zero
                 for corner in [face.left.a, face.left.b, face.right.a, face.right.b] {
                     mean += 0.25 * patch[cornerNodes[corner]].traction(face.normal)
@@ -362,6 +369,26 @@ package struct MaterialFracture: Sendable {
             guard traction.x >= 0 else { continue }
             let stressed = simd_length_squared(mean) >= strengthSquared * (1 - 1e-12)
             pending.append((i, traction, stressed ? simd_distance(left, right) / face.strength : 0, !stressed))
+        }
+        if DuctileDamage.oneFacePerTear && anyTorn {
+            // Report step 3.0: each torn triangle opens one face, the one its neighbour pulls on hardest (largest
+            // opening traction from the sound side; ties to the lower face index, so runs repeat to the bit).
+            func pull(_ item: (index: Int, traction: Point, bulkGap: Double, torn: Bool)) -> Double {
+                let face = faces[item.index]
+                let other = torn![face.a] ? face.b : face.a
+                return simd_dot(piola[other].traction(face.normal), face.normal)
+            }
+            var best: [Int: (pending: Int, pull: Double)] = [:]
+            for (k, item) in pending.enumerated() where item.torn {
+                let face = faces[item.index]
+                let p = pull(item)
+                for element in [face.a, face.b] where torn![element] {
+                    if let current = best[element], current.pull >= p { continue }
+                    best[element] = (k, p)
+                }
+            }
+            let keep = Set(best.values.map(\.pending))
+            pending = pending.enumerated().filter { !$0.element.torn || keep.contains($0.offset) }.map(\.element)
         }
         guard !pending.isEmpty else { return nil }
         var cuts = Array(repeating: false, count: faces.count)
@@ -406,7 +433,12 @@ package struct MaterialFracture: Sendable {
                 // G_f (legacy) it is ½ × traction × a guessed opening (`DuctileDamage.tearOpening`).
                 let floor = 1e-5 * young
                 let traction = simd_length(item.traction) >= floor ? item.traction : Point(floor, 0)
-                law = InsertedLaw(traction: traction, energy: tearEnergy ?? 0.5 * simd_length(traction) * DuctileDamage.tearOpening,
+                // With damage softening on, the tearing energy was already paid in the softening triangle (its crack
+                // band), so the face gives up only what is left: ½ × its small traction × the guessed opening.
+                let remaining = 1 - DuctileDamage.maximumSoftening
+                let energy = DuctileDamage.softeningOff || tearEnergy == nil ? (tearEnergy ?? 0.5 * simd_length(traction) * DuctileDamage.tearOpening)
+                    : tearEnergy! * remaining * remaining
+                law = InsertedLaw(traction: traction, energy: energy,
                                   stiffness: face.stiffness)
                 reading.tornEdges += 1
                 if reading.firstTear == nil { reading.firstTear = time }
@@ -551,7 +583,12 @@ package struct MaterialFracture: Sendable {
         for i in interfaces.indices {
             var seam = interfaces[i]
             let length = faces[seam.face].length
-            let frame = seam.frame(position)
+            var frame = seam.frame(position)
+            if !(frame.length.isFinite && frame.length > 0.15 * length) {
+                // The left edge was squashed: measure the face along its other side instead (same direction). Runs
+                // that never reach this line are unchanged.
+                frame = seam.frame(position, side: seam.right)
+            }
             guard frame.length.isFinite && frame.length > 0.15 * length else { return nil }
             let (gapA, gapB) = seam.gap(position)
             let weight = 0.5 * length
