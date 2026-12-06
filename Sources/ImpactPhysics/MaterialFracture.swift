@@ -31,6 +31,10 @@ public struct MaterialFractureReading: Sendable {
     /// Faces opened by the ductile tearing criterion (element damage reached 1), and the time of the first one.
     public internal(set) var tornEdges = 0
     public internal(set) var firstTear: Double? = nil
+    /// Closed faces measured this step in their last good frame because both sides were crushed along their length,
+    /// and the most there have been at once in the run.
+    public internal(set) var crushedFaces = 0
+    public internal(set) var peakCrushedFaces = 0
     package var insertionBalance = InsertionBalance()
 }
 
@@ -186,6 +190,9 @@ package struct MaterialFracture: Sendable {
         let law: InsertedLaw
         var left, right: Edge // FEM node IDs.
         var maxima: Point
+        /// Direction of the face from the last step its own chord was long enough to measure. Used only by a closed
+        /// face that is crushed along its length (see `accumulate`); recording it changes no result.
+        var lastTangent: Point? = nil
 
         var failed: Bool { min(maxima.x, maxima.y) >= law.finalOpening }
 
@@ -584,6 +591,7 @@ package struct MaterialFracture: Sendable {
         values.separation = 0
         values.storedEnergy = 0
         values.dissipation = 0
+        values.crushedFaces = 0
         var contactEnergy = 0.0
         for i in interfaces.indices {
             var seam = interfaces[i]
@@ -594,8 +602,25 @@ package struct MaterialFracture: Sendable {
                 // that never reach this line are unchanged.
                 frame = seam.frame(position, side: seam.right)
             }
-            guard frame.length.isFinite && frame.length > 0.15 * length else { return nil }
             let (gapA, gapB) = seam.gap(position)
+            var crushed = false
+            if frame.length.isFinite && frame.length > 0.15 * length {
+                seam.lastTangent = frame.tangent
+            } else {
+                // Both sides are crushed lengthwise. Allowed only for a face that never opened (its two sides still
+                // touch, within 10% of the final opening) and is shorter than at insertion, with finite positions
+                // and a recorded direction. The face is then measured in its last good frame, held fixed: the
+                // traction is the exact gradient of the stored energy in that frame (no rotation term), so its
+                // energy stays in the ledger. Any other degenerate face still stops the run.
+                let closedLimit = 0.1 * seam.law.finalOpening
+                guard !seam.failed, let tangent = seam.lastTangent,
+                      gapA.x.isFinite, gapA.y.isFinite, gapB.x.isFinite, gapB.y.isFinite,
+                      simd_length(gapA) <= closedLimit, simd_length(gapB) <= closedLimit,
+                      !(frame.length > length) else { return nil }
+                frame = (tangent, Point(tangent.y, -tangent.x), length)
+                crushed = true
+                values.crushedFaces += 1
+            }
             let weight = 0.5 * length
             for q in 0..<2 {
                 let b = q == 0 ? 0.21132486540518713 : 0.7886751345948129
@@ -606,8 +631,8 @@ package struct MaterialFracture: Sendable {
                 seam.maxima[q] = sample.maximum
                 let traction = weight * (sample.traction.x * frame.normal + sample.traction.y * frame.tangent)
                 // Differentiate the rotating local frame as well as the gap.
-                let rotation = -weight * (sample.traction.x * local.y - sample.traction.y * local.x)
-                    / frame.length * frame.normal
+                let rotation = crushed ? Point.zero
+                    : -weight * (sample.traction.x * local.y - sample.traction.y * local.x) / frame.length * frame.normal
                 force[seam.left.a] += a * traction + rotation
                 force[seam.left.b] += b * traction - rotation
                 force[seam.right.a] -= a * traction
@@ -630,6 +655,7 @@ package struct MaterialFracture: Sendable {
         }
         if values.failedEdges != reading.failedEdges { rebuildSurfaces(reference: reference) }
         values.pieces = surfaces.count
+        values.peakCrushedFaces = max(values.peakCrushedFaces, values.crushedFaces)
         reading = values
         return contactEnergy
     }
