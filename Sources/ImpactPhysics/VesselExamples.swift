@@ -32,12 +32,12 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         let common = " 2D plane strain (a long cylinder or slab seen end on). Typical values, to be replaced by the vessel data sheet."
         switch self {
         case .tankBurst, .canBurst:
-            return "Gas is a uniform ideal gas; added gas energy is a simplified ramp. Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs; no gas flow or jet is calculated. Tearing uses the local damage rule, so where the wall tears depends on the mesh." + common
+            return "Gas is a uniform ideal gas; added gas energy is a simplified ramp. Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs; no gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
                 + (self == .canBurst ? " The wall is 1 mm thick, about ten times a real drinks can, so the mesh can resolve it." : "")
         case .blockSplit:
             return "Gas is a uniform ideal gas; the stored energy is a simplified placeholder release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack before it reaches the surface; after breakthrough the pressure falls over a guessed 20 µs." + common
         case .platePunch:
-            return "Tearing uses the local damage rule, so where the plate tears depends on the mesh; the titanium constants are a published fit the authors call poor." + common
+            return "Tearing uses the local damage rule, so where and when the plate tears depends on the mesh (each tear costs a fixed, placeholder tearing energy); the titanium constants are a published fit the authors call poor." + common
         }
     }
 

@@ -91,8 +91,10 @@ func heatSofteningCheck() throws {
     // on main only passed by round-off noise: both gaps were about 1e-15.)
     require(coarseGap < 1e-9 && fineGap < 1e-9, "Booked work vs independent integral: \(coarseGap) then \(fineGap) on halving the step")
     // Taylor-Quinney split: heat is the Library heat share of the work, the rest is stored, to round-off.
-    require(abs(a.thermal.heatWork - law.heatShare * booked(a)) <= 1e-9 * booked(a) && law.heatShare == 0.9,
-            "Heat is not the Library heat share (0.9) of the plastic work")
+    // Copper's Library heat share is 0.6 since 2026-12-06 (high-rate measurements, research/fragment-heat); it was 0.9.
+    require(abs(a.thermal.heatWork - law.heatShare * booked(a)) <= 1e-9 * booked(a) && law.heatShare == 0.6
+            && law.heatShare == MaterialProfile.copperC110.heat?.heatFraction.number,
+            "Heat is not the Library heat share (0.6 for copper) of the plastic work")
     print(String(format: "  3. Adiabatic loading to %.0f%% strain: T rose %.1f K = Q/(rho cp) to %.0e relative; stored %.2f + heat %.2f MJ/m3; booked work vs independent stress x strain integral %.2f%% apart, %.2f%% on halving the step",
                  100 * a.history.equivalentStrain, dT, roundOff, a.thermal.storedWork / 1e6, a.thermal.heatWork / 1e6, 100 * coarseGap, 100 * fineGap))
 

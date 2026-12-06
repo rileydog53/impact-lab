@@ -217,6 +217,9 @@ package struct MaterialFracture: Sendable {
     package private(set) var reading = MaterialFractureReading()
     /// True when faces may also open by ductile damage (see `DuctileDamage`).
     package let tears: Bool
+    /// Energy per square metre a torn face gives up as it opens (J/m², the material's tearing energy G_f), or nil for
+    /// the old guessed opening (½ × traction × `DuctileDamage.tearOpening`).
+    package let tearEnergy: Double?
 
     mutating func record(_ balance: InsertionBalance) { reading.insertionBalance.accumulate(balance) }
 
@@ -226,16 +229,18 @@ package struct MaterialFracture: Sendable {
 
     /// A body that opens only where ductile damage reaches 1: no stress-based cracking, crack faces only as stiff as
     /// the bulk penalty needs.
-    package init(tearingBody body: Body) {
-        self.init(body: body, settings: MaterialFractureSettings(), layers: nil, tears: true, ductileOnly: true)
+    package init(tearingBody body: Body, tearEnergy: Double? = nil) {
+        self.init(body: body, settings: MaterialFractureSettings(), layers: nil, tears: true, ductileOnly: true,
+                  tearEnergy: tearEnergy)
     }
 
     package init(body: Body, settings: MaterialFractureSettings, layers: Layers? = nil, tears: Bool = false,
-                 ductileOnly: Bool = false) {
+                 ductileOnly: Bool = false, tearEnergy: Double? = nil) {
         let mesh = body.mesh
         young = body.material.young
         density = body.material.density
         self.tears = tears
+        self.tearEnergy = DuctileDamage.legacyTearEnergy ? nil : tearEnergy
         let strength = ductileOnly ? .infinity : settings.resolvedStrength(young: young)
         let toughness = settings.energy
         elementMaterials = layers == nil ? nil : body.elementMaterials
@@ -396,10 +401,12 @@ package struct MaterialFracture: Sendable {
             let law: InsertedLaw
             if item.torn {
                 // Ductile tear: the face carries the traction it had when the metal next to it failed (floored so
-                // the law is defined), and gives it up over a short guessed opening (`DuctileDamage.tearOpening`).
+                // the law is defined) and gives it up linearly. The area under that curve is the material's tearing
+                // energy G_f (Hillerborg 1976), the same per square metre of new crack on every mesh. Without a
+                // G_f (legacy) it is ½ × traction × a guessed opening (`DuctileDamage.tearOpening`).
                 let floor = 1e-5 * young
                 let traction = simd_length(item.traction) >= floor ? item.traction : Point(floor, 0)
-                law = InsertedLaw(traction: traction, energy: 0.5 * simd_length(traction) * DuctileDamage.tearOpening,
+                law = InsertedLaw(traction: traction, energy: tearEnergy ?? 0.5 * simd_length(traction) * DuctileDamage.tearOpening,
                                   stiffness: face.stiffness)
                 reading.tornEdges += 1
                 if reading.firstTear == nil { reading.firstTear = time }
