@@ -654,3 +654,16 @@ ALL PASS (thin-slit)
 real	57m2.407s
 user	168m47.819s
 sys	0m0.749s
+
+## 6. resolved-slit-one at 0.125 mm cells (diagnostic, reported only)
+== resolved-slit-one: the wide crack at cell 0.125 mm (diagnostic, reported only) ==
+  cell 0.125 mm: grid 640 x 640, crack 3 mm at the bore (24 cells), 7057 gas steps
+    vessel pressure at 0.35 ms 3.029e+05 Pa; mass left the vessel 6.253e-04 kg/m against ideal 6.780e-04; discharge coefficient 0.9223
+    total mass change 8.716e-13; slope fallbacks 0, floor clamps 0, cells uncovered 0
+  discharge coefficient 0.9223; gas mass change 8.716e-13; blew up false
+
+ALL PASS (resolved-slit-one)
+
+real	64m57.029s
+user	61m41.604s
+sys	0m20.406s

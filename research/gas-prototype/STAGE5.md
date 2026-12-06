@@ -19,7 +19,8 @@ solver itself, passes within 0.9%.
 - **Gate part 3 passes. No gas gets through a closed crack:** with the seam tied shut, the gas inside the
   ring changes by 1.8e-14 of its mass (band 1e-12).
 - **The wide crack still misses its band.** A crack 3 mm across at the bore (as deep as it is wide, faces
-  spreading apart) passes 0.970 of the ideal choked flow on 0.5 mm cells and 0.941 on 0.25 mm cells. The
+  spreading apart) passes 0.970 of the ideal choked flow on 0.5 mm cells, 0.941 on 0.25 mm cells and 0.922
+  on 0.125 mm cells, still falling. The
   band I set before the run was 0.75 to 0.95, a guess; no paper gives a no-viscosity number for this
   shape.
 - **So I added a thin-slit check against published theory (your go-ahead, after the first run). It now
@@ -93,7 +94,16 @@ flow at the vessel's mean state.
 
 - 0.5 mm cells: 0.9696. Band 0.75 to 0.95, set before the run as an unchecked guess. **FAIL.**
 - 0.25 mm cells (reported only): 0.9409, −2.96% from the coarse grid.
-- 0.125 mm cells (reported only, added after the first run with your go-ahead): still running when this was written; it will be added to this file and `results/run-linux-stage5.txt`.
+- 0.125 mm cells (reported only, run with your yes, 24 cells across, 65 minutes): 0.9223, −1.98% from the
+  0.25 mm grid. Mass kept to 8.7e-13.
+  - The value keeps falling as cells shrink (0.970, 0.941, 0.922), each step about two thirds of the one
+    before. A rough extrapolation from these three points puts the fine-grid limit near 0.89 (inferred, not
+    a measured number).
+  - At 0.125 mm the value is inside the 0.75 to 0.95 band, but the gated value is the 0.5 mm one, so the
+    FAIL stands as recorded.
+  - Even the extrapolated 0.89 is about 4 to 8% above the thin slit at these pressure ratios (about 0.82 to
+    0.85). Either the crack is still not resolved enough near its corner, or its curved bore really does
+    feed it better than a flat wall. These runs can't tell which.
 - Mass kept to 4e-14 (gate 1e-12). **PASS.** (2.4e-12 on the 0.25 mm grid, not gated.)
 
 **thin-slit** (gas only, added after the first runs with your go-ahead): half a slit in a plate 4 cells
