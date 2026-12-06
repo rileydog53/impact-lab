@@ -39,3 +39,8 @@ Friction acts in every scene where bodies slide on each other, so saved scenes a
 - Friction values are typical dry values grouped by kind of material, not measured for these surfaces; the fall-off with speed is an estimate.
 - The contact rule is calibrated on two scenes. Overlap is still reported after every run, and the 3% warning and 10% stop are unchanged.
 - Copper tearing at 1000 m/s still stops early, now from the tearing model rather than contact.
+
+## Follow-up (2026-12-06 evening)
+
+- Friction work is now booked from the node forces by the trapezoid rule, ½(F_old + F_new)·(node movement), like grip work. The first version summed a per-contact estimate, which over-counted on resting contacts that jiggle: the block-stack regression's energy error was 0.6%, now 0.003%. Fast-hit numbers are unchanged (copper 500 m/s 1.19%, 0.001%).
+- With friction on, the regression stack (`stack_on_support`) ends 0.045 mm sideways of where it started (limit 0.01 mm, "lateral drift on frictionless bench"). The shift happens in the 30 ms the top block lands, then friction holds it still. A symmetric stack should not move, so this is a small numerical symmetry break that friction amplifies (0.02 to 0.1 mm depending on friction settings, the same on Mac and Linux), not creep. Open: why the landing is not symmetric.
