@@ -501,9 +501,9 @@ public struct AssemblySimulation: Sendable {
         let fractures = zip(made, scene.parts).map { made, part -> MaterialFracture? in
             if let settings = part.fracture {
                 return MaterialFracture(body: made.body, settings: settings, layers: part.fractureLayers(layers: made.layers),
-                                        tears: tears(part))
+                                        tears: tears(part), tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy)
             }
-            return tears(part) ? MaterialFracture(tearingBody: made.body) : nil
+            return tears(part) ? MaterialFracture(tearingBody: made.body, tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy) : nil
         }
         self.fractures = fractures
         contactWorkspaces = Array(repeating: TriangleContact.Workspace(), count: bodies.count)

@@ -10,14 +10,25 @@ import Foundation
 /// is added, the usual cutoff. When D reaches 1 the element's faces are opened through the existing crack machinery
 /// (`MaterialFracture`), so torn pieces move on as real parts of the body with their own mass, momentum and heat.
 ///
-/// Honest limits (also shown in the app): the criterion is local, so where and when a tear starts depends on the mesh
-/// size; the constants are published fits for other tempers or borrowed from a related metal; and the final opening
-/// of a torn face uses a small guessed tearing energy (see `tearOpening`).
+/// Mesh regularization (Dec 2026, research/mesh-regularization/REPORT.md, step 3.1): a torn face costs a fixed tearing
+/// energy per square metre of new crack, `tearEnergy` (G_f, the Hillerborg 1976 cohesive idea), instead of ½ × traction
+/// × a guessed opening, so the cost of a tear no longer depends on the traction a triangle happened to carry. Every
+/// non-compressed face of a failed element still opens: the report's one-face rule was tried and stopped the copper
+/// plate from perforating and crashed the finest mesh, because a failed triangle left attached keeps its full strength
+/// (damage does not soften the metal). See research/mesh-regularization/TRIAL.md.
+///
+/// Honest limits (also shown in the app): onset is still local, so the first-tear time moves with mesh size and the
+/// number of one-triangle slivers grows on finer meshes;
+/// the constants are published fits for other tempers or borrowed from a related metal; and the tearing energy is a
+/// placeholder inside a sourced bracket (see `typicalTearEnergy`), not a measured value for most metals.
 package struct DuctileDamage: Equatable, Sendable {
     package let d1, d2, d3, d4, d5: Double
     /// Where the constants came from, in plain words, and whether they are borrowed.
     package let source: String
     package let isBorrowed: Bool
+    /// Energy a torn face gives up per square metre as it opens, J/m² (G_f). Set per metal below.
+    package var tearEnergy = DuctileDamage.typicalTearEnergy
+    package var tearEnergySource = "placeholder (guess): 10 kJ/m², above the old guessed-opening value (about 7.5 kJ/m² at 300 MPa) and below the metal's fracture toughness"
 
     /// Smallest failure strain allowed (guess). Keeps a wild fit from failing an element on its first plastic step.
     package static let minimumFailureStrain = 0.02
@@ -26,6 +37,17 @@ package struct DuctileDamage: Equatable, Sendable {
     /// Final opening of a torn face, m (GUESS, 0.05 mm). The tearing energy of a face is ½ × traction at tearing × this.
     /// Almost all of the energy a tear takes is the plastic work before it, already booked as heat and stored work.
     package static let tearOpening = 5e-5
+    /// Tearing energy G_f used where a metal has no sourced bracket (GUESS, 10 kJ/m²). The report's bracket: at least
+    /// the old guessed value (½ × 300 MPa × 0.05 mm = 7.5 kJ/m²), at most the fracture toughness converted to energy
+    /// (J = K_Ic² (1 − ν²) / E), which also counts crack-tip plasticity the elements already dissipate.
+    package static let typicalTearEnergy = 10_000.0
+    /// A/B switch for `ImpactCheck --tearing-mesh-trend` only: the pre-Dec-2026 tearing energy from the guessed opening.
+    /// Never set by the app.
+    package nonisolated(unsafe) static var legacyTearEnergy = false
+    /// Check-only override of every metal's tearing energy (J/m²), for the sensitivity rows. Never set by the app.
+    package nonisolated(unsafe) static var tearEnergyOverride: Double? = nil
+    /// The tearing energy a run uses for this law (the check override when set).
+    package var resolvedTearEnergy: Double { Self.tearEnergyOverride ?? tearEnergy }
 
     package func failureStrain(triaxiality: Double, rate: Double, referenceRate: Double, homologous: Double) -> Double {
         let stress = d1 + d2 * exp(d3 * triaxiality)
@@ -56,7 +78,9 @@ package struct DuctileDamage: Equatable, Sendable {
     package static let aluminium6061 = DuctileDamage(d1: -0.77, d2: 1.45, d3: -0.47, d4: 0, d5: 1.6,
         source: "6061-T6, commonly repeated set of untraced origin (Lesuer 2000 credit is wrong)", isBorrowed: true)
     package static let aluminium7075 = DuctileDamage(d1: -0.068, d2: 0.451, d3: -0.952, d4: 0.036, d5: 0.697,
-        source: "7075-T6, Brar, Joshi and Harris 2009 abstract (D1-D3 order inferred)", isBorrowed: false)
+        source: "7075-T6, Brar, Joshi and Harris 2009 abstract (D1-D3 order inferred)", isBorrowed: false,
+        tearEnergy: 7_800,
+        tearEnergySource: "7.8 kJ/m², the upper bound from K_Ic 25 MPa·m½ (T-L), E 71.7 GPa, ν 0.33 (MatWeb/ASM 7075-T6, one source, read 2026-12-06); capped there because the placeholder would exceed it")
     package static let aluminium5083 = DuctileDamage(d1: 0.178, d2: 0.389, d3: -2.25, d4: 0.147, d5: 0,
         source: "5083-H116, Grytten et al. 2006 from Clausen et al. 2004, borrowed for H131", isBorrowed: true)
     package static let titanium64 = DuctileDamage(d1: -0.09, d2: 0.25, d3: -0.5, d4: 0.014, d5: 3.87,

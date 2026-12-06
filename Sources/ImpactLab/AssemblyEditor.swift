@@ -206,6 +206,14 @@ struct AssemblyEditor: View {
                     .fixedSize()
                     .disabled(!experiment.canEdit || experiment.selectedParts.isEmpty)
                     .hoverHelp("Duplicate, group, delete, or reorder selected bodies. Copies carry internal links. With two bodies selected, Cut removes the second body's material from the first (highlighted) one, and Join merges them; both results are outline bodies.")
+                    libraryMenu("Swap Material") { profile in
+                        for id in experiment.selectedParts {
+                            experiment.assignMaterial(profile, to: id, target: .body, elasticOnly: false)
+                        }
+                    }
+                    .fixedSize()
+                    .disabled(!experiment.canEdit || experiment.selectedParts.isEmpty)
+                    .hoverHelp("Give every selected body the same material in one step. Changes each body's material only, not its size or speed. Undo brings the old ones back.")
                 }
                 Button("Limits", systemImage: "ruler") { showWorkshopLimits.toggle() }
                     .hoverHelp("Which numbers the app will not accept (hard limits), and which notes are only advice")
@@ -1207,7 +1215,7 @@ struct AssemblyEditor: View {
                         experiment.edit(on ? "Turn On Metal Tearing" : "Turn Off Metal Tearing") { $0.ductileTearing = on ? true : nil }
                     })).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Metal can tear")
                     if experiment.scene.ductileTearingOn {
-                        Text("Metal that bends too far tears, and torn pieces fly off carrying their heat. Where and when it tears depends on the mesh size, so treat it as a trend, not a prediction. Copper, mild steel and 6061 aluminium use published limits; other metals use a typical guess. Runs take longer. Strong shock smoothing can stop a run when a torn sliver is crushed.")
+                        Text("Metal that bends too far tears, and torn pieces fly off carrying their heat. Each tear costs the same energy on any mesh, but where and when it starts still depends on the mesh size and finer meshes shed more tiny slivers, so treat it as a trend, not a prediction. Copper, mild steel and 6061 aluminium use published limits; other metals use a typical guess. Runs take longer. Strong shock smoothing can stop a run when a torn sliver is crushed.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }

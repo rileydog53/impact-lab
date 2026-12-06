@@ -252,7 +252,7 @@ private struct AssemblyProjection {
 
 struct AssemblyCanvas: View {
     private enum Handle: CaseIterable {
-        case rotate, resize
+        case rotate, resize, aim
     }
 
     private enum Drag {
@@ -530,7 +530,7 @@ struct AssemblyCanvas: View {
             experiment.select(id, adding: true)
         } else if experiment.canEdit, experiment.selectedParts.count == 1,
                   let part = selectedPart, handlesAreVisible(for: part, projection: projection),
-                  let handle = Handle.allCases.first(where: {
+                  let handle = ([Handle.aim, .rotate, .resize]).first(where: {
                       let position = handlePosition($0, part: part, projection: projection)
                       return hypot(position.x - location.x, position.y - location.y) <= 11
                   }) {
@@ -562,6 +562,15 @@ struct AssemblyCanvas: View {
         case .body(let original, let handle) where experiment.canEdit:
             var part = original
             switch handle {
+            case .aim:
+                let centre = projection.screen(part.center)
+                let dx = location.x - centre.x, dy = -(location.y - centre.y)
+                var angle: Double = atan2(dy, dx)
+                let snap = Double.pi / 4
+                let nearest = (angle / snap).rounded() * snap
+                if abs(angle - nearest) < 3 * Double.pi / 180 { angle = nearest }
+                let speed = Self.aimSpeed(forRadius: hypot(dx, dy))
+                part.velocity = speed == 0 ? .zero : Point(Foundation.cos(angle), Foundation.sin(angle)) * speed
             case .rotate:
                 let initial = projection.world(dragStart) - part.center
                 let current = projection.world(location) - part.center
@@ -620,7 +629,7 @@ struct AssemblyCanvas: View {
             }
         case .body(_, let handle) where distance >= 2 && experiment.canEdit:
             updateDrag(at: location, projection: projection)
-            experiment.commitPreview(handle == .rotate ? "Rotate Body" : "Resize Body")
+            experiment.commitPreview(handle == .aim ? "Aim Body" : handle == .rotate ? "Rotate Body" : "Resize Body")
         case .pan where distance < 4 && experiment.frame != nil:
             let hit = element(at: projection.world(location))
             experiment.probeBody = hit?.body
@@ -695,9 +704,28 @@ struct AssemblyCanvas: View {
     }
 
     private func handlePosition(_ handle: Handle, part: AssemblyPart, projection: AssemblyProjection) -> CGPoint {
+        if handle == .aim { return aimPosition(part, projection: projection) }
         let half = part.size / 2
         let local = handle == .resize ? half : Point(0, half.y + 24 / projection.scale)
         return projection.screen(part.center + rotated(local, by: part.angle))
+    }
+
+    /// Screen distance of the aim handle from the body centre for a speed: 1 m/s sits near the body, 1000 m/s far out.
+    private static func aimRadius(forSpeed speed: Double) -> Double { 24 + 52 * log10(1 + speed) }
+
+    private static func aimSpeed(forRadius radius: Double) -> Double {
+        guard radius >= 14 else { return 0 }
+        let raw = min(AssemblyPart.velocityRange.upperBound, max(0, pow(10, (radius - 24) / 52) - 1))
+        return Double(String(format: "%.2g", raw)) ?? raw
+    }
+
+    private func aimPosition(_ part: AssemblyPart, projection: AssemblyProjection) -> CGPoint {
+        let centre = projection.screen(part.center)
+        let speed = simd_length(part.velocity)
+        // With no speed yet, the handle waits to the right of the body, like a ball ready to be thrown.
+        let direction = speed > 1e-10 ? Point(part.velocity.x, -part.velocity.y) / speed : Point(1, 0)
+        let radius = Self.aimRadius(forSpeed: speed)
+        return CGPoint(x: centre.x + direction.x * radius, y: centre.y + direction.y * radius)
     }
 
     private func handlesAreVisible(for part: AssemblyPart, projection: AssemblyProjection) -> Bool {
@@ -714,6 +742,18 @@ struct AssemblyCanvas: View {
             path.addLine(to: rotation)
         }, with: .color(.white), lineWidth: 1)
         let rotationDisc = Path(ellipseIn: CGRect(x: rotation.x - 9, y: rotation.y - 9, width: 18, height: 18))
+        let aim = handlePosition(.aim, part: part, projection: projection)
+        let centre = projection.screen(part.center)
+        context.stroke(Path { path in
+            path.move(to: centre)
+            path.addLine(to: aim)
+        }, with: .color(.white.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        let aimDisc = Path(ellipseIn: CGRect(x: aim.x - 7, y: aim.y - 7, width: 14, height: 14))
+        context.fill(aimDisc, with: .color(assemblyAmber))
+        context.stroke(aimDisc, with: .color(.white), lineWidth: 1.5)
+        let speed = simd_length(part.velocity)
+        context.draw(Text(speed > 1e-10 ? String(format: "%.3g m/s", speed) : "drag to aim")
+            .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white), at: CGPoint(x: aim.x, y: aim.y - 14))
         let resizeSquare = Path(roundedRect: CGRect(x: resize.x - 6, y: resize.y - 6, width: 12, height: 12), cornerRadius: 2)
         for shape in [rotationDisc, resizeSquare] {
             context.fill(shape, with: .color(assemblyPanel))

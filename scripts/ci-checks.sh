@@ -25,6 +25,9 @@ CHECKS=(
   "bulk-viscosity|ImpactCheck --bulk-viscosity"
   "heat-softening|ImpactCheck --heat-softening"
   "ductile-tearing|ImpactCheck --ductile-tearing"
+  "gas-pocket|ImpactCheck --gas-pocket"
+  "pocket-fills|ImpactCheck --pocket-fills"
+  "vessel-burst|ImpactCheck --vessel-burst quick"
   "fracture-guard|ImpactCheck --fracture-guard"
   "metal-profiles|ImpactCheck --metal-profiles"
   "showcases|ImpactCheck --showcases"
@@ -48,6 +51,7 @@ if [ "${CI_TIER:-full}" = pr ]; then
     "bulk-viscosity|ImpactCheck --bulk-viscosity" "scene-documents|ImpactCheck --scene-documents" "assembly-replay|ImpactCheck --assembly-replay"
     "plasticity|ImpactCheck --plasticity" "plate-impact|ImpactCheck --plate-impact" "taylor-trend|ImpactCheck --taylor-trend"
     "supports-gravity|ImpactCheck --supports-gravity" "layered-bodies|ImpactCheck --layered-bodies quick" "ductile-tearing|ImpactCheck --ductile-tearing quick"
+    "gas-pocket|ImpactCheck --gas-pocket" "pocket-fills|ImpactCheck --pocket-fills"
     "linked-chain|ImpactCheck run docs/scene-examples/linked-chain.json --out ci-out/headless/linked-chain --timeout 600"
   )
 elif [ "${CI_TIER:-full}" = quick ]; then

@@ -387,9 +387,18 @@ if CommandLine.arguments.dropFirst().contains("--gas-pocket") {
     try gasPocketCheck()
     exit(EXIT_SUCCESS)
 }
+if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
+    try pocketFillCheck()
+    exit(0)
+}
 
 if CommandLine.arguments.dropFirst().contains("--vessel-burst") {
     try vesselBurstCheck(quick: CommandLine.arguments.contains("quick"))
+    exit(EXIT_SUCCESS)
+}
+
+if CommandLine.arguments.dropFirst().contains("--real-experiments") {
+    try realExperimentsCheck()
     exit(EXIT_SUCCESS)
 }
 
@@ -425,6 +434,11 @@ if CommandLine.arguments.dropFirst().contains("--clamped-fracture") {
 
 if CommandLine.arguments.dropFirst().contains("--spall") {
     try spallCheck()
+    exit(EXIT_SUCCESS)
+}
+
+if CommandLine.arguments.dropFirst().contains("--tearing-mesh-trend") {
+    try tearingMeshTrend(arguments: Array(CommandLine.arguments.dropFirst()))
     exit(EXIT_SUCCESS)
 }
 

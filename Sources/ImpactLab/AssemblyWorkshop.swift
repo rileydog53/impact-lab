@@ -331,3 +331,24 @@ struct WorkshopMeshQuality {
         AssemblyPart.centerRange.contains(center.x) && AssemblyPart.centerRange.contains(center.y)
     }
 }
+
+@MainActor extension AssemblyExperiment {
+    /// One-click "run again": keeps the finished run as the pinned reference, goes back to a copy of its setup with
+    /// every moving body's speed multiplied by `factor` (capped at the app's speed limit), ready to calculate.
+    /// Returns false when there is nothing to rerun.
+    @discardableResult func prepareRerun(speedFactor factor: Double) -> Bool {
+        guard !solving, !canEdit, samples.count > 1, factor > 0 else { return false }
+        editCopy()
+        guard canEdit else { return false }
+        let cap = AssemblyPart.velocityRange.upperBound
+        edit("Change Speed") { scene in
+            for index in scene.parts.indices where scene.parts[index].velocity != .zero {
+                var v = scene.parts[index].velocity * factor
+                let speed = simd_length(v)
+                if speed > cap { v *= cap / speed }
+                scene.parts[index].velocity = v
+            }
+        }
+        return true
+    }
+}

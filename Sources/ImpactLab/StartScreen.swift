@@ -4,7 +4,7 @@ import SwiftUI
 /// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
-    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, airBumper, gasActuator, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
 
     var id: String { rawValue }
 
@@ -19,6 +19,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .canBurst: "Aluminium can over-pressurised"
         case .blockSplit: "Splitting a block with a buried charge"
         case .platePunch: "Punching a hole through a plate"
+        case .airBumper: "Air bumper catches a dropped weight"
+        case .gasActuator: "Gas actuator pushes a ram"
         case .bracketLoad: "Load a bracket until it bends"
         case .glassFirstCrack: "Find where a window cracks first"
         case .glassArch: "Find the weak spot of a glass arch"
@@ -37,8 +39,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .gasPocket: "Aluminium block, ball lands on top, stored energy adds pressure. The pocket nearly triples; no cracking."
         case .tankBurst: "Steel pipe filled to high pressure tears open and vents. Slow to calculate (a few minutes)."
         case .canBurst: "Thin aluminium wall bulges, tears and vents as gas is added."
-        case .blockSplit: "Granite block, sealed pocket pressurised fast; cracks reach the surface and it splits."
+        case .blockSplit: "Granite block, a small propellant cartridge burns in a sealed pocket; cracks reach the surface and it splits."
         case .platePunch: "Hard steel punch at 300 m/s shears a plug out of a titanium plate."
+        case .airBumper: "Squeezed air warms, then pushes the weight back up: a gas spring."
+        case .gasActuator: "A small propellant charge bulges a steel wall and drives a ram, like a pin pusher."
         case .bracketLoad: "Aluminium L-bracket, stress and heat while it yields."
         case .glassFirstCrack: "Slow motion of the very first crack."
         case .glassArch: "Pieces fly apart once it lets go."
@@ -59,6 +63,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .canBurst: "cylinder.split.1x2"
         case .blockSplit: "square.split.diagonal"
         case .platePunch: "smallcircle.filled.circle"
+        case .airBumper: "arrow.down.to.line"
+        case .gasActuator: "arrow.up.square"
         case .bracketLoad: "l.square"
         case .glassFirstCrack: "tortoise"
         case .glassArch: "archivebox"
@@ -75,6 +81,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .canBurst: VesselExample.canBurst.limitations
         case .blockSplit: VesselExample.blockSplit.limitations
         case .platePunch: VesselExample.platePunch.limitations
+        case .airBumper: VesselExample.airBumper.limitations
+        case .gasActuator: VesselExample.gasActuator.limitations
         default: nil
         }
     }
@@ -96,6 +104,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .canBurst: return (try VesselExample.canBurst.scene(), VesselExample.canBurst.rawValue, .stress)
         case .blockSplit: return (try VesselExample.blockSplit.scene(), VesselExample.blockSplit.rawValue, .stress)
         case .platePunch: return (try VesselExample.platePunch.scene(), VesselExample.platePunch.rawValue, .temperature)
+        case .airBumper: return (try VesselExample.airBumper.scene(), VesselExample.airBumper.rawValue, .stress)
+        case .gasActuator: return (try VesselExample.gasActuator.scene(), VesselExample.gasActuator.rawValue, .stress)
         case .bracketLoad: return (try ShowcasePreset.aluminumBracket.scene(), ShowcasePreset.aluminumBracket.rawValue, .stress)
         case .glassFirstCrack: return (try ShowcasePreset.glassWindow.scene(), ShowcasePreset.glassWindow.rawValue, .stress)
         case .glassArch: return (try ShowcasePreset.glassArch.scene(), ShowcasePreset.glassArch.rawValue, .stress)

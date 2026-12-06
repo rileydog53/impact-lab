@@ -597,6 +597,14 @@ struct AssemblyLab: View {
                 }.labelsHidden().fixedSize()
                 .hoverHelp("At 1×, replay takes five seconds to show the recorded interval.")
                 if experiment.canRun { Button("Resume Calculation", action: requestCalculate) }
+                Menu("Run Again", systemImage: "arrow.triangle.2.circlepath") {
+                    ForEach([(0.5, "Half speed"), (2.0, "Double speed"), (0.8, "20% slower"), (1.25, "25% faster")], id: \.0) { factor, label in
+                        Button(label) { if experiment.prepareRerun(speedFactor: factor) { requestCalculate() } }
+                    }
+                }
+                .fixedSize()
+                .disabled(experiment.samples.count < 2 || experiment.solving)
+                .hoverHelp("Keep this run pinned, change every moving body's speed, and calculate again. Then press Compare to see the two side by side. Speeds stop at 1000 m/s.")
                 Button("Edit a Copy", systemImage: "square.and.pencil", action: experiment.editCopy)
                     .disabled(experiment.samples.count < 2)
                     .hoverHelp("Keep this result as the comparison reference and return to editing a copy of its setup. Nothing is lost.")
@@ -924,6 +932,16 @@ struct AssemblyLab: View {
                         metric("Released as heat in wall", e.pocketHeat, "J/m")
                         if let pocket = s.gasPocketReadings.first {
                             metric("Pocket pressure at end", pocket.pressure / 1e6, "MPa")
+                        }
+                    }
+                    if let pocket = s.gasPocketReadings.first {
+                        GridRow {
+                            metric("Gas temperature at end", pocket.temperature - 273.15, "°C")
+                                .help("The gas warms when squeezed or when energy is released into it, and cools as it expands (ideal gas, no heat flow to the walls).")
+                            if let release = experiment.scene.parts[pocket.part].gasPocket?.release {
+                                metric("Pocket fill", release.fillDescription)
+                                    .help("Energy per kilogram and density come from the materials sheet when a fill is named. The gas it makes and the share of energy that goes into the gas are typical values, not from the sheet.")
+                            }
                         }
                     }
                     if let pocket = s.gasPocketReadings.first(where: { $0.breachTime != nil }), let breach = pocket.breachTime {
