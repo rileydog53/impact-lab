@@ -914,107 +914,167 @@ public struct Simulation: Sendable {
         history: inout ElementHistory?, piola: inout [ElementPiola], timing: inout Timing,
         viscous: inout ViscousState?
     ) -> ElementEnergy? {
+        // Faster-runs step 1 (research/faster-runs/BENCHMARKS.md): the same arithmetic in the same order as
+        // before, so results are bit-identical; only how memory is reached changed. The optional per-element
+        // state is moved out of its Optional for the loop (restored on every exit, including a failed element),
+        // so the loop holds each buffer uniquely and never copies an ElementHistory or a J2Model (no reference
+        // counting per element). The hot arrays are read and written through unsafe buffers whose sizes are
+        // checked once here instead of per element.
         if viscous != nil {
             viscous!.trialWork = 0
             viscous!.trialDamping = 0
         }
+        var plastic = history
+        history = nil
+        var damping = viscous
+        viscous = nil
+        defer {
+            history = plastic
+            viscous = damping
+        }
+        let elements = body.mesh.elements
+        let count = elements.count
+        precondition(strain.count == count && (piola.isEmpty || piola.count == count))
+        precondition(position.count == forces.count && (damping == nil || body.position.count == forces.count))
+        precondition(plastic.map { $0.current.count == count && $0.next.count == count } ?? true)
+        precondition(damping.map { $0.q.count == count && $0.next.count == count } ?? true)
         for i in forces.indices { forces[i] = .zero }
         let uniformMu = body.material.shear
         let uniformLambda = body.material.lambda
+        let uniformDensity = body.material.density
+        let measuresVertical = body.measuresVerticalStrain
         var energy = ElementEnergy()
         var plasticArea = 0.0
         let recordsTraction = !piola.isEmpty
-        // Read only the two needed fields per element. Copying a whole `Material`
+        // Read only the needed fields per element. Copying a whole `Material`
         // (its optional provenance holds a URL) in this loop dominated the step time.
         let materials = body.elementMaterials
-        let elements = body.mesh.elements
-        for i in elements.indices {
-            let e = elements[i]
-            let started = timing.mark()
-            let mu, lambda: Double
-            if let materials {
-                let young = materials[i].young, poisson = materials[i].poisson
-                mu = Material.shear(young: young, poisson: poisson)
-                lambda = Material.lambda(young: young, poisson: poisson)
-            } else {
-                mu = uniformMu
-                lambda = uniformLambda
-            }
-            let u = position[e.b] - position[e.a]
-            let v = position[e.c] - position[e.a]
-            let fx = u * e.g1.x + v * e.g2.x
-            let fy = u * e.g1.y + v * e.g2.y
-            let j = cross2D(fx, fy)
-            guard j > 0, j.isFinite else { return nil }
-            let xx = simd_length_squared(fx)
-            let yy = simd_length_squared(fy)
-            strain[i] = 0.5 * ((body.measuresVerticalStrain ? yy : xx) - 1)
-            let kinematicsEnd = timing.mark()
-            var stress: ElementPiola
-            if let model = history?.model(for: i) {
-                let response: J2Response
-                if model.softening != nil, !history!.thermal.isEmpty {
-                    guard let softened = model.update(x: fx, y: fy, from: history!.current[i], thermal: history!.thermal[i],
-                                                      dt: history!.stepTime) else { return nil }
-                    response = softened
-                    history!.thermalNext[i] = softened.thermal!
+        // One model list for the whole loop: the body's model when there is no per-element choice, else its
+        // regions. `regionIndex` is the old `ElementHistory.model(for:)` without copying the model out.
+        let models = plastic.map { $0.elementModel == nil ? [$0.model] : $0.regionModels } ?? []
+        let regionIndex = plastic?.elementModel
+        let heated = plastic.map { !$0.thermal.isEmpty } ?? false
+        let stepTime = plastic?.stepTime ?? 0
+        let reference = body.position
+        var failed = false
+        elements.withUnsafeBufferPointer { elements in
+        position.withUnsafeBufferPointer { position in
+        reference.withUnsafeBufferPointer { reference in
+        models.withUnsafeBufferPointer { models in
+        forces.withUnsafeMutableBufferPointer { forces in
+        strain.withUnsafeMutableBufferPointer { strain in
+            for i in 0..<count {
+                let e = elements[i]
+                let started = timing.mark()
+                let mu, lambda: Double
+                if let materials {
+                    let young = materials[i].young, poisson = materials[i].poisson
+                    mu = Material.shear(young: young, poisson: poisson)
+                    lambda = Material.lambda(young: young, poisson: poisson)
                 } else {
-                    guard let plain = model.update(x: fx, y: fy, from: history!.current[i]) else { return nil }
-                    response = plain
-                    if !history!.thermal.isEmpty { history!.thermalNext[i] = history!.thermal[i] }
+                    mu = uniformMu
+                    lambda = uniformLambda
                 }
-                history!.next[i] = response.history
-                stress = ElementPiola(response.piolaX, response.piolaY)
-                let alpha = response.history.equivalentStrain
-                plasticArea += e.area
-                energy.meanPlasticStrain += e.area * alpha
-                energy.peakPlasticStrain = max(energy.peakPlasticStrain, alpha)
-                energy.peakOutOfPlaneStress = max(energy.peakOutOfPlaneStress, abs(response.cauchyZZ))
-                energy.elastic += e.area * response.elasticEnergy
-                energy.hardening += e.area * response.hardeningEnergy
-                energy.dissipation += e.area * response.dissipation
-            } else {
-                // P = mu F + (lambda ln J - mu) F^(-T), with Fzz = 1.
-                let logJ = log(j)
-                let pressure = (lambda * logJ - mu) / j
-                stress = ElementPiola(mu * fx + pressure * Point(fy.y, -fy.x),
-                                      mu * fy + pressure * Point(-fx.y, fx.x))
-                energy.elastic += e.area * (0.5 * mu * (xx + yy - 2 - 2 * logJ) + 0.5 * lambda * logJ * logJ)
-            }
-            if viscous != nil {
-                // Artificial bulk viscosity (BulkViscosity.swift). The rate comes from positions only:
-                // ln(J_{n+1} / J_n) / dt, where (x_{n+1} − x_n) / dt is the half-step velocity of velocity Verlet.
-                let old0 = body.position[e.b] - body.position[e.a]
-                let old1 = body.position[e.c] - body.position[e.a]
-                let jOld = cross2D(old0 * e.g1.x + old1 * e.g2.x, old0 * e.g1.y + old1 * e.g2.y)
-                guard jOld > 0 else { return nil }
-                let model = viscous!.model
-                let rate = log(j / jOld) / viscous!.dt
-                var q = 0.0
-                if rate < 0 {
-                    let elementMaterial = materials?[i] ?? body.material
-                    let length = (e.area * j).squareRoot()
-                    let waveSpeed = elementMaterial.waveSpeed
-                    // Current density ρ0 / J.
-                    q = elementMaterial.density / j * length
-                        * (model.linear * waveSpeed * -rate + model.quadratic * model.quadratic * length * rate * rate)
-                    // P_q = −q J F^(−T) = −q cofactor(F); the cofactor columns match the pressure term above.
-                    stress = ElementPiola(stress.x - q * Point(fy.y, -fy.x), stress.y - q * Point(-fx.y, fx.x))
-                    viscous!.trialDamping = max(viscous!.trialDamping,
-                                                model.damping(length: length, waveSpeed: waveSpeed, rate: rate))
+                let pa = position[e.a]
+                let u = position[e.b] - pa
+                let v = position[e.c] - pa
+                let fx = u * e.g1.x + v * e.g2.x
+                let fy = u * e.g1.y + v * e.g2.y
+                let j = cross2D(fx, fy)
+                guard j > 0, j.isFinite else { failed = true; return }
+                let xx = simd_length_squared(fx)
+                let yy = simd_length_squared(fy)
+                strain[i] = 0.5 * ((measuresVertical ? yy : xx) - 1)
+                let kinematicsEnd = timing.mark()
+                var stress: ElementPiola
+                let region: Int
+                if models.isEmpty {
+                    region = -1
+                } else if let regionIndex {
+                    region = Int(regionIndex[i])
+                } else {
+                    region = 0
                 }
-                // Work done against q over the step, trapezoid rule per reference area: A · q̄ · (J_n − J_{n+1}).
-                viscous!.trialWork += e.area * 0.5 * (viscous!.q[i] + q) * (jOld - j)
-                viscous!.next[i] = q
+                if region >= 0 {
+                    let response: J2Response
+                    if models[region].softening != nil, heated {
+                        guard let softened = models[region].update(x: fx, y: fy, from: plastic!.current[i],
+                                                                   thermal: plastic!.thermal[i], dt: stepTime) else {
+                            failed = true; return
+                        }
+                        response = softened
+                        plastic!.thermalNext[i] = softened.thermal!
+                    } else {
+                        guard let plain = models[region].update(x: fx, y: fy, from: plastic!.current[i]) else {
+                            failed = true; return
+                        }
+                        response = plain
+                        if heated { plastic!.thermalNext[i] = plastic!.thermal[i] }
+                    }
+                    plastic!.next[i] = response.history
+                    stress = ElementPiola(response.piolaX, response.piolaY)
+                    let alpha = response.history.equivalentStrain
+                    plasticArea += e.area
+                    energy.meanPlasticStrain += e.area * alpha
+                    energy.peakPlasticStrain = max(energy.peakPlasticStrain, alpha)
+                    energy.peakOutOfPlaneStress = max(energy.peakOutOfPlaneStress, abs(response.cauchyZZ))
+                    energy.elastic += e.area * response.elasticEnergy
+                    energy.hardening += e.area * response.hardeningEnergy
+                    energy.dissipation += e.area * response.dissipation
+                } else {
+                    // P = mu F + (lambda ln J - mu) F^(-T), with Fzz = 1.
+                    let logJ = log(j)
+                    let pressure = (lambda * logJ - mu) / j
+                    stress = ElementPiola(mu * fx + pressure * Point(fy.y, -fy.x),
+                                          mu * fy + pressure * Point(-fx.y, fx.x))
+                    energy.elastic += e.area * (0.5 * mu * (xx + yy - 2 - 2 * logJ) + 0.5 * lambda * logJ * logJ)
+                }
+                if damping != nil {
+                    // Artificial bulk viscosity (BulkViscosity.swift). The rate comes from positions only:
+                    // ln(J_{n+1} / J_n) / dt, where (x_{n+1} − x_n) / dt is the half-step velocity of velocity Verlet.
+                    let old0 = reference[e.b] - reference[e.a]
+                    let old1 = reference[e.c] - reference[e.a]
+                    let jOld = cross2D(old0 * e.g1.x + old1 * e.g2.x, old0 * e.g1.y + old1 * e.g2.y)
+                    guard jOld > 0 else { failed = true; return }
+                    let model = damping!.model
+                    let rate = log(j / jOld) / damping!.dt
+                    var q = 0.0
+                    if rate < 0 {
+                        // Same numbers as `Material.waveSpeed` and `.density` of this element's material.
+                        let density = materials?[i].density ?? uniformDensity
+                        let length = (e.area * j).squareRoot()
+                        let waveSpeed = ((lambda + 2 * mu) / density).squareRoot()
+                        // Current density ρ0 / J.
+                        q = density / j * length
+                            * (model.linear * waveSpeed * -rate + model.quadratic * model.quadratic * length * rate * rate)
+                        // P_q = −q J F^(−T) = −q cofactor(F); the cofactor columns match the pressure term above.
+                        stress = ElementPiola(stress.x - q * Point(fy.y, -fy.x), stress.y - q * Point(-fx.y, fx.x))
+                        damping!.trialDamping = max(damping!.trialDamping,
+                                                    model.damping(length: length, waveSpeed: waveSpeed, rate: rate))
+                    }
+                    // Work done against q over the step, trapezoid rule per reference area: A · q̄ · (J_n − J_{n+1}).
+                    damping!.trialWork += e.area * 0.5 * (damping!.q[i] + q) * (jOld - j)
+                    damping!.next[i] = q
+                }
+                guard stress.x.x.isFinite && stress.x.y.isFinite && stress.y.x.isFinite && stress.y.y.isFinite else {
+                    failed = true; return
+                }
+                let constitutiveEnd = timing.mark()
+                if recordsTraction { piola[i] = stress }
+                // ElementPiola.accumulate, written against the buffer.
+                let px = -e.area * stress.x, py = -e.area * stress.y
+                forces[e.a] += px * e.g0.x + py * e.g0.y
+                forces[e.b] += px * e.g1.x + py * e.g1.y
+                forces[e.c] += px * e.g2.x + py * e.g2.y
+                timing.record(started: started, kinematicsEnd: kinematicsEnd, constitutiveEnd: constitutiveEnd)
             }
-            guard stress.x.x.isFinite && stress.x.y.isFinite && stress.y.x.isFinite && stress.y.y.isFinite else {
-                return nil
-            }
-            let constitutiveEnd = timing.mark()
-            if recordsTraction { piola[i] = stress }
-            stress.accumulate(e, into: &forces)
-            timing.record(started: started, kinematicsEnd: kinematicsEnd, constitutiveEnd: constitutiveEnd)
         }
+        }
+        }
+        }
+        }
+        }
+        if failed { return nil }
         if plasticArea > 0 { energy.meanPlasticStrain /= plasticArea }
         return energy.total.isFinite ? energy : nil
     }
