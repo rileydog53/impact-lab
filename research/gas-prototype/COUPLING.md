@@ -105,14 +105,23 @@ Read in full (or a full companion version):
   solid when the solid is denser than the gas, and near-vacuum gas inside cracks gets a more robust flux.
   Tests include a steel cylinder breaking up under internal pressure, gas flowing through opening cracks,
   and a cube with moving walls. *This is the closest precedent to what the app would need.*
-- **Cirak, Deiterding, Mauch and Meiron** (companion report to the 2007 Computers & Structures paper):
-  - A fixed gas grid, with the shell marked by a distance function.
-  - The solid takes 5 to 20 sub-steps per gas step.
-  - Pressure difference across the shell drives it.
-  - Glued cohesive links between elements break to make cracks, and venting through the cracks is
-    simulated.
-  - Their wall treatment is admitted to be non-conservative, and they use mesh refinement to limit the
+- **Cirak, Deiterding and Mauch (2007),** Computers & Structures 85, doi 10.1016/j.compstruc.2006.11.014.
+  I read the authors' preprint of the journal paper (link from Joey), plus a companion report by the same
+  group with Meiron.
+  - A fixed gas grid, with the shell marked by a distance function. The shell is thickened to its own
+    thickness, and ghost cells mirror the gas at the wall. Pressure difference across the shell drives it.
+  - They say plainly that this wall treatment is non-conservative, and they use mesh refinement to limit the
     staircase error.
+  - The solid takes 5 sub-steps per gas step for the plate and venting cases, and 20 for the fracture case.
+    This is the same "gas sets the step, solid sub-cycles" order as here.
+  - Glued cohesive links between elements break to make cracks. Gas gets through because the gas grid is
+    rebuilt from the torn shell each step.
+  - They give no rule for narrow cracks, and they call their fracture run "preliminary".
+  - Checked against experiment: a water-loaded copper plate gave 14.4 mm peak bulge, against 16.1 mm from
+    an analytic estimate. Tube venting matched photographs only "reasonably", with no numbers given. The
+    tube fracture had no quantitative check.
+  - Takeaway: tearing with venting has been done this way, but the narrow-crack stage and conservation are
+    where our plan (orifice model, then conservative cut cells) has to do better than this paper.
 - **Wang, Rallu, Gerbeau and Farhat (2011),** Int. J. Numer. Meth. Fluids, "Algorithms for interface treatment
   and load computation in embedded boundary methods":
   - The one-sided Riemann problem is solved where grid edges cross the wall, which is what our wall
@@ -136,12 +145,10 @@ Papers I could not read in full (Joey may be able to get them with a university 
    implicit–explicit staggered time-integrators for highly non-linear compressible fluid–structure
    interaction problems", Int. J. Numer. Meth. Engng 84, doi 10.1002/nme.2883 (citation from memory). This is
    how to step gas and solid in turn without losing accuracy.
-2. Cirak, Deiterding & Mauch (2007), Computers & Structures 85, 1049-1065, doi
-   10.1016/j.compstruc.2006.11.014. Journal details on crack opening and venting.
-3. Colella, Graves, Keen & Modiano (2006), "A Cartesian grid embedded boundary method for hyperbolic
+2. Colella, Graves, Keen & Modiano (2006), "A Cartesian grid embedded boundary method for hyperbolic
    conservation laws", J. Comput. Phys. 211, doi 10.1016/j.jcp.2005.05.026 (citation from memory). This is the
    standard fix for tiny cut cells in 2D.
-4. HAL hal-01071619v1 (the site blocked me, title unknown).
+3. HAL hal-01071619v1 (the site blocked me, title unknown).
 
 ## How it would fit the app (proposal, not approved)
 
