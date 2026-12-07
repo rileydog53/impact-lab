@@ -35,8 +35,13 @@ struct AssemblyLab: View {
     @State private var confirmScenario = false
     @State private var confirmLongRun: RunCostEstimate?
     @State private var showStart = true
+    /// The example gallery opened on purpose from the New menu, even over an open assembly or replay.
+    @State private var galleryOpen = false
     @State private var startChoice: StartExample?
     @State private var addByNumbers = false
+    /// Height of the readouts under the canvas, set by dragging the bar between them (a big monitor can give the canvas more).
+    @AppStorage("lowerPaneHeight") private var lowerPaneHeight = 300.0
+    @State private var lowerPaneDragStart: Double?
 
     private struct Replacement {
         let scene: AssemblyScene
@@ -58,13 +63,20 @@ struct AssemblyLab: View {
                                        showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails, limit: fieldLimit)
                             .frame(minHeight: 250, maxHeight: .infinity)
                     }
-                    indicators
-                    trace
-                    if experiment.frames.count > 1 { timeline; stepStrip }
-                    if experiment.clip != nil || experiment.slowing || experiment.slowNote != nil { slowMotionBanner }
-                    if scenario != nil { scenarioBanner }
-                    AssemblyComputationStatus(experiment: experiment)
-                    status
+                    paneDivider
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            indicators
+                            trace
+                            if experiment.frames.count > 1 { timeline; stepStrip }
+                            if experiment.clip != nil || experiment.slowing || experiment.slowNote != nil { slowMotionBanner }
+                            if scenario != nil { scenarioBanner }
+                            AssemblyComputationStatus(experiment: experiment)
+                            status
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: lowerPaneHeight)
                 }
                 AssemblyEditor(experiment: experiment).frame(width: 315)
             }
@@ -73,10 +85,10 @@ struct AssemblyLab: View {
         .background(Color(red: 0.055, green: 0.085, blue: 0.116))
         .foregroundStyle(assemblyInk)
         .overlay {
-            if showStart, experiment.frame == nil, experiment.canEdit {
+            if galleryOpen || (showStart && experiment.frame == nil && experiment.canEdit) {
                 ZStack {
                     Color.black.opacity(0.55)
-                    StartScreen(chosen: startChoice, choose: chooseStart, fire: fireStart) { showStart = false }
+                    StartScreen(chosen: startChoice, choose: chooseStart, fire: fireStart) { showStart = false; galleryOpen = false }
                 }
             }
         }
@@ -166,12 +178,14 @@ struct AssemblyLab: View {
             let picked = try example.scene()
             startChoice = example
             replacement = Replacement(scene: picked.scene, title: picked.title, field: picked.field)
-            applyReplacement()
+            // From the gallery over a finished or edited assembly, ask before replacing unsaved work.
+            if galleryOpen { applyPendingReplacement() } else { applyReplacement() }
         } catch { experiment.error = error.localizedDescription }
     }
 
     private func fireStart() {
         showStart = false
+        galleryOpen = false
         requestCalculate()
     }
 
@@ -201,7 +215,7 @@ struct AssemblyLab: View {
     private var estimateNote: some View {
         let estimate = experiment.estimate
         if estimate.seconds > RuntimeWarnings.thresholds.show {
-            Text("Estimated \(RunCostEstimate.duration(estimate.seconds)), roughly ×2 either way")
+            Text("Estimated run time: \(RunCostEstimate.range(estimate.seconds))")
                 .foregroundStyle(estimate.seconds > RuntimeWarnings.thresholds.confirm ? assemblyAmber : .secondary)
                 .hoverHelp(experiment.simulation.timestep.explanation + " " + estimate.laneNote + " " + estimate.uncertainty)
         }
@@ -376,6 +390,22 @@ struct AssemblyLab: View {
         applyPendingReplacement()
     }
 
+    /// A grab bar: drag up to give the readouts more room, down to give the picture more.
+    private var paneDivider: some View {
+        Capsule().fill(assemblyInk.opacity(0.28)).frame(width: 56, height: 5)
+            .frame(maxWidth: .infinity, minHeight: 12)
+            .contentShape(Rectangle())
+            .hoverHelp("Drag up or down to resize the readouts below the picture. Double-click to reset.")
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { drag in
+                    let start = lowerPaneDragStart ?? lowerPaneHeight
+                    lowerPaneDragStart = start
+                    lowerPaneHeight = min(700, max(70, start - drag.translation.height))
+                }
+                .onEnded { _ in lowerPaneDragStart = nil })
+            .onTapGesture(count: 2) { lowerPaneHeight = 300 }
+    }
+
     private var header: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
@@ -408,6 +438,13 @@ struct AssemblyLab: View {
             .disabled(experiment.solving)
             Menu("New / Examples", systemImage: "doc.badge.plus") {
                 Button("Blank Assembly") { loadPreset(AssemblyScene(), title: "Untitled assembly") }
+                Button("Example Gallery…", systemImage: "square.grid.2x2") {
+                    experiment.pause()
+                    startChoice = nil
+                    galleryOpen = true
+                }
+                .disabled(experiment.solving)
+                .hoverHelp("The picture gallery of ready-made jobs from the start screen. Pick one and press Launch.")
                 Section("Ready-made showcases (real materials)") {
                     ForEach(ShowcasePreset.allCases) { preset in
                         Button(preset.rawValue) {
@@ -641,9 +678,9 @@ struct AssemblyLab: View {
             }
             .fixedSize()
             .hoverHelp("Completed runs this session (up to \(AssemblyExperiment.historyLimit)). Choose one to compare against.")
-            Button("Compare") { experiment.pause(); compare = true }
+            Button("Compare Two Runs") { experiment.pause(); compare = true }
                 .disabled(experiment.reference == nil || experiment.samples.count < 2 || experiment.solving)
-                .hoverHelp(experiment.reference.map { "Compare against \($0.label.isEmpty ? "the pinned run" : $0.label)" } ?? "Pin a run or use Edit a Copy first")
+                .hoverHelp(experiment.reference.map { "Compare against \($0.label.isEmpty ? "the pinned run" : $0.label)" } ?? "Needs two runs: calculate once, pin that run (or press Edit a Copy), change something, calculate again, then compare. Nothing to compare yet.")
             Button("Refine", systemImage: "square.grid.3x3", action: experiment.refine)
                 .labelStyle(.iconOnly)
                 .hoverHelp("Pin this run and refine bodies that use the assembly mesh")
@@ -806,7 +843,7 @@ struct AssemblyLab: View {
     private var meshReport: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Assembly mesh").font(.title2.weight(.semibold))
-            Text("\(experiment.elementCount) triangles · \(experiment.simulation.dt * 1e6, specifier: "%.2f") µs timestep")
+            Text("\(experiment.elementCount) triangles · \(TimestepDiagnosis.format(experiment.simulation.dt)) time step")
                 .font(.callout).monospacedDigit()
             if let issue = experiment.simulation.initialIssue {
                 Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(assemblyAmber)

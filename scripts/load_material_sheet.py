@@ -75,7 +75,7 @@ def main(path, out):
         U = U if U is not None else Y
         cls = r["Provenance Classification"]
         url = first_url(r["Primary Source & Direct URL"])
-        evidence = (f"Loaded as given from Joseph's materials sheet (snapshot {snap}; {cls}). {caveat}"
+        evidence = (f"Values from the project materials sheet (snapshot {snap}; {cls}). {caveat}"
                     + (" Hardening between yield and tensile strength is illustrative." if kind == "metal" else ""))
         src = f"Materials sheet, snapshot {snap} ({cls})"[:120]
         args = f'{sw(pid)}, {sw(plain)}, family: {sw(family)}, condition: {sw(cond)}, young: {E}, density: {d}, poisson: {nu}'

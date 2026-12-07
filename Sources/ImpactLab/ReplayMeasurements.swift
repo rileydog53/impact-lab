@@ -8,6 +8,16 @@ func replayTime(_ seconds: Double) -> String {
     seconds < 0.001 ? String(format: "%.2f µs", seconds * 1e6) : String(format: "%.3f ms", seconds * 1e3)
 }
 
+/// A short time with three significant digits in whichever unit reads best (ns, µs, ms or s), so a very small
+/// time step never rounds to "0.00 µs".
+func stepTime(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds > 0 else { return "—" }
+    if seconds < 1e-6 { return String(format: "%.3g ns", seconds * 1e9) }
+    if seconds < 1e-3 { return String(format: "%.3g µs", seconds * 1e6) }
+    if seconds < 1 { return String(format: "%.3g ms", seconds * 1e3) }
+    return String(format: "%.3g s", seconds)
+}
+
 func replayPairName(_ pair: SIMD2<Int>, scene: AssemblyScene) -> String {
     let first = scene.parts[pair.x].name
     return pair.x == pair.y ? "\(first) fragments" : "\(first) / \(scene.parts[pair.y].name)"

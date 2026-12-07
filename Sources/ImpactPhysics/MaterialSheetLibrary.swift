@@ -29,61 +29,61 @@ extension MaterialProfile {
 
     public static let steel_4340_hardened = metal("steel-4340-hardened", "Steel, high-strength (4340)", family: "High-strength alloy steel (shafts, gears, heavy plate)", condition: "Quenched and tempered, room temperature", young: 205.0, density: 7850.0, poisson: 0.29,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.trueprecisionmachining.com/engineering/thermal-expansion/",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Two grades combined in one row; strength varies strongly with tempering and plate thickness. Hardening between yield and tensile strength is illustrative.",
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Two grades combined in one row; strength varies strongly with tempering and plate thickness. Hardening between yield and tensile strength is illustrative.",
         flow: [(0, 792.0), (0.005, 815.7), (0.02, 855.2), (0.06, 910.5), (0.12, 950.0)])
     public static let steel_very_hard_500 = metal("steel-very-hard-500", "Steel, very hard (wear plate)", family: "Abrasion-resistant steel plate (about 500 Brinell)", condition: "Heat-treated plate, room temperature", young: 205.0, density: 7850.0, poisson: 0.29,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://steelprogroup.com/abrasion-resistant-steel/nm500/",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Two grades combined in one row; values vary with plate thickness and heat treatment. Hardening between yield and tensile strength is illustrative.",
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Two grades combined in one row; values vary with plate thickness and heat treatment. Hardening between yield and tensile strength is illustrative.",
         flow: [(0, 1300.0), (0.005, 1337.5), (0.02, 1400.0), (0.06, 1487.5), (0.12, 1550.0)])
     public static let aluminum_5083_h131 = metal("aluminum-5083-h131", "Aluminium (marine, 5083)", family: "Aluminium-magnesium alloy (ship hulls, tanks)", condition: "H131 temper assumed, room temperature", young: 70.3, density: 2660.0, poisson: 0.33,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.makeitfrom.com/material-properties/5083-O-Aluminum",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Marine tempers differ slightly. Hardening between yield and tensile strength is illustrative.",
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Marine tempers differ slightly. Hardening between yield and tensile strength is illustrative.",
         flow: [(0, 228.0), (0.005, 241.35), (0.02, 263.6), (0.06, 294.75), (0.12, 317.0)])
     public static let tungsten_heavy_alloy_93 = metal("tungsten-heavy-alloy-93", "Tungsten alloy (heavy)", family: "Tungsten-nickel-iron sintered alloy (93% tungsten)", condition: "Sintered, room temperature", young: 350.0, density: 17600.0, poisson: 0.28,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://molytun.com/werkstoff/w-heavy-metals/?lang=en",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Two-phase composite: the melting value is the binder's; tungsten itself melts near 3695 K. Hardening between yield and tensile strength is illustrative.",
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Two-phase composite: the melting value is the binder's; tungsten itself melts near 3695 K. Hardening between yield and tensile strength is illustrative.",
         flow: [(0, 620.0), (0.005, 662.0), (0.02, 732.0), (0.06, 830.0), (0.12, 900.0)])
     public static let lead_pure = metal("lead-pure", "Lead", family: "Pure lead", condition: "Room temperature", young: 16.0, density: 11340.0, poisson: 0.44,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.engineeringtoolbox.com/thermal-conductivity-metals-d_858.html",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Very soft, creeps and is rate-sensitive at room temperature. Hardening between yield and tensile strength is illustrative.",
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Very soft, creeps and is rate-sensitive at room temperature. Hardening between yield and tensile strength is illustrative.",
         flow: [(0, 10.0), (0.005, 11.2), (0.02, 13.2), (0.06, 16.0), (0.12, 18.0)])
     public static let magnesium_az31b_h24 = metal("magnesium-az31b-h24", "Magnesium (AZ31)", family: "Magnesium alloy sheet", condition: "H24 temper, room temperature", young: 45.0, density: 1770.0, poisson: 0.35,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.makeitfrom.com/material-properties/AZ31B-3.5312-M11311-Magnesium",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Real magnesium yields differently in pull and push; treated the same here. Hardening between yield and tensile strength is illustrative.",
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Real magnesium yields differently in pull and push; treated the same here. Hardening between yield and tensile strength is illustrative.",
         flow: [(0, 200.0), (0.005, 213.5), (0.02, 236.0), (0.06, 267.5), (0.12, 290.0)])
     public static let nickel_superalloy_718 = metal("nickel-superalloy-718", "Nickel superalloy (718)", family: "Precipitation-hardened nickel alloy (hot engine parts)", condition: "Solution treated and aged, room temperature", young: 200.0, density: 8220.0, poisson: 0.294,
         source: "Materials sheet, snapshot 2026-12-05 (Mixed (Sourced + Representative))", url: "https://www.specialmetals.com/documents/technical-bulletins/inconel/inconel-alloy-718.pdf",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Mixed (Sourced + Representative)). Toughness is a representative value. Hardening between yield and tensile strength is illustrative.",
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Mixed (Sourced + Representative)). Toughness is a representative value. Hardening between yield and tensile strength is illustrative.",
         flow: [(0, 1034.0), (0.005, 1065.05), (0.02, 1116.8), (0.06, 1189.25), (0.12, 1241.0)])
 
     public static let boron_carbide_hot_pressed = elastic("boron-carbide-hot-pressed", "Ceramic, boron carbide", family: "Boron carbide technical ceramic", condition: "Hot-pressed, room temperature", young: 449.0, density: 2520.0, poisson: 0.17, strength: 350.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://srdata.nist.gov/CeramicDataPortal/scd",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Hot-pressed grade. The strength listed is flexural (bending) strength, not direct tensile; direct tensile is lower. Conductivity is the manufacturer value, 90 W/m·K.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Hot-pressed grade. The strength listed is flexural (bending) strength, not direct tensile; direct tensile is lower. Conductivity is the manufacturer value, 90 W/m·K.")
     public static let sapphire_alumina_crystal = elastic("sapphire-alumina-crystal", "Sapphire (crystal alumina)", family: "Single-crystal aluminium oxide", condition: "Room temperature", young: 400.0, density: 3980.0, poisson: 0.25, strength: 400.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.crytur-usa.com/materials/sapphire/",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Stiffness depends on crystal direction (345-470 GPa); one average value is used.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Stiffness depends on crystal direction (345-470 GPa); one average value is used.")
     public static let soda_lime_glass_tempered = elastic("soda-lime-glass-tempered", "Window glass, tempered", family: "Heat-strengthened soda-lime glass", condition: "Tempered, room temperature", young: 70.0, density: 2500.0, poisson: 0.22, strength: 160.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.industrialengineeringstudio.com/materials/glass",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Strength includes the built-in surface squeeze; real tempered glass breaks into small pieces, which this model does not show.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Strength includes the built-in surface squeeze; real tempered glass breaks into small pieces, which this model does not show.")
     public static let concrete_normal = elastic("concrete-normal", "Concrete", family: "Normal-weight concrete (about 35 MPa when squeezed)", condition: "Cured, room temperature", young: 30.0, density: 2400.0, poisson: 0.2, strength: 3.5,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.engineeringtoolbox.com/thermal-conductivity-d_429.html",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Strength listed is tensile (pulling apart); concrete is much stronger when squeezed.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Strength listed is tensile (pulling apart); concrete is much stronger when squeezed.")
 
     public static let polyethylene_fibre_uhmwpe = elastic("polyethylene-fibre-uhmwpe", "Polyethylene fibre (ultra-high strength)", family: "Gel-spun ultra-high-molecular-weight polyethylene fibre", condition: "Along the fibre, room temperature", young: 109.0, density: 970.0, poisson: 0.4, strength: 3000.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://dp2yfvhj92oc3.cloudfront.net/wp-content/uploads/2022/02/RDI-Rig-It-Restraint-System.pdf",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Fibre direction only; a real sheet or block is far weaker.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Fibre direction only; a real sheet or block is far weaker.")
     public static let fibreglass_g10 = elastic("fibreglass-g10", "Fibreglass (G10, epoxy)", family: "Glass-fibre/epoxy laminate", condition: "Woven laminate, room temperature", young: 24.0, density: 1850.0, poisson: 0.25, strength: 310.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://laminatedplastics.com/g-10.pdf",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Layered material treated as the same in every direction.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Layered material treated as the same in every direction.")
     public static let hdpe = elastic("hdpe", "Plastic, HDPE", family: "High-density polyethylene", condition: "Unfilled, room temperature", young: 1.0, density: 955.0, poisson: 0.42, strength: 30.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://www.makeitfrom.com/material-properties/Unfilled-HDPE",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Real HDPE bends for good past about 26 MPa; here it springs back.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Real HDPE bends for good past about 26 MPa; here it springs back.")
     public static let acrylic_pmma = elastic("acrylic-pmma", "Acrylic (PMMA)", family: "Cast acrylic sheet", condition: "Room temperature", young: 3.2, density: 1190.0, poisson: 0.37, strength: 72.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://laminatedplastics.com/acrylic.pdf",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Brittle at room temperature.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Brittle at room temperature.")
     public static let aramid_fibre = elastic("aramid-fibre", "Aramid fibre", family: "Aromatic polyamide (aramid) fibre", condition: "Along the fibre, room temperature", young: 70.5, density: 1440.0, poisson: 0.36, strength: 2920.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://media.easycomposites.eu/datasheets/DPT_Kevlar_Technical_Guide_Revised.pdf",
-        evidence: "Loaded as given from Joseph's materials sheet (snapshot 2026-12-05; Representative). Fibre direction only; a real fabric is far weaker.")
+        evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Fibre direction only; a real fabric is far weaker.")
 
     static let sheetHeat: [String: MaterialHeat] = [
         "steel-4340-hardened": MaterialHeat(specificHeat: .init(475.0, "typical value"), melting: .init(1700.0, "typical value"),

@@ -251,23 +251,23 @@ struct MaterialLibrary: View {
                 .accessibilityIdentifier("material-profile-name")
             Grid(alignment: .leading) {
                 GridRow {
-                    Text("Stiffness (GPa)").settingInfo("Stiffness (GPa)")
+                    Text("Stiffness · Young's modulus (GPa)").settingInfo("Stiffness (GPa)")
                     number("Stiffness (GPa)", profile.material.young / 1e9) { draft?.material.young = $0 * 1e9 }
                 }
                 GridRow {
-                    Text("Weight per size (kg/m³)").settingInfo("Weight per size")
+                    Text("Weight per size · density (kg/m³)").settingInfo("Weight per size")
                     number("Weight per size (kg/m³)", profile.material.density) { draft?.material.density = $0 }
                 }
                 GridRow {
-                    Text("Squish sideways").settingInfo("Squish sideways")
+                    Text("Squish sideways · Poisson's ratio").settingInfo("Squish sideways")
                     number("Squish sideways", profile.material.poisson) { draft?.material.poisson = $0 }
                 }
             }
             Text("How it bends for good (flow curve)").font(.headline)
             Grid(alignment: .leading) {
                 GridRow {
-                    Text("Bent for good by (%)").settingInfo("Bent for good by (%)")
-                    Text("Takes (MPa)").settingInfo("Takes (MPa)")
+                    Text("Bent for good by · plastic strain (%)").settingInfo("Bent for good by (%)")
+                    Text("Takes · flow stress (MPa)").settingInfo("Takes (MPa)")
                     Color.clear.frame(width: 20, height: 1)
                 }
                 ForEach(profile.hardening.points.indices, id: \.self) { index in
@@ -360,7 +360,9 @@ struct MaterialNumbers: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Stiffness \(material.young / 1e9, specifier: "%.3g") GPa · Weight per size \(material.density, specifier: "%.5g") kg/m³ · Squish sideways \(material.poisson, specifier: "%.2g")")
+            Text(MaterialGlance.summary(material))
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Stiffness (Young's modulus) \(material.young / 1e9, specifier: "%.3g") GPa · Weight per size (density) \(material.density, specifier: "%.5g") kg/m³ · Squish sideways (Poisson's ratio) \(material.poisson, specifier: "%.2g")")
                 .monospacedDigit()
             Text("For scale: stiffness rubber 0.003 · wood 12 · aluminium 69 · steel 200 GPa; weight water 1000 · aluminium 2700 · steel 7850 kg/m³.")
                 .font(.caption).foregroundStyle(.secondary)

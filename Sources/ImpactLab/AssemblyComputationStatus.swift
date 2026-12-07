@@ -82,8 +82,12 @@ struct AssemblyComputationStatus: View {
                 }
                 Text("\(run.work.steps.formatted()) steps · \(run.elapsed, specifier: "%.2f") s elapsed · CPU \(cpu(run)) · RAM \(memory(run.process.resident))")
                     .foregroundStyle(.secondary)
+                if !experiment.solving, let why = endReason(run) {
+                    Text(why).foregroundStyle(run.state == .failed ? assemblyAmber : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if experiment.solving, let remaining = experiment.remainingWallTime(run) {
-                    Text("About \(RunCostEstimate.duration(remaining).replacingOccurrences(of: "about ", with: "")) left at the speed of the last few seconds (it updates as the run goes; touching or cracking bodies slow it down). \(experiment.simulation.timestep.cause == .material ? "" : "Step set by \(experiment.simulation.timestep.cause.rawValue).")")
+                    Text("Time left: \(RunCostEstimate.range(remaining, spread: 1.5)), judged from the last few seconds. It moves as the run goes, and touching or cracking bodies slow it down.\(experiment.simulation.timestep.cause == .material ? "" : " Step size is limited by \(experiment.simulation.timestep.cause.rawValue).")")
                         .foregroundStyle(remaining > RuntimeWarnings.thresholds.long ? assemblyAmber : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -92,6 +96,25 @@ struct AssemblyComputationStatus: View {
             .font(.caption)
             .controlSize(.small)
         }
+    }
+
+    /// Why the calculation is not running: the run reached the length that was set, it hit a problem, or it was stopped.
+    private func endReason(_ run: AssemblyComputation) -> String? {
+        switch run.state {
+        case .completed:
+            return "Ended because the run length you set (\(replayTime(run.duration))) was reached. If what you wanted to see had not happened yet, make Run length longer in Simulation settings and calculate again."
+        case .failed:
+            let why = experiment.simulation.failure.map { " " + $0 } ?? ""
+            return "Stopped early at \(replayTime(run.time)) of \(replayTime(run.duration)) because the calculation hit a problem.\(why)"
+        case .paused:
+            return "Stopped at \(replayTime(run.time)) of \(replayTime(run.duration)) before the run length was reached (cancelled or paused). The replay covers what was calculated."
+        case .calculating:
+            return nil
+        }
+    }
+
+    private func wallPerStep(_ microseconds: Double) -> String {
+        microseconds >= 1000 ? String(format: "%.3g ms", microseconds / 1000) : String(format: "%.1f µs", microseconds)
     }
 
     private func cpu(_ run: AssemblyComputation) -> String {
@@ -118,17 +141,27 @@ struct AssemblyComputationStatus: View {
             Text("Calculation details").font(.headline)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 5) {
                 GridRow { Text("Triangles"); Text(run.elements.formatted()) }
-                GridRow { Text("Numerical timestep"); Text(replayTime(run.dt)) }
-                GridRow { Text("Step set by"); Text("\(experiment.simulation.timestep.cause.rawValue) · \(experiment.simulation.timestep.bodyName)") }
+                GridRow { Text("Time step (simulated time per step)"); Text(TimestepDiagnosis.format(run.dt)) }
+                GridRow(alignment: .top) {
+                    Text("Step size limited by")
+                    Text("\(experiment.simulation.timestep.cause.rawValue), in \(experiment.simulation.timestep.bodyName)")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 GridRow {
-                    Text("Average wall time per step so far")
-                    if run.work.steps > 0 {
-                        Text("\(run.elapsed * 1e6 / Double(run.work.steps), specifier: "%.1f") µs")
-                    } else { Text("—") }
+                    Text("Computing time per step, whole run so far")
+                    if run.work.steps > 0 { Text(wallPerStep(run.elapsed * 1e6 / Double(run.work.steps))) } else { Text("—") }
+                }
+                GridRow {
+                    Text("Computing time per step, last 5 s")
+                    if let recent = experiment.recentMicrosecondsPerStep(run) { Text(wallPerStep(recent)) } else { Text("—") }
                 }
                 Divider().gridCellUnsizedAxes(.horizontal)
+                GridRow { Text("Where the computing time went (total so far, all steps)").foregroundStyle(.secondary).gridCellColumns(2) }
                 ForEach(stages, id: \.0) { label, time in
-                    GridRow { Text(label); Text("\(Double(time) / 1e9, specifier: "%.3f") s") }
+                    GridRow(alignment: .top) {
+                        Text(label).fixedSize(horizontal: false, vertical: true)
+                        Text("\(Double(time) / 1e9, specifier: "%.3f") s")
+                    }
                 }
                 Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow { Text("Process peak resident memory"); Text(memory(run.process.peakResident)) }
@@ -141,7 +174,7 @@ struct AssemblyComputationStatus: View {
             Text("CPU is the app process average over the latest measurement interval. 100% is one fully used logical core. RAM is current process resident memory. Payloads count solver state and replay fields. Shared mesh data, allocator overhead and contact workspaces are included only in process RAM.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.caption).padding(14).frame(width: 365)
+        .font(.caption).padding(14).frame(width: 430)
     }
 }
 
