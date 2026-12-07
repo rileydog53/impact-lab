@@ -38,10 +38,10 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         let common = " 2D plane strain (a long cylinder or slab seen end on). Typical values, to be replaced by the vessel data sheet."
         switch self {
         case .tankBurst, .canBurst:
-            return "Gas is a uniform ideal gas; added gas energy is a simplified steady ramp. The steel pipe is filled slowly, as in the real test, though still about 200,000 times faster than the real three-minute fill (a faster fill overshoots: 108 MPa at a 60 µs ramp). Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs (an escape rate from the real crack width exists but is experimental). No gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
+            return "Gas uses the experimental flowing-gas model (switched on 2026-12-07, books checked, waves inside not checked against experiments): it is worked out on a grid, so pressure differs across the pocket and the escaping gas follows the real crack. Added gas energy is a simplified steady ramp. The steel pipe is filled slowly, as in the real test, though still about 200,000 times faster than the real three-minute fill (a faster fill overshoots: 108 MPa at a 60 µs ramp). The jet outside is only as good as the grid. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
                 + (self == .canBurst ? " The wall is 1 mm thick, about ten times a real drinks can, so the mesh can resolve it." : "")
         case .blockSplit:
-            return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack (that option is experimental and off); after breakthrough the pressure falls over a guessed 20 µs." + common
+            return "Gas is a uniform ideal gas (the flowing-gas model is available as a switch but stays off here: with it the block shatters into far more pieces and the result is not settled, research/gas-prototype/GRANITE.md). The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack (that option is experimental and off); after breakthrough the pressure falls over a guessed 20 µs." + common
         case .airBumper:
             return "Air uses the experimental flowing-gas model (Joseph's call, 2026-12-07): it is worked out on a grid, so pressure can differ across the chamber; it warms when squeezed and cools when it expands, with no heat flow into the rubber. The rebound matches the uniform gas within 1%; the waves inside are not checked against experiments. The rubber stiffness is a low-confidence Library value." + common
         case .gasActuator:
@@ -63,7 +63,20 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    package func documentObject() -> [String: Any] {
+    /// The scene document. The tank and the can use the flowing-gas model (Joseph's phase-2 call, 2026-12-07); a check that
+    /// reproduces an earlier uniform-gas number asks for `uniformGas: true`. The granite block stays on the uniform gas.
+    package func documentObject(uniformGas: Bool = false) -> [String: Any] {
+        var doc = baseDocumentObject()
+        guard !uniformGas, self == .tankBurst || self == .canBurst else { return doc }
+        var parts = doc["parts"] as! [[String: Any]]
+        var pocket = parts[0]["gasPocket"] as! [String: Any]
+        pocket["flow"] = [String: Any]()
+        parts[0]["gasPocket"] = pocket
+        doc["parts"] = parts
+        return doc
+    }
+
+    private func baseDocumentObject() -> [String: Any] {
         switch self {
         case .tankBurst:
             // Geometry of the burst-tested pipe in VESSEL_DATA.csv: 2.375 in SCH-40, OD 60.33 mm, wall 3.73 mm, measured burst

@@ -43,7 +43,7 @@ func vesselBurstCheck(quick: Bool) throws {
     // Refinement trend for the steel tank: same scene at three mesh sizes.
     print("Steel tank refinement trend (mesh size → breach time, breach pressure, vented energy):")
     for size in [0.0014, 0.001, 0.0007] {
-        var doc = VesselExample.tankBurst.documentObject()
+        var doc = VesselExample.tankBurst.documentObject(uniformGas: true)
         var parts = doc["parts"] as! [[String: Any]]
         var outline = parts[0]["outline"] as! [String: Any]
         outline["meshSize"] = size
@@ -111,7 +111,7 @@ func vesselGapDiag() throws {
     for mesh in [0.001, 0.0007] { cases.append(Case(steel: "1045", ramp: 6e-5, mesh: mesh)); cases.append(Case(steel: "zhu", ramp: 6e-4, mesh: mesh)) }
 
     for c in cases {
-        var doc = VesselExample.tankBurst.documentObject()
+        var doc = VesselExample.tankBurst.documentObject(uniformGas: true)
         doc["duration"] = c.ramp > 1e-4 ? 0.0015 : 0.00025
         var parts = doc["parts"] as! [[String: Any]]
         var outline = parts[0]["outline"] as! [String: Any]

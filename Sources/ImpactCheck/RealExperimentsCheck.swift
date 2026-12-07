@@ -45,7 +45,7 @@ func realExperimentsCheck() throws {
     var s = try AssemblySimulation(tank, refinement: tank.resolution.rawValue, stepLimit: .infinity)
     require(s.failure == nil, "tank burst: \(s.failure ?? "")")
     let clock = Date()
-    while s.step() { if Date().timeIntervalSince(clock) > 600 { print("  (tank run stopped at the 600 s limit)"); break } }
+    while s.step() { if Date().timeIntervalSince(clock) > 1500 { print("  (tank run stopped at the 1500 s limit)"); break } }
     require(s.failure == nil, "tank burst run failed: \(s.failure ?? "")")
     if let p = s.gasPocketReadings.first, let pressure = p.breachPressure {
         print(String(format: "  VC-08 tank: opened at %.1f MPa (measured 66.5 MPa)", pressure / 1e6))

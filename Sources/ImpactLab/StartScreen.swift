@@ -37,7 +37,7 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .castIronChip: "Chips break away and fly off, drawn as streaks from their calculated speed."
         case .ironShatter: "Wear-plate slab at 150 m/s, about 80 pieces. Slow to calculate (a few minutes) and the contact is rough."
         case .gasPocket: "Aluminium block, ball lands on top, stored energy adds pressure. The pocket nearly triples; no cracking."
-        case .tankBurst: "Steel pipe filled to high pressure tears open and vents. Slow to calculate (a few minutes)."
+        case .tankBurst: "Steel pipe filled to high pressure tears open and vents. Gas flows on a grid. Slow to calculate (several minutes)."
         case .canBurst: "Thin aluminium wall bulges, tears and vents as gas is added."
         case .blockSplit: "Granite block, a small propellant cartridge burns in a sealed pocket; cracks reach the surface and it splits."
         case .platePunch: "Hard steel punch at 300 m/s shears a plug out of a titanium plate."
