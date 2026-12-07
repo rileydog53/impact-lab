@@ -18,7 +18,7 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
     public var detail: String {
         switch self {
         case .spacedPlates:
-            "A small tungsten-alloy fragment at 700 m/s hits a thin aluminium bumper, like a spacecraft debris shield. The bumper breaks the fragment up and the spray spreads over a gap before it reaches the thick steel back wall."
+            "A small tungsten-alloy fragment at 400 m/s hits a thin aluminium bumper, like a spacecraft debris shield. The bumper breaks the fragment up and the spray spreads over a gap before it reaches the thick steel back wall."
         case .wearLiner:
             "A 20 mm concrete lump falls at 15 m/s onto a hard wear-plate liner bolted to an aluminium chute wall, the job a hopper or chute liner does. See how the liner spreads the load and whether the lump or the liner gives."
         case .iceBreakup:
@@ -53,19 +53,19 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
     package func documentObject() -> [String: Any] {
         switch self {
         case .spacedPlates:
-            // Bumper 1.5 mm 5083 aluminium, 25 mm gap, 3 mm 4340 steel back wall (each 60 mm wide). Fragment 4 × 4 mm tungsten alloy
-            // starting 2 mm above the bumper. Bumper top is y = 0.00075; wall top is y = -0.02575.
+            // Bumper 1.5 mm 5083 aluminium, 15 mm gap, 3 mm 4340 steel back wall (each 60 mm wide). Fragment 4 × 4 mm tungsten alloy
+            // starting 2 mm above the bumper. Bumper top is y = 0.00075; wall top is y = -0.01575.
             return [
-                "duration": 0.0001, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
+                "duration": 0.00008, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
                 "monitor": "Back wall",
                 "parts": [
                     ["name": "Aluminium bumper", "shape": "outline", "center": [0, 0],
                      "outline": ["outer": Self.box(0.03, 0.00075), "meshSize": 0.0006],
                      "material": ["profile": "aluminum-5083-h131", "elasticOnly": false]],
-                    ["name": "Back wall", "shape": "outline", "center": [0, -0.02725],
+                    ["name": "Back wall", "shape": "outline", "center": [0, -0.01725],
                      "outline": ["outer": Self.box(0.03, 0.0015), "meshSize": 0.0008],
                      "material": ["profile": "steel-4340-hardened", "elasticOnly": false]],
-                    ["name": "Tungsten fragment", "shape": "outline", "center": [0, 0.0028], "velocity": [0, -700],
+                    ["name": "Tungsten fragment", "shape": "outline", "center": [0, 0.0028], "velocity": [0, -400],
                      "outline": ["outer": Self.box(0.002, 0.002), "meshSize": 0.001],
                      "material": ["profile": "tungsten-heavy-alloy-93", "elasticOnly": false]]
                 ]

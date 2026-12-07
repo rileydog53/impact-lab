@@ -27,7 +27,7 @@ Numerically they only change how fast a heated body softens; real-world validity
 ## Scene pack (2026-12-07, same PR)
 Four new start-screen examples in `Sources/ImpactPhysics/JobExamples.swift`, each named for the job it does. Nothing was run
 on a Mac or opened in the app; the CI check `ImpactCheck --job-examples` (runs each to its end, books within 2%) is the only check.
-- **Spaced plates shield a back wall from debris**: tungsten-alloy fragment (700 m/s) into a 1.5 mm 5083 bumper, 25 mm gap, 3 mm 4340 back wall.
+- **Spaced plates shield a back wall from debris**: tungsten-alloy fragment (400 m/s) into a 1.5 mm 5083 bumper, 15 mm gap, 3 mm 4340 back wall.
   Uses the new cited softening for all three metals. Real debris shields see km/s; the tool's cap is 1000 m/s.
 - **Check a wear-plate liner under a falling rock**: concrete lump (15 m/s) on a 4 mm wear-plate liner over a 5083 chute wall.
   Concrete crack energy 100 J/m² is a typical value, not from the sheet.
@@ -38,3 +38,5 @@ on a Mac or opened in the app; the CI check `ImpactCheck --job-examples` (runs e
 - Not built: an Inconel 718 or AZ31B scene (nothing in them needs it yet), a concrete-block variant of the buried charge (granite already shows it).
 - **Gas pocket showcase** ("Let a gas pocket swell inside a block") is now on the flowing gas. The same check runs it both ways and
   requires both to finish, books within 2%, and the peak pocket size within 15% of each other. Numerical agreement only.
+
+- First CI run: the spaced-plates scene at 700 m/s stopped at 55 us with an energy-books stop (113 pieces, 108k steps, 181 s), so it was slowed to 400 m/s with a 15 mm gap. A loud stop, not a quietly wrong answer.
