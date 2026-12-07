@@ -286,11 +286,15 @@ struct AssemblyCanvas: View {
     @State private var vertexPreview: PolygonRegion?
     /// Pointer position over the canvas while drawing an outline, for the rubber-band line.
     @State private var hover: CGPoint?
+    @State private var isDropTargeted = false
 
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
             canvas(in: size)
+                .dropDestination(for: PaletteDragItem.self) { items, location in
+                    handleDrop(items, at: location, in: size)
+                } isTargeted: { isDropTargeted = $0 }
                 .overlay(alignment: .topTrailing) { cameraControls(in: size).padding(8) }
                 .overlay(alignment: .topLeading) { outlineBanner.padding(8) }
                 .onAppear { fitAssembly(in: size) }
@@ -306,6 +310,12 @@ struct AssemblyCanvas: View {
                 }
         }
         .background(assemblyPanel, in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            if isDropTargeted && experiment.canEdit {
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(assemblyMint.opacity(0.65), lineWidth: 2)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
@@ -1122,6 +1132,31 @@ struct AssemblyCanvas: View {
             }
             context.stroke(path, with: .color(color),
                            style: StrokeStyle(lineWidth: selected ? 2.8 : 1.7, dash: connection.kind == .spring ? [4, 2] : []))
+        }
+    }
+
+    private func handleDrop(_ items: [PaletteDragItem], at location: CGPoint, in viewport: CGSize) -> Bool {
+        guard experiment.canEdit, let item = items.first else { return false }
+        let worldPoint = camera.projection(in: viewport).world(location)
+        switch item {
+        case .outline(let rawValue):
+            guard experiment.scene.parts.count < AssemblyScene.maximumParts,
+                  let primitive = OutlinePrimitive(rawValue: rawValue),
+                  let id = experiment.insertOutline(primitive) else { return false }
+            experiment.updatePart(id) { $0.center = experiment.snapped(worldPoint) }
+            return true
+        case .workshop(let rawValue):
+            guard experiment.scene.parts.count < AssemblyScene.maximumParts,
+                  let geometry = WorkshopGeometry(rawValue: rawValue),
+                  let id = experiment.insert(geometry) else { return false }
+            experiment.updatePart(id) { $0.center = experiment.snapped(worldPoint) }
+            return true
+        case .material(let profileID):
+            guard let profile = MaterialProfile.library.first(where: { $0.id == profileID }),
+                  let bodyID = part(at: worldPoint),
+                  let targetPart = experiment.scene.parts.first(where: { $0.id == bodyID }) else { return false }
+            experiment.assignMaterial(profile, to: bodyID, target: .body, elasticOnly: MaterialTarget.body.requiresElastic(in: targetPart))
+            return true
         }
     }
 
