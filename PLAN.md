@@ -13,6 +13,9 @@ Goal: building your own scene is fast and fun. Jobs, owners and paste-ready prom
 - Construction shortcuts: nudge, rotate, flip keys and "add by numbers" (Antigravity).
 - Integration: wire the pieces together, one PR, Joseph OKs the merge.
 
+## Phase 2: more of the world (started 2026-12-07)
+- Flowing gas is now the default for the pressure tank and the can (bumper and actuator already were); granite stays on uniform gas. Cited softening constants for five sheet metals. Details and gaps: [docs/phase2/PHASE2.md](docs/phase2/PHASE2.md).
+
 ## Also running
 - 2D gas in the app, stage 6 (Duet): real gas-solid coupling behind an Experimental switch, full coupling wanted. More PRs coming.
 - Hydrogen's review of the three broken experimental features below.

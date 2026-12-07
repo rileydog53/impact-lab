@@ -165,7 +165,7 @@ func tearingMeshTrend(arguments: [String]) throws {
         let sizes = arguments.first(where: { $0.hasPrefix("sizes=") })
             .map { $0.dropFirst(6).split(separator: ",").compactMap { Double($0) }.map { 1e-3 * $0 } } ?? [0.0014, 0.001, 0.0007]
         for size in sizes {
-            var doc = VesselExample.tankBurst.documentObject()
+            var doc = VesselExample.tankBurst.documentObject(uniformGas: true)
             var parts = doc["parts"] as! [[String: Any]]
             var outline = parts[0]["outline"] as! [String: Any]
             outline["meshSize"] = size

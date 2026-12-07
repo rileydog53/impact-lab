@@ -21,7 +21,7 @@ func pipeFillDiag() throws {
     let zhu = CommandLine.arguments.contains("steel=zhu")
     let timeout = value("timeout") ?? 7200
 
-    var doc = VesselExample.tankBurst.documentObject()
+    var doc = VesselExample.tankBurst.documentObject(uniformGas: true)
     var parts = doc["parts"] as! [[String: Any]]
     var outline = parts[0]["outline"] as! [String: Any]
     outline["meshSize"] = mesh

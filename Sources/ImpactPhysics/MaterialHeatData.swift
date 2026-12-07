@@ -88,7 +88,8 @@ extension MaterialProfile {
     /// bend for good and so would not warm up from bending in this app. A user's copy shows the original's data.
     public var heat: MaterialHeat? {
         guard !springsBackOnly else { return nil }
-        guard let data = Self.heatData[provenance.referenceID ?? id] ?? Self.sheetHeat[provenance.referenceID ?? id] else { return nil }
+        let key = provenance.referenceID ?? id
+        guard let data = Self.heatData[key] ?? Self.sheetHeat[key].map({ $0.withSheetSoftening(id: key) }) else { return nil }
         return data.softening == nil ? data.withClassTypicalSoftening() : data
     }
 
