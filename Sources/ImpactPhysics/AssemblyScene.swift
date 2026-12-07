@@ -542,6 +542,11 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
     /// tearing is on.
     public var shearTearing: Bool?
     public var shearTearingOn: Bool { shearTearing == true }
+    /// Experimental: a crack face opens when the stress averaged over a fixed distance reaches the strength, instead of
+    /// the stress at that face alone (`AveragedCracking`, Giry, Dufour and Mazars 2011). nil (absent on disk) keeps the
+    /// default rule, bit for bit as before.
+    public var averagedCracking: Bool?
+    public var averagedCrackingOn: Bool { averagedCracking == true }
 
     /// Heat softening on by default for experiments built inside the app (Joseph, 2026-12-05). A scene that already
     /// states a setting, and every scene opened from a file, keeps it: only an unset value becomes on.

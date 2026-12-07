@@ -1320,6 +1320,15 @@ struct AssemblyEditor: View {
                         )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Metal tears when sheared")
                         Text("Experimental, off. Lets torn metal also split where it is sheared or squeezed, not only where it is pulled. On the copper plate and the titanium punch it changes results by a few percent, because both already tear through without it.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                        Toggle("Cracks spaced by grain size", isOn: Binding(
+                            get: { experiment.scene.averagedCrackingOn },
+                            set: { on in
+                                experiment.edit(on ? "Turn On Cracks Spaced by Grain Size" : "Turn Off Cracks Spaced by Grain Size") { $0.averagedCracking = on ? true : nil }
+                            }
+                        )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Cracks spaced by grain size")
+                        Text("Experimental. Brittle cracks decide from the pull averaged over a few millimetres: fewer crumbs on fine meshes, but results still depend on mesh size. 3 to 5 times slower.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.top, 4)
                 }.font(.callout)
                 if !experiment.scene.parts.isEmpty {

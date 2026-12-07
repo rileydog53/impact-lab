@@ -480,6 +480,11 @@ if CommandLine.arguments.dropFirst().contains("--spall") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--averaged-cracking") {
+    try averagedCrackingCheck(arguments: Array(CommandLine.arguments.dropFirst()))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--tearing-mesh-trend") {
     try tearingMeshTrend(arguments: Array(CommandLine.arguments.dropFirst()))
     exit(EXIT_SUCCESS)

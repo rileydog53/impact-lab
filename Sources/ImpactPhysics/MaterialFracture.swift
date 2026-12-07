@@ -244,6 +244,10 @@ package struct MaterialFracture: Sendable {
     /// under compression opens only when the shear on it is at least this times the squeeze (Coulomb's sliding
     /// condition); nil keeps every compressed face shut, as before.
     package let slidingFriction: Double?
+    /// Averaged-stress cracking (`AveragedCracking`, off by default): the averaging length l_c (m) for this body, or nil
+    /// for the default rule (stress at the face alone). Only for a uniform body that cracks by stress.
+    package let averagingLength: Double?
+    private var averaging: StressAveraging?
 
     mutating func record(_ balance: InsertionBalance) { reading.insertionBalance.accumulate(balance) }
 
@@ -268,6 +272,8 @@ package struct MaterialFracture: Sendable {
         self.slidingFriction = tears ? slidingFriction : nil
         let strength = ductileOnly ? .infinity : settings.resolvedStrength(young: young)
         let toughness = settings.energy
+        averagingLength = AveragedCracking.on && layers == nil && !ductileOnly && strength.isFinite
+            ? AveragedCracking.length(strength: strength, energy: toughness, young: young, poisson: body.material.poisson) : nil
         elementMaterials = layers == nil ? nil : body.elementMaterials
         contactYoung = elementMaterials?.map(\.young).max() ?? young
         cornerNodes = mesh.elements.flatMap { [$0.a, $0.b, $0.c] }
@@ -364,7 +370,18 @@ package struct MaterialFracture: Sendable {
         if !anyTorn && !piola.contains(where: { simd_length_squared($0.x) + simd_length_squared($0.y) >= minimumSquared }) {
             return nil
         }
-        let patch = MaterialFracture.recoveredInsertionStress ? Self.recover(piola, weights: recovery) : []
+        let patch = MaterialFracture.recoveredInsertionStress && (averagingLength == nil || anyTorn)
+            ? Self.recover(piola, weights: recovery) : []
+        // Averaged-stress cracking: the stress over a fixed distance decides, not the stress at the face alone.
+        var frame: StressAveraging.Frame? = nil
+        var averaged: [ElementPiola?] = []
+        if let length = averagingLength {
+            if averaging == nil || averaging!.nodeCount != mesh.reference.count || averaging!.length != length {
+                averaging = StressAveraging(mesh: mesh, length: length)
+            }
+            frame = averaging!.frame(piola, strength: minimumStrength)
+            averaged = Array(repeating: nil, count: piola.count)
+        }
         for (i, face) in faces.enumerated() where slots[i] < 0 && face.canOpen {
             let strengthSquared = face.strength * face.strength
             let tearing = anyTorn && (torn![face.a] || torn![face.b])
@@ -376,7 +393,18 @@ package struct MaterialFracture: Sendable {
             if softTear {
                 mean = torn![face.a] && torn![face.b] ? mean : (torn![face.a] ? left : right)
             }
-            if MaterialFracture.recoveredInsertionStress && !softTear {
+            var averagedFace = false
+            if averagingLength != nil && !softTear {
+                if let frame, frame.candidate[face.a] || frame.candidate[face.b] {
+                    if averaged[face.a] == nil { averaged[face.a] = averaging!.average(face.a, piola, frame) }
+                    if averaged[face.b] == nil { averaged[face.b] = averaging!.average(face.b, piola, frame) }
+                    mean = 0.5 * (averaged[face.a]!.traction(face.normal) + averaged[face.b]!.traction(face.normal))
+                    averagedFace = true
+                } else if !tearing {
+                    continue // No averaged stress near this face can reach the strength.
+                }
+            }
+            if MaterialFracture.recoveredInsertionStress && !softTear && !averagedFace {
                 mean = .zero
                 for corner in [face.left.a, face.left.b, face.right.a, face.right.b] {
                     mean += 0.25 * patch[cornerNodes[corner]].traction(face.normal)
@@ -400,6 +428,42 @@ package struct MaterialFracture: Sendable {
             }
             let stressed = simd_length_squared(mean) >= strengthSquared * (1 - 1e-12)
             pending.append((i, traction, stressed ? simd_distance(left, right) / face.strength : 0, !stressed))
+        }
+        if let length = averagingLength, pending.count > 1 {
+            // Averaged stress is smooth, so on its own a whole patch about l_c wide would reach the strength in the same
+            // step and shatter at once. Instead, per step, a face opens only if no face that opens this step and lies
+            // within `AveragedCracking.spacing` × l_c pulls harder (largest averaged traction over strength first; ties to
+            // the lower face index, so runs repeat to the bit). The next step sees the stress the new face left behind.
+            // This spacing rule is the app's, not Giry et al.'s (their damage model softens instead of inserting faces).
+            let spacing = AveragedCracking.spacing * length
+            let reach = spacing * spacing
+            func middle(_ index: Int) -> Point {
+                let f = faces[index]
+                return 0.5 * (mesh.reference[cornerNodes[f.left.a]] + mesh.reference[cornerNodes[f.left.b]])
+            }
+            let order = pending.indices.sorted {
+                let p = simd_length(pending[$0].traction) / faces[pending[$0].index].strength
+                let q = simd_length(pending[$1].traction) / faces[pending[$1].index].strength
+                return p != q ? p > q : pending[$0].index < pending[$1].index
+            }
+            // A single face can open only where one of its ends is already on a surface (the outside, the pocket, or an
+            // earlier crack): elsewhere its ends stay joined round the other faces. So the hardest-pulled faces that can
+            // actually open are picked: cracks start at surfaces and grow from their tips, at most one face per tip
+            // per step.
+            var open = [Bool](repeating: false, count: mesh.reference.count)
+            for e in mesh.boundary { open[e.a] = true; open[e.b] = true }
+            for seam in interfaces { for n in [seam.left.a, seam.left.b, seam.right.a, seam.right.b] { open[n] = true } }
+            var kept: [Point] = []
+            var keep = [Bool](repeating: false, count: pending.count)
+            for k in order {
+                if pending[k].torn { keep[k] = true; continue }
+                let ends = edge(faces[pending[k].index].left)
+                guard open[ends.a] || open[ends.b] else { continue }
+                let m = middle(pending[k].index)
+                if kept.contains(where: { simd_distance_squared($0, m) < reach }) { continue }
+                kept.append(m); keep[k] = true
+            }
+            pending = pending.indices.filter { keep[$0] }.map { pending[$0] }
         }
         if DuctileDamage.oneFacePerTear && anyTorn {
             // Report step 3.0: each torn triangle opens one face, the one its neighbour pulls on hardest (largest
