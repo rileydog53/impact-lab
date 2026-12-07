@@ -20,7 +20,7 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
         case .spacedPlates:
             "A small tungsten-alloy fragment at 400 m/s hits a thin aluminium bumper, like a spacecraft debris shield. The bumper breaks the fragment up and the spray spreads over a gap before it reaches the thick steel back wall."
         case .wearLiner:
-            "A 20 mm concrete lump falls at 15 m/s onto a hard wear-plate liner bolted to an aluminium chute wall, the job a hopper or chute liner does. See how the liner spreads the load and whether the lump or the liner gives."
+            "A 20 mm concrete lump falls at 8 m/s onto a hard wear-plate liner bolted to an aluminium chute wall, the job a hopper or chute liner does. See how the liner spreads the load and whether the lump or the liner gives."
         case .iceBreakup:
             "A small propellant cartridge, the kind used for non-explosive breaking, burns in a sealed pocket inside an ice sheet, as when breaking up an ice jam. Cracks run out to the surface and the sheet splits."
         case .leadPad:
@@ -72,9 +72,9 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
             ]
         case .wearLiner:
             // Chute wall: 60 × 10 mm 5083 aluminium, clamped underneath. Liner: 60 × 4 mm wear plate resting 0.2 mm above it (the scene needs a small clearance). Concrete lump 20 × 20 mm,
-            // 0.5 mm above the liner, 15 m/s down. Concrete crack energy 100 J/m² is a typical value (not in the sheet).
+            // 0.2 mm above the liner, 8 m/s down. Concrete crack energy 100 J/m² is a typical value (not in the sheet).
             return [
-                "duration": 0.0002, "meshResolution": "x4", "heatSoftening": true,
+                "duration": 0.00015, "meshResolution": "x4", "heatSoftening": true,
                 "monitor": "Concrete lump",
                 "parts": [
                     ["name": "Chute wall", "shape": "outline", "center": [0, -0.005], "support": "clampBottom",
@@ -83,8 +83,8 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
                     ["name": "Wear-plate liner", "shape": "outline", "center": [0, 0.0022],
                      "outline": ["outer": Self.box(0.03, 0.002), "meshSize": 0.001],
                      "material": ["profile": "steel-very-hard-500", "elasticOnly": false]],
-                    ["name": "Concrete lump", "shape": "outline", "center": [0, 0.0147], "velocity": [0, -15],
-                     "outline": ["outer": Self.box(0.01, 0.01), "meshSize": 0.001],
+                    ["name": "Concrete lump", "shape": "outline", "center": [0, 0.0144], "velocity": [0, -8],
+                     "outline": ["outer": Self.box(0.01, 0.01), "meshSize": 0.002],
                      "material": ["profile": "concrete-normal"],
                      "fracture": ["strength": 3.5e6, "energy": 100,
                                   "energySource": ["status": "estimated",

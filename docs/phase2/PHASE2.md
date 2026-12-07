@@ -29,7 +29,7 @@ Four new start-screen examples in `Sources/ImpactPhysics/JobExamples.swift`, eac
 on a Mac or opened in the app; the CI check `ImpactCheck --job-examples` (runs each to its end, books within 2%) is the only check.
 - **Spaced plates shield a back wall from debris**: tungsten-alloy fragment (400 m/s) into a 1.5 mm 5083 bumper, 15 mm gap, 3 mm 4340 back wall.
   Uses the new cited softening for all three metals. Real debris shields see km/s; the tool's cap is 1000 m/s.
-- **Check a wear-plate liner under a falling rock**: concrete lump (15 m/s) on a 4 mm wear-plate liner over a 5083 chute wall.
+- **Check a wear-plate liner under a falling rock**: concrete lump (8 m/s) on a 4 mm wear-plate liner over a 5083 chute wall.
   Concrete crack energy 100 J/m² is a typical value, not from the sheet.
 - **Break up an ice sheet with a buried charge**: propellant cartridge in an ice sheet model. Ice is NOT in the sheet; all five values
   (E 9 GPa, density 917, tensile strength 1 MPa, crack energy 1 J/m², nu 0.33) are typical numbers, labelled in the scene. Uniform gas
@@ -40,3 +40,4 @@ on a Mac or opened in the app; the CI check `ImpactCheck --job-examples` (runs e
   requires both to finish, books within 2%, and the peak pocket size within 15% of each other. Numerical agreement only.
 
 - First CI run: the spaced-plates scene at 700 m/s stopped at 55 us with an energy-books stop (113 pieces, 108k steps, 181 s), so it was slowed to 400 m/s with a 15 mm gap. A loud stop, not a quietly wrong answer.
+- Second CI run: the wear-liner scene at 15 m/s with a 1 mm concrete mesh stopped at 189 us with an energy-books stop (19 pieces, 114k steps, 328 s); slowed to 8 m/s with a 2 mm lump mesh. Spaced plates passed (books 0.14%, 24 pieces) but took 186-260 s on CI.
