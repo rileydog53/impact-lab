@@ -23,6 +23,10 @@ import simd
 /// - The weights use the stress of the current step, not the previous converged step (explicit dynamics, tiny steps).
 /// - Neighbours are only those reached from the element through faces that are still joined, staying within
 ///   1.5 l_c (the paper's 1% cut-off, section 2.4.1), so nothing is averaged across a crack or into a loose piece.
+/// - Two rules of this app's own, not in the paper, because a cohesive model opens whole faces rather than letting damage
+///   grow smoothly: in one step no two faces closer than `spacing` × l_c open together (the harder-pulled one wins), and a
+///   face may open only where one of its ends is on the outer edge or on an existing crack (an isolated interior face
+///   cannot separate anything in this mesh). Without them a whole l_c-wide patch reached the strength at once and shattered.
 /// - The paper's l_c is a material length "correlated with aggregate size" and has no granite value. Here l_c is set to
 ///   the critical distance of the Theory of Critical Distances, L = (1/π)(K_IC/σ_t)² (D. Taylor 2007, *The Theory of
 ///   Critical Distances*, Elsevier; Taylor 2008, Eng. Fract. Mech. 75:1696), computed from the body's own crack
