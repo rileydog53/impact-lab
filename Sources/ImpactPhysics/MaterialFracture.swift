@@ -617,6 +617,23 @@ package struct MaterialFracture: Sendable {
             var crushed = false
             if frame.length.isFinite && frame.length > 0.15 * length {
                 seam.lastTangent = frame.tangent
+            } else if seam.failed && !pairedClosure && gapA.x.isFinite && gapA.y.isFinite && gapB.x.isFinite && gapB.y.isFinite {
+                // A fully opened face carries no force and no energy when closure is left to body contact
+                // (`pairedClosure` false: the law's traction and stored energy are zero past the final opening), so a
+                // squashed frame cannot put a wrong force anywhere. Count it as an open crack and move on, instead of
+                // stopping the run (2026-12-07: the finest copper mesh with damage softening stopped here on a torn-off
+                // sliver crushed under the ball). The squashed triangles themselves are still checked by the element
+                // guards. A face that still carries force (not fully open) keeps every condition below.
+                values.failedEdges += 1
+                values.crackLength += length
+                if faces[seam.face].isBond {
+                    values.failedBondEdges += 1
+                    values.bondCrackLength += length
+                }
+                values.separation = max(values.separation, simd_length(gapA), simd_length(gapB))
+                values.crushedFaces += 1
+                interfaces[i] = seam
+                continue
             } else {
                 // Both sides are crushed lengthwise. Allowed only for a face that never opened (its two sides still
                 // touch, within half the final opening) and is shorter than at insertion, with finite positions

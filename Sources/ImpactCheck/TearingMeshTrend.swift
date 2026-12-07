@@ -90,7 +90,9 @@ func tearingMeshTrend(arguments: [String]) throws {
             // Stricter: is any triangle of the plate's largest piece still in front of the ball (ahead of its centre
             // along the travel direction, within one ball radius sideways)? If so, the plate has bulged, not been
             // punched through.
-            let body = s.body(0), ids = s.elementPieces(0)
+            let body = s.body(0), found = s.elementPieces(0)
+            // No piece list (nothing has torn yet): the whole plate is one piece.
+            let ids = found.count == body.mesh.elements.count ? found : [Int](repeating: 0, count: body.mesh.elements.count)
             var mass: [Int: Double] = [:]
             for (e, t) in body.mesh.elements.enumerated() { mass[ids[e], default: 0] += t.area }
             if let main = mass.max(by: { $0.value < $1.value })?.key {
@@ -150,7 +152,10 @@ func tearingMeshTrend(arguments: [String]) throws {
     if wantTank {
         print("Steel pressure tank (1045 steel, 60 mm pipe, 3.7 mm wall, gas ramp):")
         var rows: [Row] = []
-        for size in [0.0014, 0.001, 0.0007] {
+        // `sizes=1.4,1.0` (mm) runs only those meshes, so they can run side by side in separate processes.
+        let sizes = arguments.first(where: { $0.hasPrefix("sizes=") })
+            .map { $0.dropFirst(6).split(separator: ",").compactMap { Double($0) }.map { 1e-3 * $0 } } ?? [0.0014, 0.001, 0.0007]
+        for size in sizes {
             var doc = VesselExample.tankBurst.documentObject()
             var parts = doc["parts"] as! [[String: Any]]
             var outline = parts[0]["outline"] as! [String: Any]
