@@ -23,7 +23,7 @@ import simd
 /// A settled trend means the numbers stop depending on the mesh; it does not mean they match real copper or steel.
 func tearingMeshTrend(arguments: [String]) throws {
     let soften = arguments.first(where: { $0.hasPrefix("soften") })
-    var variant = arguments.contains("legacy") ? "legacy" : soften != nil ? "damage softening" : "current"
+    var variant = arguments.contains("legacy") ? "legacy" : soften != nil ? "damage softening" : "damage softening off (the rules before 2026-12-07)"
     DuctileDamage.legacyTearEnergy = variant == "legacy"
     // Since Dec 6 2026 each AssemblySimulation sets DuctileDamage.softeningOff from its scene's damageSoftening when it
     // starts, so the variant has to travel on the scene (see `tearingTrendScene`); setting the switch here alone is
@@ -173,9 +173,9 @@ func tearingMeshTrend(arguments: [String]) throws {
 
 /// The scene a tearing trend runs: the damage softening trial goes on the scene itself, because AssemblySimulation sets
 /// `DuctileDamage.softeningOff` from `scene.damageSoftening` every time a run starts. Off leaves the scene as it was.
+/// Since 2026-12-07 softening is on by default, so the "off" rows set it off explicitly.
 func tearingTrendScene(_ scene: AssemblyScene, softening: Bool) -> AssemblyScene {
-    guard softening else { return scene }
     var copy = scene
-    copy.damageSoftening = true
+    copy.damageSoftening = softening ? true : false
     return copy
 }

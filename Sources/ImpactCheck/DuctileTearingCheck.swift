@@ -231,7 +231,9 @@ func ductileTearingCheck(quick: Bool) throws {
         defer { DuctileDamage.softeningOff = true }
         let base = DuctileTearingScene.copperPlate(speed: 500, resolution: 4)
         let off = tearingTrendScene(base, softening: false), on = tearingTrendScene(base, softening: true)
-        require(off.damageSoftening == base.damageSoftening, "The trend changed a scene that did not ask for softening")
+        // Since 2026-12-07 softening is on by default: a scene that does not say is on, and the trend's off row says off.
+        require(base.damageSofteningOn, "Damage softening is not on by default for a tearing scene")
+        require(!off.damageSofteningOn && on.damageSofteningOn, "The trend's off/on rows did not set damage softening off/on")
         DuctileDamage.softeningOff = false
         _ = try AssemblySimulation(off, refinement: off.resolution.rawValue, stepLimit: .infinity)
         require(DuctileDamage.softeningOff, "A run without the softening trial left damage softening on")
@@ -242,7 +244,7 @@ func ductileTearingCheck(quick: Bool) throws {
         require(s.failure == nil, "Softening run stopped: \(s.failure ?? "")")
         let band = s.bulkTearingWork(0)
         require(band > 0, "The softening trial did no softening-band work on the x4 copper plate")
-        print(String(format: "  4. Mesh trend softening switch reaches the run: x4 copper plate with the trial did %.3g J/m of softening-band work by %.1f us (stopped there, %.0f s); without it the switch stays off and the scene is unchanged",
+        print(String(format: "  4. Mesh trend softening switch reaches the run: x4 copper plate with the trial did %.3g J/m of softening-band work by %.1f us (stopped there, %.0f s); with it set off the switch stays off; a scene that does not say has it on (the default)",
                      band, 1e6 * s.time, Date().timeIntervalSince(started)))
     }
 }

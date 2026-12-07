@@ -61,3 +61,6 @@ Reproduced: soften + nonlocal 2 mm + gate=stress does not get through on any mes
 
 ### Gates
 Ball through on every copper mesh: **yes**. No crash on copper: **yes**. Energy closes: **yes** (≤ 0.006%). Feature off unchanged: **yes**. Copper converges better than off: **mixed** (see trend). Tank: no worse than off; the 1.0 mm stop is main's, not this feature's.
+
+### On by default (Joseph, 2026-12-07)
+Joseph chose to turn damage softening on by default. A scene without the key now has it on; `false` turns it off (the editor writes `false` when unticked). It only acts where ductile tearing is on. Checked on Linux, old build vs new: `--legacy-replay` records identical for all 11 scenes, `--showcases` and `--lab-examples` output identical, so the saved replay baseline does not move. The regression suite's 14 experiments have no tearing, so `tests/regression/baseline.json` is not expected to move (not run here: that target is macOS-only; CI runs it). `--ductile-tearing` (full, copper x4/x5/x7 now with softening) and `--vessel-burst quick` pass. The trend tool's "off" rows now set softening off explicitly.

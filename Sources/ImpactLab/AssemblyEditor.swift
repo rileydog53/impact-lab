@@ -1299,10 +1299,10 @@ struct AssemblyEditor: View {
                         Toggle("Torn metal losing strength", isOn: Binding(
                             get: { experiment.scene.damageSofteningOn },
                             set: { on in
-                                experiment.edit(on ? "Turn On Torn Metal Losing Strength" : "Turn Off Torn Metal Losing Strength") { $0.damageSoftening = on ? true : nil }
+                                experiment.edit(on ? "Turn On Torn Metal Losing Strength" : "Turn Off Torn Metal Losing Strength") { $0.damageSoftening = on ? nil : false }
                             }
                         )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Torn metal losing strength")
-                        Text("Reduces stiffness in tearing metal elements before they split; results may be unreliable.")
+                        Text("On by default. Tearing metal weakens before it splits. Checked on the copper plate at four mesh sizes; the number of small pieces still changes with mesh size.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.top, 4)
                 }.font(.callout)

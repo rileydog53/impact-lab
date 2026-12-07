@@ -24,13 +24,14 @@ Goal: building your own scene is fast and fun. Jobs, owners and paste-ready prom
 ## Broken experimental features (kept OFF until fixed)
 - Crack-width venting: energy drifts and the crack is "blind" (PR 126 diagnosis; PR 136 merged, with its gas-boundary and rupture checks as reference for Duet).
 - Gas pushing on crack faces: cracking runs away (PR 101).
-- Torn-metal strength loss: ball dents instead of punching through on fine meshes (PRs 108, 118).
 
 ## Later
 - Sandbox feel, round 2: interface tidy pass after Joseph has built a few scenes; seam view for merged bodies; welds as a breakable seam.
 - Bring the gas prototype fully into the app once it passes its checks (Joseph's call).
 
 ## Backlog
+- Steel tank at 1.0 mm mesh stops at the energy check even with every experimental feature off (found 2026-12-07, Linux; 1.4 mm and the default example pass).
+- Torn metal: tearing energy and sliver count still change with mesh size; nonlocal averaging stays check-only (it delays tearing, plate dents).
 - Copper Taylor rod gap: 0.65 vs 0.80 measured; temper suspected.
 - Pipe burst: ramp now defaults to 600 us (PR 144, breach 70.3 vs 66.5 MPa measured) but the ramp is still a guess and the mesh is not converged (PR 143).
 - Run-cost estimate default is stale.
