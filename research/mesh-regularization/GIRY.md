@@ -9,7 +9,7 @@ Nothing here is checked against a real granite test.
 
 - **It helps, but it does not settle the piece count.** Granite block, ordinary gas, at 70 µs: the default rule gives
   33, 62 and 352 pieces at 2.8, 2 and 1.4 mm; the new rule gives 45, 49 and 109. With flowing gas: 59, 103 and 237
-  against 33, 51 and (still running). So the spread from coarsest to finest mesh shrinks from about 11 times to about
+  against 33, 51 and (not finished: handed to the Mac). So the spread from coarsest to finest mesh shrinks from about 11 times to about
   2.4 times, but the finest mesh still makes about twice the pieces.
 - **The time the wall breaks through moves more, not less.** Ordinary gas: 21, 33 and 44 µs with the default rule;
   26, 32 and about 60 µs with the new rule. So on the finest mesh the gas pushes for longer, which is part of why
@@ -73,7 +73,7 @@ Ordinary gas, at 70 µs:
 
 Flowing gas (main after PR 165), at 70 µs:
 - Default rule: 59 (4 large) / 103 (3) / 237 (4). At 80 µs: 84 / 172 / 375.
-- New rule: 33 (6) / 51 (1) / still running (cut off by the restart, rerun to 70 µs). At 80 µs: 45 / 79 / –.
+- New rule: 33 (6) / 51 (1) / not finished: this cloud machine restarted twice and the run needs about 3 hours, so it is handed to Joseph's Mac. At 80 µs: 45 / 79 / –.
 
 Sensitivity, ordinary gas, new rule with l_c halved to 4.0 mm (`lc=0.5`): 16 pieces at 2.8 mm and 40 at 2 mm at 70 µs
 (19 and 44 at 80 µs), wall through at 23.3 and 29.2 µs. So with half the length the coarse-to-medium jump is back
@@ -81,8 +81,11 @@ Sensitivity, ordinary gas, new rule with l_c halved to 4.0 mm (`lc=0.5`): 16 pie
 by any measurement here.
 
 Metal, aluminium can bursting (`VesselExample.canBurst`, to 300 µs, damage softening on as on main):
-- 0.7 mm: 11 pieces both ways, every printed number identical. 0.5 mm: default rule 9 pieces; new rule and 0.35 mm
-  still running when this page was written.
+- 0.7 mm: 11 pieces both ways, every printed number identical to 300 µs.
+- 0.5 mm: 9 pieces both ways, every printed number identical to 200 µs (the new-rule run was cut off there by a
+  machine restart; the default rule ends at 300 µs with the same 9 pieces).
+- 0.35 mm: default rule 6 pieces at 200 µs (cut off by the restart; the new-rule run did not get to start). The code
+  skips any body without a finite crack strength, which is every metal here, so no difference is expected.
 - (A 1.0 mm setting gives the same 768-triangle mesh as 0.7 mm, because the 1 mm wall and the 96-point outline set the
   triangle size, so it is not a separate row.)
 
