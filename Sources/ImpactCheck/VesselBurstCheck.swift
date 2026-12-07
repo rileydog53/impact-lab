@@ -63,7 +63,7 @@ func vesselBurstCheck(quick: Bool) throws {
 func vesselVariantsDiag() throws {
     for example in [VesselExample.tankBurst, .canBurst, .blockSplit] {
         for (model, loading) in [(GasPocket.VentModel.timed, false), (.opening, false), (.timed, true), (.opening, true)] {
-            var scene = try example.scene()
+            var scene = try example.scene(uniformGas: true)   // these settings belong to the uniform gas; the flowing gas ignores them
             scene.parts[0].gasPocket!.ventModel = model
             scene.parts[0].gasPocket!.crackLoading = loading
             let clock = Date()

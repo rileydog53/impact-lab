@@ -33,7 +33,7 @@ func averagedCrackingCheck(arguments: [String]) throws {
     for mesh in meshes {
         for gas in gases {
             for rule in rules {
-                var scene = try example.scene()
+                var scene = try example.scene(uniformGas: gas == "uniform")
                 scene.parts[0].outline!.meshSize = 1e-3 * mesh
                 if gas == "flow" || gas == "channels", scene.parts[0].gasPocket != nil {
                     var flow = GasFlow()
