@@ -15,8 +15,8 @@ enum PaletteDragItem: Codable, Hashable, Sendable, Transferable {
 
 struct BuildPalette: View {
     let experiment: AssemblyExperiment
-    @State private var shapesExpanded = true
-    @State private var materialsExpanded = true
+    @State private var shapesExpanded = false
+    @State private var materialsExpanded = false
     @State private var quickExpanded = true
 
     private var canAddShapes: Bool {
@@ -26,11 +26,11 @@ struct BuildPalette: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
-                shapesSection
+                quickPartsSection
                 Divider().overlay(Color.white.opacity(0.08))
                 materialsSection
                 Divider().overlay(Color.white.opacity(0.08))
-                quickPartsSection
+                shapesSection
             }
             .padding(6)
         }
@@ -151,7 +151,7 @@ struct BuildPalette: View {
         .padding(.horizontal, 3)
         .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
-        .hoverHelp(canAddShapes ? "Drag \(fullName) onto the canvas" : "Cannot add more than \(AssemblyScene.maximumParts) bodies")
+        .hoverHelp(canAddShapes ? "Drag \(fullName) onto the canvas" : !experiment.canEdit ? "Go back to the start of the run (Reset) to add bodies." : "This assembly already has the most bodies the editor accepts (\(AssemblyScene.maximumParts)).")
     }
 
     private func materialTile(_ profile: MaterialProfile) -> some View {

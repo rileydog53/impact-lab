@@ -117,14 +117,16 @@ import simd
         experiment.shapeMode = true
         experiment.selectParts([upright.id, arm.id, foot.id], primary: upright.id)
         check("merge allowed", experiment.mergeProblem(experiment.mergeCandidates) == nil)
+        let planNotes = (try? experiment.planMerge(experiment.mergeCandidates).get())?.notes ?? []
+        check("merge says gap closed", planNotes.contains { $0.contains("closes a 0.30 mm gap") })
         experiment.error = nil
         experiment.mergeSelection()
+        check("merge needs no pop-up", experiment.error == nil)
         let merged = experiment.scene.parts.first { $0.id == upright.id }
         // Upright 0.02 x 0.08, arm 0.06 x 0.02, foot 0.03 x 0.01 overlapping the upright by 0.01 x 0.01.
         let mergedArea = 0.0016 + 0.0012 + 0.0003 - 0.0001
         check("merge makes one body", experiment.scene.parts.count == 1 && merged?.shape == .outline)
         check("merge area", abs((merged?.outline?.region.area ?? 0) - mergedArea) < 1e-9)
-        check("merge says gap closed", (experiment.error ?? "").contains("closed a 0.30 mm gap"))
         check("merged body meshes", experiment.simulation.bodyCount == 1 && experiment.simulation.initialIssue == nil)
         let nodes = experiment.simulation.body(0).mesh.reference
         var seamDuplicates = 0
@@ -141,6 +143,9 @@ import simd
         // A real gap is refused with its size.
         experiment.updatePart(arm.id) { $0.material = upright.material; $0.center = Point(0.05, 0.03) }
         experiment.error = nil
+        if case .failure(let refusal) = experiment.planMerge(experiment.mergeCandidates) {
+            check("wide gap shown before pressing", refusal.message.contains("10.00 mm away"))
+        } else { check("wide gap shown before pressing", false) }
         experiment.mergeSelection()
         check("wide gap refused", experiment.scene.parts.count == 3 && (experiment.error ?? "").contains("10.00 mm away"))
         experiment.shapeMode = false
