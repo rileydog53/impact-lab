@@ -178,11 +178,12 @@ struct AssemblyEditor: View {
                 Label(advisory, systemImage: "info.circle").font(.caption).foregroundStyle(assemblyAmber)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // Shape mode gets its own line: in the Multi-select / Arrange row it made the panel too wide (Mac check, 2026-12-07).
+            if !experiment.scene.parts.isEmpty { ShapeModeToggle(experiment: experiment) }
             HStack {
                 if !experiment.scene.parts.isEmpty {
                     Toggle("Multi-select", isOn: $multiSelect).toggleStyle(.checkbox)
                         .hoverHelp("Add or remove bodies from the selection. You can also Shift-click bodies on the canvas.")
-                    ShapeModeToggle(experiment: experiment)
                     Spacer()
                     Menu("Arrange", systemImage: "square.3.layers.3d") {
                         Button("Duplicate Selection") { experiment.duplicateSelection() }
