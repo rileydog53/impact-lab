@@ -1311,6 +1311,7 @@ struct AssemblyEditor: View {
                         )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Torn metal losing strength")
                         Text("On by default. Tearing metal weakens before it splits. Checked on the copper plate at four mesh sizes; the number of small pieces still changes with mesh size.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
                         Toggle("Cracks spaced by grain size", isOn: Binding(
                             get: { experiment.scene.averagedCrackingOn },
                             set: { on in
