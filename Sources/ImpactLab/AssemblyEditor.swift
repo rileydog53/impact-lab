@@ -133,6 +133,12 @@ struct AssemblyEditor: View {
                             Button(primitive.rawValue, systemImage: primitive.icon) { experiment.insertOutline(primitive) }
                         }
                     }
+                    Section("Ready-made (real material and size)") {
+                        ForEach(QuickPart.all) { quick in
+                            Button(quick.name, systemImage: quick.icon) { experiment.insertQuickPart(quick) }
+                                .help(quick.detail)
+                        }
+                    }
                     Section("Structured shapes") {
                         ForEach(WorkshopGeometry.allCases, id: \.self) { geometry in
                             Button(geometry.rawValue, systemImage: geometry.icon) { experiment.insert(geometry) }

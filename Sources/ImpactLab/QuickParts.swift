@@ -53,7 +53,7 @@ struct QuickPart: Identifiable, Hashable {
     }
 }
 
-extension AssemblyExperiment {
+@MainActor extension AssemblyExperiment {
     @discardableResult func insertQuickPart(_ quick: QuickPart, at world: Point? = nil) -> UUID? {
         guard canEdit, scene.parts.count < AssemblyScene.maximumParts,
               let profile = MaterialProfile.library.first(where: { $0.id == quick.materialID }),
@@ -75,13 +75,12 @@ extension AssemblyExperiment {
         }
 
         let elasticOnly = MaterialTarget.body.requiresElastic(in: part)
-        // Add the finished body so assigning the same material does not add an undo step.
+        // The material is applied before the body is added, so the insert is one undo step.
         profile.apply(to: &part, elasticOnly: elasticOnly)
         let id = part.id
         edit("Add Body") { $0.parts.append(part) }
         guard scene.parts.contains(where: { $0.id == id }) else { return nil }
 
-        assignMaterial(profile, to: id, target: .body, elasticOnly: elasticOnly)
         select(id)
         return id
     }

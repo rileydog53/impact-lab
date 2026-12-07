@@ -1151,6 +1151,9 @@ struct AssemblyCanvas: View {
                   let id = experiment.insert(geometry) else { return false }
             experiment.updatePart(id) { $0.center = experiment.snapped(worldPoint) }
             return true
+        case .quickPart(let quickID):
+            guard let quick = QuickPart.all.first(where: { $0.id == quickID }) else { return false }
+            return experiment.insertQuickPart(quick, at: worldPoint) != nil
         case .material(let profileID):
             guard let profile = MaterialProfile.library.first(where: { $0.id == profileID }),
                   let bodyID = part(at: worldPoint),
