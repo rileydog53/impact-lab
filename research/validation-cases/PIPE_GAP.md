@@ -24,3 +24,34 @@ The clearest contributor is the app's coarse mesh coupled to its through-wall te
 ## Smallest test of the leading cause
 
 Use the existing full `ImpactCheck --vessel-burst` diagnostic on one revision. Compare its default tank run (1.2 mm) with its 1.0 mm tank run. The diagnostic already changes just `parts[0].outline.meshSize` for the second case. Record the revision, breach time and breach pressure for both completed runs. A later opening at lower pressure would reproduce the published trend. A pressure near the 1.2 mm result would weaken mesh resolution as an explanation for the card on that revision. The 0.7 mm row in the same output shows whether further refinement still moves the answer appreciably. Even a repeat of 86.9 MPa leaves a substantial residual. [Existing diagnostic](../../Sources/ImpactCheck/VesselBurstCheck.swift)
+
+## Result of the factorial (2026-12-07, `ImpactCheck --vessel-gap`)
+
+Run on the M1 from branch `claude/pipe-gap-factorial` (commit 1c407b7, 8 runs, 13 min). Breach pressure is the pocket pressure when the tear first opens through the wall. All runs finished normally (no crashes, no solver failures). These are **numerical results from this solver only**; they say nothing about real-world validity. The "Zhu" steel is the pipe paper's Figure 5 curve read by eye (approximate, ±3 MPa), converted to true stress and plastic strain and continued as a power law to 12%. It replaces only the hardening table: the damage law, heat softening and stiffness are still the 1045 stand-in's. The slow ramp adds the same total gas energy over 600 µs instead of 60 µs (the ramp length itself is a guess in both cases).
+
+| Steel | Ramp | Mesh | Breach time | Breach pressure | vs 66.5 MPa | Pieces |
+|---|---|---|---|---|---|---|
+| 1045 stand-in | 60 µs | 1.2 mm | 86.1 µs | 108.0 | +62% | 22 |
+| 1045 stand-in | 600 µs | 1.2 mm | 197.1 µs | 70.3 | +6% | 7 |
+| Zhu curve | 60 µs | 1.2 mm | 87.1 µs | 109.8 | +65% | 23 |
+| Zhu curve | 600 µs | 1.2 mm | 207.4 µs | 71.7 | +8% | 10 |
+| 1045 stand-in | 60 µs | 1.0 mm | 94.6 µs | 89.2 | +34% | 21 |
+| Zhu curve | 600 µs | 1.0 mm | 213.1 µs | 69.2 | +4% | 11 |
+| 1045 stand-in | 60 µs | 0.7 mm | 98.6 µs | 81.5 | +23% | 21 |
+| Zhu curve | 600 µs | 0.7 mm | 224.5 µs | 64.7 | -3% | 11 |
+
+Only these 8 cells were run (not the full grid at every mesh).
+
+### How much each change moves the answer
+- **Gas ramp (largest):** 60 → 600 µs lowers breach pressure by about 38 MPa at 1.2 mm (108.0 → 70.3 for 1045; 109.8 → 71.7 for Zhu). The fast ramp keeps pushing pressure up while the wall is still opening, so the wall is overloaded by the time the tear connects.
+- **Mesh:** at the fast ramp, 1.2 → 1.0 → 0.7 mm gives 108.0 → 89.2 → 81.5 (−27 MPa in total, still falling). At the slow ramp the same refinement moves it much less: 71.7 → 69.2 → 64.7 (−7 MPa), also still falling, so not converged at 0.7 mm. Run time grows steeply (35 s at 1.2 mm to 343 s at 0.7 mm).
+- **Steel curve (smallest):** swapping 1045 for the Zhu curve moves breach pressure by +1.4 to +1.8 MPa (the Zhu curve is slightly higher), at both ramps. The 320 vs 450 MPa yield difference does not explain the gap, because the stand-in's late hardening makes up for it.
+
+### Failure type
+No crashes. The excess is a **quietly wrong answer**: the fast-ramp example completes cleanly and prints a number 62% above the measurement, and the app card shows it without noting that the ramp is a guess that dominates the result. The breach rule and mesh also make the number depend on the mesh in a way that does not converge yet.
+
+### What this means for the example's default
+- The measured test was a slow hydrostatic fill, so a 60 µs ramp is the least faithful part of the setup, and it is the biggest lever. Moving the default to the 600 µs ramp (still 1.2 mm, still the 1045 stand-in) brings the card from +62% to +6% and also leaves 7 pieces rather than 22. This is a more faithful loading, not a tuned constant, but the ramp length is still a guess; landing near the measurement does not validate the model. Part of the closeness is mesh error cancelling something else (the finest run goes below the measurement).
+- Changing the steel to the Zhu curve is not justified by this data (about +1.6 MPa, and it is a by-eye read of a figure).
+- Keep 1.2 mm for the default (the example must run fast); the 1.0 and 0.7 mm rows are the honest uncertainty band (about −3 to +8% at the slow ramp).
+- The example text should say that the result depends on the ramp length and the mesh.
