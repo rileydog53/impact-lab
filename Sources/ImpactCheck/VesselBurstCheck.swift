@@ -118,6 +118,7 @@ func vesselGapDiag() throws {
         outline["meshSize"] = c.mesh
         parts[0]["outline"] = outline
         var pocket = parts[0]["gasPocket"] as! [String: Any]
+        pocket["pressure"] = 5.0e7   // the example's start before PIPE_FILL.md, so this reproduces PIPE_GAP.md
         var release = pocket["release"] as! [String: Any]
         release["duration"] = c.ramp
         pocket["release"] = release

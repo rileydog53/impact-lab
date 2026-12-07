@@ -23,7 +23,7 @@ public enum RealExperimentResults {
             simulatedValue: 0.647, mesh: "6 elements across the thickness (x6; x4 gave 0.658)", recorded: "2026-12-06, PR 97 build",
             note: "The lab's copper shortens more than the real rod: 0.647 against 0.795 measured at 166 m/s (about 19% low). At 120 m/s it is 0.799 against House's fit of 0.884 (about 10% low). The gap grows with speed and does not change between the two meshes, so it is not a mesh effect. Likely reasons, not tested: the Library copper is annealed (softer) while the real rod was half-hard, and plane strain is not a round rod. Both are unproven here."),
         "VC-08": RealExperimentResult(
-            simulatedValue: 70.3, mesh: "1.2 mm", recorded: "2026-12-07, PR 143 diagnostic (600 µs ramp)",
-            note: "The wall opened at 70.3 MPa against 66.5 MPa measured (about 6% high). The pressure ramp is a guess: with the old 60 µs ramp the wall opened at 108 MPa, and the paper's own steel curve changes it by only about 1.5 MPa. The mesh also matters: finer meshes open at lower pressure (about 65 to 69 MPa at 0.7 to 1.0 mm) and have not converged. Being close does not show the lab predicts burst pressure."),
+            simulatedValue: 71.1, mesh: "1.2 mm", recorded: "2026-12-07, PIPE_FILL.md sweep (Linux build; slow fill from 20 MPa)",
+            note: "The wall opened at 71.1 MPa against 66.5 MPa measured (about 7% high), with the gas added slowly from 20 MPa as in the real steady fill. Slower fills give 69.5 to 70.1 MPa, a 1.0 mm mesh 70.1, and flowing gas 70.7, so the fill speed no longer drives the answer. The stand-in 1045 steel, which keeps hardening long after the pipe's own steel would, is the likeliest remaining difference (not tested). Being close does not show the lab predicts burst pressure."),
     ]
 }

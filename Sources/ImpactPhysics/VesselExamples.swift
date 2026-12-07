@@ -38,7 +38,7 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         let common = " 2D plane strain (a long cylinder or slab seen end on). Typical values, to be replaced by the vessel data sheet."
         switch self {
         case .tankBurst, .canBurst:
-            return "Gas is a uniform ideal gas; added gas energy is a simplified ramp whose length is a guess (the steel pipe's breach pressure changes a lot with it: 108 MPa at 60 µs, 70 MPa at 600 µs). Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs (an escape rate from the real crack width exists but is experimental). No gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
+            return "Gas is a uniform ideal gas; added gas energy is a simplified steady ramp. The steel pipe is filled slowly, as in the real test, though still about 200,000 times faster than the real three-minute fill (a faster fill overshoots: 108 MPa at a 60 µs ramp). Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs (an escape rate from the real crack width exists but is experimental). No gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
                 + (self == .canBurst ? " The wall is 1 mm thick, about ten times a real drinks can, so the mesh can resolve it." : "")
         case .blockSplit:
             return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack (that option is experimental and off); after breakthrough the pressure falls over a guessed 20 µs." + common
@@ -68,17 +68,21 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         case .tankBurst:
             // Geometry of the burst-tested pipe in VESSEL_DATA.csv: 2.375 in SCH-40, OD 60.33 mm, wall 3.73 mm, measured burst
             // 66.5 MPa (X.-K. Zhu, Applied Mechanics 6 (2025) 20). The Library has no A106 pipe steel: 1045 steel (YS and UTS
-            // higher than the pipe's 450/470 MPa) stands in. Starts at 50 MPa, then a 600 µs ramp (guess) adds gas energy. 600 µs, not 60 µs,
-            // because the real test was a slow fill: in research/validation-cases/PIPE_GAP.md the ramp moved the breach from 108 to 70 MPa.
+            // higher than the pipe's 450/470 MPa) stands in. The real pipe was filled with water and pressurized steadily to burst
+            // in about three minutes (Zhu 2025, section 3.3; its twin, filled in half-hour steps, burst at 66.4 MPa), so the fill
+            // is the slowest that still runs in a few minutes: the gas starts at 20 MPa, low enough that the sudden start does not
+            // bend the wall past yield, and the ramp adds energy at a nominal 0.1 MPa/µs (2.4 ms ramp; the wall opens near 0.9 ms).
+            // Halving the rate again moves the breach by about 2%; research/validation-cases/PIPE_FILL.md has the sweep.
+            // Was 50 MPa with a 60 µs ramp (108 MPa breach), then 600 µs (70 MPa, torn after the pressure had peaked).
             return [
-                "duration": 0.0008, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
+                "duration": 0.001, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
                 "monitor": "Steel tank",
                 "parts": [
                     ["name": "Steel tank", "shape": "outline", "center": [0, 0],
                      "outline": ["outer": Self.circle(0.030165, 96), "holes": [Self.circle(0.026435, 88)], "meshSize": 0.0012],
                      "material": ["profile": "steel-1045-hot-rolled", "elasticOnly": false],
-                     "gasPocket": ["pressure": 5.0e7, "temperature": 293.15,
-                                   "release": ["trigger": "time", "triggerValue": 0, "duration": 6e-4,
+                     "gasPocket": ["pressure": 2.0e7, "temperature": 293.15,
+                                   "release": ["trigger": "time", "triggerValue": 0, "duration": 2.4e-3,
                                                "energyPerKilogram": 1.0e6, "fillDensity": 600, "gasPerKilogram": 30, "gasShare": 1.0]]]
                 ]
             ]
