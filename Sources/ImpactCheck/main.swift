@@ -368,6 +368,11 @@ if let index = CommandLine.arguments.firstIndex(of: "--locking") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--gas-replay") {
+    try gasReplayCheck(quick: CommandLine.arguments.contains("quick"))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--job-examples") {
     try jobExamplesCheck()
     exit(EXIT_SUCCESS)

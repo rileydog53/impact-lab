@@ -44,6 +44,11 @@ public struct AssemblyReplayFrame: Sendable {
     public let links: [AssemblyLinkReading]
     public let contacts: [AssemblyReplayContact]
     public let fragments: [FragmentContactReading]
+    /// The flowing gas at this frame, one entry per 2D-gas pocket (empty without one). Display only.
+    public var gas: [GasFieldSnapshot] = []
+
+    /// Memory held by the gas pictures (kept apart from `fieldPayloadBytes`, which the solver-body checks compare).
+    public var gasPayloadBytes: Int { gas.reduce(0) { $0 + $1.bytes } }
 
     var fieldPayloadBytes: Int {
         bodies.reduce(0) { total, item in
@@ -302,12 +307,13 @@ public struct AssemblyReplay: Sendable {
             AssemblyReplayContact(pair: $0, force: s.recordedNormalLoads[$0] ?? 0,
                                   impulse: impulse[$0] ?? 0, position: s.recordedContactPositions[$0]?.position)
         }
-        let frame = AssemblyReplayFrame(time: s.time, bodies: (0..<s.bodyCount).map(s.replayBody),
+        var frame = AssemblyReplayFrame(time: s.time, bodies: (0..<s.bodyCount).map(s.replayBody),
             gauges: (s.scene.gauges ?? []).indices.map(s.gaugeReading), energies: s.energies,
             relativeMotion: run.relativeMotion, momentum: s.momentum, angularMomentum: s.angularMomentum,
             peakRelativePenetration: s.peakRelativePenetration,
             peakPenetrationDepth: s.peakPenetrationDepth, links: s.linkReadings,
             contacts: contacts, fragments: s.fragmentContacts)
+        frame.gas = s.gasFieldSnapshots()
         fieldPayloadBytes += frame.fieldPayloadBytes
         frames.append(frame)
     }
