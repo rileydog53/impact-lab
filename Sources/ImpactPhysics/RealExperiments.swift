@@ -41,7 +41,7 @@ public enum RealExperimentLibrary {
             measuredText: "Burst pressure 66.5 MPa (the second pipe 66.4 MPa).",
             measuredValue: 66.5, unit: "MPa", fit: .good,
             source: "X.-K. Zhu, Applied Mechanics 6 (2025) 20, via research/vessel-data/VESSEL_DATA.csv",
-            labSetup: "The 'Pressure tank bursts' example: a cross-section of the pipe in plane strain. The Library has no A106 pipe steel, so stronger 1045 steel stands in, and the pressure is raised by a guessed ramp, which is fast. Tearing depends on the mesh.",
+            labSetup: "The 'Pressure tank bursts' example: a cross-section of the pipe in plane strain. The Library has no A106 pipe steel, so stronger 1045 steel stands in, and the pressure is raised by a guessed ramp (600 µs; a 60 µs ramp gave 108 MPa). Tearing depends on the mesh.",
             closeWithin: 0.10, notRunReason: nil),
         RealExperiment(
             id: "VC-07", title: "Sphere hits thick glass: when does it crack?",
