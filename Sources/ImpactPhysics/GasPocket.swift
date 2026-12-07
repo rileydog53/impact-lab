@@ -357,6 +357,9 @@ struct GasPocketState: Sendable {
     var peakNonUniformity = 0.0
     /// Largest distance across the pocket at the start (m), for the sound-crossing time.
     let span: Double
+    /// Longest wall-loop edge at the start (m). After a breach, a loop edge many times this long means the wall has
+    /// flown apart and the loop no longer encloses the gas (see `wallFlewApart`).
+    let loopEdge: Double
 
     var cv: Double { GasPocket.gasConstant / (settings.gamma - 1) }
     var temperature: Double { internalEnergy / (amount * cv) }
@@ -394,6 +397,9 @@ struct GasPocketState: Sendable {
         var span = 0.0
         for i in loop.indices { for j in loop.indices where j > i { span = max(span, simd_distance(position[loop[i]], position[loop[j]])) } }
         self.span = span
+        var longest = 0.0
+        for k in loop.indices { longest = max(longest, simd_distance(position[loop[k]], position[loop[(k + 1) % loop.count]])) }
+        loopEdge = longest
         wallNodes = nodes
         otherNodes = Set(mesh.boundary.flatMap { [$0.a, $0.b] }).subtracting(nodes)
     }
@@ -575,9 +581,29 @@ struct GasPocketState: Sendable {
                 return true
             }
         }
+        // After a breach the torn wall pieces fly apart, but the loop still joins their nodes: the shoelace force is
+        // gauge x the chord between each node's loop neighbours, so it grows with the distance the pieces have flown.
+        // On a thin torn piece it can reach thousands of m/s (tank at 1.0 mm with the 600 us ramp, 2026-12-07). Once a
+        // loop edge is far beyond its starting length the loop encloses nothing real: the gas is gone, as in the
+        // branch above (remaining energy is booked as vented, so the energy books stay closed).
+        if breachTime != nil, boundary == nil, wallFlewApart(position) {
+            vent(all: true)
+            return true
+        }
         applyForces(position: position, to: &force)
         return internalEnergy.isFinite
     }
+
+    /// True when some wall-loop edge is more than `Self.flownApartFactor` times its longest starting length.
+    func wallFlewApart(_ position: [Point]) -> Bool {
+        let limit = Self.flownApartFactor * loopEdge
+        for k in loop.indices where simd_distance(position[loop[k]], position[loop[(k + 1) % loop.count]]) > limit { return true }
+        return false
+    }
+
+    /// 6: about a 10 mm opening on the 1.9 mm loop edges of the pressure tank; a breached wall opening wider than
+    /// that has let its gas out. A judgement value, not from a paper.
+    static let flownApartFactor = 6.0
 
     /// Book everything still stored as vented and stop the pocket (no more wall force).
     mutating func vent(all: Bool) {
