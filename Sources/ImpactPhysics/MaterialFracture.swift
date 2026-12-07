@@ -1,6 +1,12 @@
 import Foundation
 import simd
 
+/// An inserted crack face and whether it has fully opened (read-only view for the gas flow model).
+package struct CrackSeam: Sendable {
+    package let face: OpenCrackFace
+    package let failed: Bool
+}
+
 package struct OpenCrackFace: Sendable {
     package let corners: Edge
     package let left, right: Edge
@@ -711,6 +717,12 @@ package struct MaterialFracture: Sendable {
     /// both sides (right.a faces left.a). Read-only, for the gas pocket's crack loading and venting.
     package var openFaces: [OpenCrackFace] {
         interfaces.filter(\.failed).map { OpenCrackFace(corners: faces[$0.face].left, left: $0.left, right: $0.right) }
+    }
+
+    /// Every inserted crack face, opened fully or still held by its cohesive bond, with the same ids as `openFaces`.
+    /// Read-only, for the gas flow model (which bridges narrow gaps and lets gas through only fully opened ones).
+    package var crackSeams: [CrackSeam] {
+        interfaces.map { CrackSeam(face: OpenCrackFace(corners: faces[$0.face].left, left: $0.left, right: $0.right), failed: $0.failed) }
     }
 
     func crackFaces(position: [Point]) -> [CrackFace] {

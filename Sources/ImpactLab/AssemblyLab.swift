@@ -941,10 +941,21 @@ struct AssemblyLab: View {
                             if pocket.isNonUniform {
                                 metric("Note", String(format: "Sound needs %.1f× the time the pocket took to change to cross it, so real pressure would not be even. The pocket pressure shown is an average.", pocket.peakNonUniformity))
                             }
+                            if pocket.isFlowModel {
+                                metric("Pressure spread inside", 100 * pocket.pressureSpread, "%")
+                                    .help("Highest minus lowest pressure in the pocket, as a share of the average. The flowing-gas model lets pressure differ from place to place (waves, jets).")
+                            }
                             if let release = experiment.scene.parts[pocket.part].gasPocket?.release {
                                 metric("Pocket fill", release.fillDescription)
                                     .help("Energy per kilogram and density come from the materials sheet when a fill is named. The gas it makes and the share of energy that goes into the gas are typical values, not from the sheet.")
                             }
+                        }
+                    }
+                    if let pocket = s.gasPocketReadings.first, pocket.isFlowModel {
+                        GridRow {
+                            metric("Gas model", "Flowing gas (experimental)")
+                                .help(GasFlow.limitations)
+                            metric("Note", ([GasFlow.limitations] + pocket.flowNotes).joined(separator: " "))
                         }
                     }
                     if let pocket = s.gasPocketReadings.first(where: { $0.breachTime != nil }), let breach = pocket.breachTime {
@@ -952,10 +963,14 @@ struct AssemblyLab: View {
                             metric("Wall broke open at", breach * 1e6, "µs")
                             metric("Pressure when it opened", (pocket.breachPressure ?? 0) / 1e6, "MPa")
                             metric("Gas energy vented", e.pocketVented, "J/m")
-                                .help("Once a crack runs right through the wall, the pocket pressure falls to the outside level over a guessed time (20 µs unless set). The energy carried out by the escaping gas is counted here. No gas flow is calculated.")
+                                .help(pocket.isFlowModel
+                                      ? "Energy carried off the gas grid: escaping gas, outside air the moving body pushes away, and the small amounts the grid drops when a moving wall closes over a cell."
+                                      : "Once a crack runs right through the wall, the pocket pressure falls to the outside level over a guessed time (20 µs unless set). The energy carried out by the escaping gas is counted here. No gas flow is calculated.")
                             if let width = pocket.ventWidth {
                                 metric("Escape gap now", width * 1000, "mm")
-                                    .help("Narrowest opening on the widest crack path from the pocket to the outside. Discharge coefficient 0.6 (typical for a sharp-edged hole, not measured for cracks).")
+                                    .help(pocket.isFlowModel
+                                          ? "Widest crack gap still too narrow for the gas grid; gas goes through it by the published thin-slit flow rule."
+                                          : "Narrowest opening on the widest crack path from the pocket to the outside. Discharge coefficient 0.6 (typical for a sharp-edged hole, not measured for cracks).")
                             }
                         }
                     }

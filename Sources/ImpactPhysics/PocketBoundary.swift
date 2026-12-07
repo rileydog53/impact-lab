@@ -121,6 +121,25 @@ struct PocketBoundary: Sendable {
         nodes = ring
     }
 
+    /// The original wall sides on the current mesh, each as (start, end) node IDs resolved through its owning triangle,
+    /// in loop order. Used by the gas flow model, which needs no outlet: it only asks whether the ring still closes.
+    func currentSides(_ mesh: Mesh) -> [(start: Int, end: Int)] {
+        sides.map { side in
+            let corners = mesh.elements[side.element].nodes
+            return (corners[side.a], corners[side.b])
+        }
+    }
+
+    /// Whether consecutive original wall sides still meet (same node or same place). False once a crack has opened
+    /// the wall at one of its corners, whether or not that crack reaches the outside.
+    static func ringCloses(_ sides: [(start: Int, end: Int)], position: [Point]) -> Bool {
+        for i in sides.indices {
+            let a = sides[i].end, b = sides[(i + 1) % sides.count].start
+            if a != b && position[a] != position[b] { return false }
+        }
+        return true
+    }
+
     static func signedArea(_ ring: [Int], _ x: [Point]) -> Double {
         let origin = x[ring[0]]
         return 0.5 * ring.indices.reduce(0.0) { sum, i in

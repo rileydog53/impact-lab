@@ -155,12 +155,16 @@ public struct GasPocket: Codable, Equatable, Sendable {
     /// in the full suite (2026-12-06) it multiplied cracking in the granite block (250 pieces instead of 43) and made the
     /// steel tank's crack faces collapse at breakthrough. Experimental until that feedback is understood.
     public var crackLoading = false
+    /// EXPERIMENTAL second gas model: solve the pocket gas and the outside air as real 2D gas flow on a grid (waves,
+    /// a different pressure on each piece of wall, gas finding its own way out through a torn wall). nil (the default) keeps
+    /// the lumped model above, bit-identically. See GasFlowModel.swift.
+    public var flow: GasFlow?
     /// Historical threshold retained for API compatibility.
     public static let wideOpenShare = 0.1
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case enabled, hole, pressure, temperature, gamma, outsidePressure, release, ventTime, ventModel, dischargeCoefficient, molarMass, crackLoading }
+    private enum CodingKeys: String, CodingKey { case enabled, hole, pressure, temperature, gamma, outsidePressure, release, ventTime, ventModel, dischargeCoefficient, molarMass, crackLoading, flow }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
@@ -175,12 +179,14 @@ public struct GasPocket: Codable, Equatable, Sendable {
         dischargeCoefficient = try c.decodeIfPresent(Double.self, forKey: .dischargeCoefficient) ?? dischargeCoefficient
         molarMass = try c.decodeIfPresent(Double.self, forKey: .molarMass) ?? molarMass
         crackLoading = try c.decodeIfPresent(Bool.self, forKey: .crackLoading) ?? crackLoading
+        flow = try c.decodeIfPresent(GasFlow.self, forKey: .flow)
     }
 
     var isValid: Bool {
         hole >= 0 && (1...1e10).contains(pressure) && (1...10_000).contains(temperature)
             && (1.01...1.7).contains(gamma) && (0...1e8).contains(outsidePressure) && (release?.isValid ?? true)
             && (1e-8...1).contains(ventTime) && (0.05...1).contains(dischargeCoefficient) && (0.002...0.3).contains(molarMass)
+            && (flow?.isValid ?? true)
     }
 }
 
@@ -291,6 +297,15 @@ public struct GasPocketReading: Sendable {
     /// Largest ratio so far of (time sound needs to cross the pocket) to (time over which the pocket changes).
     /// Above about 0.5 a single uniform pressure is a rough average.
     public let peakNonUniformity: Double
+    /// Flow model only (else defaults): true for the 2D gas flow model, the spread of pressure across the pocket gas
+    /// ((highest - lowest) / mean), the grid size and any notes on it (e.g. cells too coarse for the wall).
+    public var isFlowModel = false
+    public var pressureSpread = 0.0
+    public var gridCells = 0
+    public var cellSize = 0.0
+    public var flowNotes: [String] = []
+    /// Gas flow model only: when the original pocket wall first tore open at a corner (nil while whole).
+    public var wallTornTime: Double? = nil
     public var isNonUniform: Bool { peakNonUniformity > 0.5 }
     /// Pressure an ideal adiabatic gas would have at this volume with nothing released: p0 (V0/V)^γ.
     /// Only meaningful before any release.
