@@ -1,0 +1,28 @@
+name: bisect-tank
+# Temporary investigation workflow (branch claude/project-thread-913yqb only; deleted before any merge).
+on:
+  push:
+    branches: [claude/project-thread-913yqb]
+    paths: ['.github/workflows/bisect-tank.yml']
+jobs:
+  tank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    container: swift:6.1-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [e44ff7b, f95ad67, f1f7346, fa38f11, a50072b, 706e6c0, 4fbc8d1, f4d3003, 0fea141, f6cf98c, caa5710, 16273e9, 15fb22b]
+    steps:
+      - name: Install git and perl
+        run: apt-get update -qq && apt-get install -y -qq git perl coreutils
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Build linux tree and run tank 1.0 mm
+        run: |
+          git config --global --add safe.directory "$PWD"
+          bash research/faster-runs/linux/make-linux-tree.sh ${{ matrix.rev }} /tmp/tree
+          cd /tmp/tree
+          swift build -c release --product ImpactCheck 2>&1 | tail -5
+          timeout 3000 stdbuf -oL .build/release/ImpactCheck --tearing-mesh-trend tank sizes=1.0 2>&1 | tee /tmp/out.txt || true
+          echo "== rev ${{ matrix.rev }} =="; tail -30 /tmp/out.txt
