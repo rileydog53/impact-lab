@@ -77,15 +77,15 @@ more moves the breach by about 1 MPa (1.5%).
 |---|---|---|---|---|---|
 | Uniform | 1.2 mm (example) | 867 µs | 71.1 | +7% | 71.7 |
 | Uniform | 1.0 mm | 877 µs | 70.1 | +5% | 71.3 |
-| Uniform | 0.7 mm | MESH07_TIME | MESH07_P | MESH07_PCT | MESH07_PEAK |
+| Uniform | 0.7 mm | not run with the new fill | (64.7 with the old 600 µs fill, Mac, PR 143) | | |
 | Flowing (experimental) | 1.2 mm | 863 µs | 70.7 | +6% | 71.3 |
 
-- **Mesh:** MESH_SENTENCE
+- **Mesh:** 1.2 → 1.0 mm moves the breach down 1 MPa with the new fill (it moved 2.5 MPa with the old one). A 0.7 mm run with the new fill was started and stopped on Joey's call to save time; the only 0.7 mm number is the Mac's 64.7 MPa from PR 143, which used the old 600 µs fill from 50 MPa, so it is not a like-for-like point. The mesh trend with the new fill is therefore not known past 1.0 mm.
 - **Flowing gas:** with a slow fill the gas has time to even out, so flowing and uniform gas agree within 0.4 MPa.
   With a fast fill they did not (129 against 105 MPa in STAGE6.md), which was the fill, not the gas model.
 - **What is left:** the wall material. The Library's 1045 stand-in keeps hardening to 593 MPa at 12% plastic strain,
   so it holds the pressure through a large bulge, while the pipe's own A106 steel reaches its 470 MPa tensile
-  strength near 5% strain (Zhu, Table 1 and Figure 5). ZHU_SENTENCE
+  strength near 5% strain (Zhu, Table 1 and Figure 5). With the pipe's own curve read from Figure 5 (the same approximate read-off as `--vessel-gap`, `steel=zhu`) and the new fill at 1.2 mm, the wall holds up to 74.1 MPa, then thins while the pressure falls and opens at 61.1 MPa (748 µs). So swapping the steel alone does not settle it: the result depends on whether the peak or the tear is compared with the test. Other candidates, not tested: stiffness of the coarse triangle mesh under plastic flow (`docs/VOLUMETRIC_LOCKING.md`) and plane strain having no end caps.
 
 ## Not changed
 
