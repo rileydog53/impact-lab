@@ -42,7 +42,8 @@ both):
 - `--pocket-fills`: identical except wall-clock seconds.
 - `--vessel-burst quick`: the can (which finishes inside the 60 s limit) is identical; the others are cut by the
   wall-clock limit at slightly different times, but their breach times and pressures are identical.
-- `--gas-default-trace` (PR 136's step-by-step hash of every default-gas example): RESULTS_PENDING
+- `--gas-default-trace` (PR 136's step-by-step hash of every default-gas example, full length, against main with
+  PR 136 merged): all six examples have the same step count and the same hash.
 
 `tests/regression/baseline.json` and `docs/legacy-replay-baseline.txt` are untouched. The Mac CI on the PR is the
 real check against them.
@@ -73,7 +74,10 @@ real check against them.
 The gap is mostly the example's gas ramp, not the gas model, as PR 143 (`research/validation-cases/PIPE_GAP.md`)
 also found with the uniform gas: the 60 µs fill overshoots while the wall is still opening (highest pressure while
 sealed is about 188 MPa). With a 600 µs fill the uniform gas opens at 70.3 MPa (1.2 mm mesh), 69.2 (1.0 mm) and
-64.7 (0.7 mm), still falling with the mesh. Flowing gas at the 600 µs fill: VC08SLOW_PENDING
+64.7 (0.7 mm), still falling with the mesh. Flowing gas at the 600 µs fill (1.2 mm mesh): opens at **72.5 MPa** at 194.0 µs
+(+9% against 66.5; highest pressure while sealed 75.0 MPa), books within 3.5e-6, 32 pieces, 741 s for 1.2 ms.
+So with a realistic fill the two gas models agree within about 2 MPa (72.5 against 70.3), and both sit a few
+percent above the measurement on this mesh, which PR 143 shows is still coming down with finer meshes.
 
 Flowing gas opens the fast-fill pipe higher than the uniform gas (129 against 105 MPa) because it breaches about
 3 µs earlier, on the falling side of the overshoot, where the pressure is still high; with the fast fill the
@@ -131,6 +135,7 @@ loose panel only through its outline, with no gap leakage modelled around it bey
 - **Aluminium can:** could switch, with care. It runs about 3x slower and changes how the energy splits (more
   goes into wall motion). Worth it for the jets; the slowdown is the cost.
 - **Steel pipe:** keep the uniform gas for now. The bigger problem is the 60 µs ramp; fix the ramp first (PR 143's
-  advice), then compare the two gas models on the slow fill.
+  advice). On the slow fill the two models agree within about 2 MPa, so flowing gas adds little to the burst
+  pressure there; it would add the jet and the uneven push on the pieces, at about the same run time.
 - **Granite block split:** keep the uniform gas. Flowing gas is too slow here and shatters the block far more
   than any check supports.
