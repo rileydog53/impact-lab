@@ -35,3 +35,12 @@ Every scene with friction moves a little, because the stick limit and heat place
 
 `docs/legacy-replay-baseline.txt` and `tests/regression/baseline.json` must be re-recorded on the Mac after this
 change, as in PR 116. They are not changed in this PR.
+
+## Follow-up review (2026-12-07)
+
+Hydrogen's second pass raised one item on this code (the other three are about the gas pocket, PR 127, handled
+elsewhere): two held sides touching (for example gripped nodes pushed into a fixture) with the approach damper on.
+Both sides count as 1e30 kg, so the damper pushed with about 1e15 N/m. **Reproduced** (`--friction-review prescribed`):
+booked loss 6.45e14 J/m in 20 µs, while the energy total still balanced because the grip work matched it. Quietly
+wrong, debug setting only. **Fixed**: the damper stays out when both sides are held. The damper is off by default, so
+ordinary runs are bit-identical; the `damping` case's numbers are unchanged.

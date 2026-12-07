@@ -215,6 +215,9 @@ struct BoundaryContact: Sendable {
     /// is applied a half step late, so a larger share makes the faces chatter and pump energy in (seen at 1.0).
     static let stickShare = 0.25
 
+    /// Reduced mass at or above which both touching sides are held in place (AssemblySimulation.contactMotion uses 1e30).
+    static let heldMass = 1e29
+
     private static func apply(from source: ContactSurface, at sourcePosition: [Point],
                               to target: ContactSurface, at targetPosition: [Point], bounds: ContactBounds,
                               sourceForce: inout [Point], targetForce: inout [Point],
@@ -271,7 +274,9 @@ struct BoundaryContact: Sendable {
                 let reduced = targetMass.isInfinite ? sourceMass : sourceMass * targetMass / (sourceMass + targetMass)
                 let approach = -simd_dot(relative, hit.normal)   // > 0 while the node is still moving in
                 var lost = 0.0
-                if settings.damping > 0, approach > 0 {
+                // Held, gripped and fixed nodes count as 1e30 kg. When both sides are held, the damper has nothing to
+                // act on (it would otherwise push with ~1e15 N/m), so it stays out; friction stays Coulomb- and shear-bound.
+                if settings.damping > 0, approach > 0, reduced < Self.heldMass {
                     let critical = 2 * (stiffnessScale * stiffness * reduced).squareRoot()
                     let damper = min(settings.damping * critical * approach, Self.stickShare * reduced * approach / settings.dt)
                     push += damper
