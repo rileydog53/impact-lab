@@ -25,7 +25,11 @@ func tearingMeshTrend(arguments: [String]) throws {
     let soften = arguments.first(where: { $0.hasPrefix("soften") })
     var variant = arguments.contains("legacy") ? "legacy" : soften != nil ? "damage softening" : "current"
     DuctileDamage.legacyTearEnergy = variant == "legacy"
-    DuctileDamage.softeningOff = soften == nil || variant == "legacy"
+    // Since Dec 6 2026 each AssemblySimulation sets DuctileDamage.softeningOff from its scene's damageSoftening when it
+    // starts, so the variant has to travel on the scene (see `tearingTrendScene`); setting the switch here alone is
+    // overwritten. The switch is still set here so the variant label below reads it.
+    let softening = soften != nil && variant != "legacy"
+    DuctileDamage.softeningOff = !softening
     if let w = soften?.split(separator: "=").last.flatMap({ Double($0) }) { DuctileDamage.maximumSoftening = w }
     if !DuctileDamage.softeningOff { variant += String(format: " to w = %.2f", DuctileDamage.maximumSoftening) }
     DuctileDamage.oneFacePerTear = arguments.contains("oneface")
@@ -47,8 +51,9 @@ func tearingMeshTrend(arguments: [String]) throws {
         var fracture = 0.0; var bulk = 0.0; var hottest = 0.0; var hottestFragment: Double?; var ledger = 0.0; var seconds = 0.0
         var breach: Double?; var stopped: String?; var crushed = 0; var through: Double?; var blocked: Bool? }
 
-    func run(_ scene: AssemblyScene, label: String, timeout: Double) throws -> Row {
+    func run(_ base: AssemblyScene, label: String, timeout: Double) throws -> Row {
         let clock = Date()
+        let scene = tearingTrendScene(base, softening: softening)
         var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
         var row = Row(label: label)
         func centre(_ b: Body) -> Point { b.position.reduce(Point.zero, +) / Double(b.position.count) }
@@ -159,4 +164,13 @@ func tearingMeshTrend(arguments: [String]) throws {
         trend(rows)
     }
     print("Trend only: one mesh per size, no jitter seeds. Settled means the numbers stop moving with the mesh, not that they match a real test.")
+}
+
+/// The scene a tearing trend runs: the damage softening trial goes on the scene itself, because AssemblySimulation sets
+/// `DuctileDamage.softeningOff` from `scene.damageSoftening` every time a run starts. Off leaves the scene as it was.
+func tearingTrendScene(_ scene: AssemblyScene, softening: Bool) -> AssemblyScene {
+    guard softening else { return scene }
+    var copy = scene
+    copy.damageSoftening = true
+    return copy
 }
