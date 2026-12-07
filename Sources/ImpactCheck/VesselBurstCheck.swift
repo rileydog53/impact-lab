@@ -84,3 +84,59 @@ func vesselVariantsDiag() throws {
         }
     }
 }
+
+/// `--vessel-gap`: diagnostic, never asserts (PR 139, research/validation-cases/PIPE_GAP.md). Runs the steel-pipe example while
+/// changing one thing at a time: the steel curve (Library 1045 stand-in vs the pipe paper's own curve, Figure 5 read by eye,
+/// a labelled approximation), the gas ramp (60 µs vs 10x slower, 600 µs) and the mesh size. Prints breach time and breach
+/// pressure (first continuous opening through the wall) and how each run ended (ran / solver failure / no breach).
+/// Numerical experiment only: the measured burst is 66.5 MPa (Zhu 2025).
+func vesselGapDiag() throws {
+    // Figure 5 read-off, engineering (strain, MPa): converted to true stress and plastic strain, power-law continued to 12%.
+    let eng: [(Double, Double)] = [(0.0088, 449), (0.020, 456), (0.030, 463), (0.040, 468), (0.050, 470)]
+    let young = 190e9
+    var pts: [HardeningPoint] = [HardeningPoint(strain: 0, stress: 451e6)]
+    for (e, s) in eng.dropFirst() {
+        let sigma = s * (1 + e), eps = log(1 + e)
+        pts.append(HardeningPoint(strain: eps - sigma * 1e6 / young, stress: sigma * 1e6))
+    }
+    let n = 0.049, last = pts.last!, lastTrue = last.strain + last.stress / young
+    let epsEnd = 0.12 + last.stress / young
+    pts.append(HardeningPoint(strain: 0.12, stress: last.stress * pow(epsEnd / lastTrue, n)))
+    let zhu = HardeningTable(points: pts)
+    print("Zhu-curve table (plastic strain, MPa): " + pts.map { String(format: "(%.4f, %.1f)", $0.strain, $0.stress / 1e6) }.joined(separator: " "))
+
+    struct Case { var steel: String; var ramp: Double; var mesh: Double }
+    var cases: [Case] = []
+    for steel in ["1045", "zhu"] { for ramp in [6e-5, 6e-4] { cases.append(Case(steel: steel, ramp: ramp, mesh: 0.0012)) } }
+    for mesh in [0.001, 0.0007] { cases.append(Case(steel: "1045", ramp: 6e-5, mesh: mesh)); cases.append(Case(steel: "zhu", ramp: 6e-4, mesh: mesh)) }
+
+    for c in cases {
+        var doc = VesselExample.tankBurst.documentObject()
+        doc["duration"] = c.ramp > 1e-4 ? 0.0015 : 0.00025
+        var parts = doc["parts"] as! [[String: Any]]
+        var outline = parts[0]["outline"] as! [String: Any]
+        outline["meshSize"] = c.mesh
+        parts[0]["outline"] = outline
+        var pocket = parts[0]["gasPocket"] as! [String: Any]
+        var release = pocket["release"] as! [String: Any]
+        release["duration"] = c.ramp
+        pocket["release"] = release
+        parts[0]["gasPocket"] = pocket
+        doc["parts"] = parts
+        var scene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: doc))
+        if c.steel == "zhu" { scene.parts[0].plasticity.table = zhu }
+        let clock = Date()
+        var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
+        var peak = 0.0
+        while s.step() {
+            peak = max(peak, s.gasPocketReading(0)?.pressure ?? 0)
+            if let b = s.gasPocketReading(0)?.breachTime, s.time > b + 3e-5 { break }
+            if Date().timeIntervalSince(clock) > 1500 { print("  (time limit)"); break }
+        }
+        let p = s.gasPocketReading(0)
+        print(String(format: "steel %@ | ramp %.0f µs | mesh %.1f mm | %@ | breach %@ at %.1f MPa | peak pocket pressure before/at breach %.1f MPa | %d pieces | %.0f s",
+                     c.steel, c.ramp * 1e6, c.mesh * 1000, s.failure ?? "ran",
+                     p?.breachTime.map { String(format: "%.1f µs", $0 * 1e6) } ?? "none",
+                     (p?.breachPressure ?? 0) / 1e6, peak / 1e6, s.fractureReading(0)?.pieces ?? 1, Date().timeIntervalSince(clock)))
+    }
+}
