@@ -4,7 +4,7 @@ import SwiftUI
 /// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
-    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, airBumper, gasActuator, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, airBumper, gasActuator, spacedPlates, wearLiner, iceBreakup, leadPad, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
 
     var id: String { rawValue }
 
@@ -21,6 +21,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .platePunch: "Punching a hole through a plate"
         case .airBumper: "Air bumper catches a dropped weight"
         case .gasActuator: "Gas actuator pushes a ram"
+        case .spacedPlates: JobExample.spacedPlates.rawValue
+        case .wearLiner: JobExample.wearLiner.rawValue
+        case .iceBreakup: JobExample.iceBreakup.rawValue
+        case .leadPad: JobExample.leadPad.rawValue
         case .bracketLoad: "Load a bracket until it bends"
         case .glassFirstCrack: "Find where a window cracks first"
         case .glassArch: "Find the weak spot of a glass arch"
@@ -43,6 +47,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .platePunch: "Hard steel punch at 300 m/s shears a plug out of a titanium plate."
         case .airBumper: "Squeezed air warms, then pushes the weight back up: a gas spring."
         case .gasActuator: "A small propellant charge bulges a steel wall and drives a ram, like a pin pusher."
+        case .spacedPlates: "A tungsten-alloy fragment hits a thin aluminium bumper; the spray spreads over a gap before the steel back wall."
+        case .wearLiner: "A concrete lump falls on a wear-plate chute liner over an aluminium wall."
+        case .iceBreakup: "A small propellant cartridge breaks up an ice sheet from inside, like freeing an ice jam."
+        case .leadPad: "A steel weight dropped on a soft lead pad: the pad flows and heats to soak up the energy."
         case .bracketLoad: "Aluminium L-bracket, stress and heat while it yields."
         case .glassFirstCrack: "Slow motion of the very first crack."
         case .glassArch: "Pieces fly apart once it lets go."
@@ -65,6 +73,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .platePunch: "smallcircle.filled.circle"
         case .airBumper: "arrow.down.to.line"
         case .gasActuator: "arrow.up.square"
+        case .spacedPlates: "square.stack.3d.down.right"
+        case .wearLiner: "shield"
+        case .iceBreakup: "snowflake"
+        case .leadPad: "arrow.down.to.line.compact"
         case .bracketLoad: "l.square"
         case .glassFirstCrack: "tortoise"
         case .glassArch: "archivebox"
@@ -83,6 +95,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .platePunch: VesselExample.platePunch.limitations
         case .airBumper: VesselExample.airBumper.limitations
         case .gasActuator: VesselExample.gasActuator.limitations
+        case .spacedPlates: JobExample.spacedPlates.limitations
+        case .wearLiner: JobExample.wearLiner.limitations
+        case .iceBreakup: JobExample.iceBreakup.limitations
+        case .leadPad: JobExample.leadPad.limitations
         default: nil
         }
     }
@@ -106,6 +122,10 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .platePunch: return (try VesselExample.platePunch.scene(), VesselExample.platePunch.rawValue, .temperature)
         case .airBumper: return (try VesselExample.airBumper.scene(), VesselExample.airBumper.rawValue, .stress)
         case .gasActuator: return (try VesselExample.gasActuator.scene(), VesselExample.gasActuator.rawValue, .stress)
+        case .spacedPlates: return (try JobExample.spacedPlates.scene(), JobExample.spacedPlates.rawValue, .temperature)
+        case .wearLiner: return (try JobExample.wearLiner.scene(), JobExample.wearLiner.rawValue, .stress)
+        case .iceBreakup: return (try JobExample.iceBreakup.scene(), JobExample.iceBreakup.rawValue, .stress)
+        case .leadPad: return (try JobExample.leadPad.scene(), JobExample.leadPad.rawValue, .temperature)
         case .bracketLoad: return (try ShowcasePreset.aluminumBracket.scene(), ShowcasePreset.aluminumBracket.rawValue, .stress)
         case .glassFirstCrack: return (try ShowcasePreset.glassWindow.scene(), ShowcasePreset.glassWindow.rawValue, .stress)
         case .glassArch: return (try ShowcasePreset.glassArch.scene(), ShowcasePreset.glassArch.rawValue, .stress)

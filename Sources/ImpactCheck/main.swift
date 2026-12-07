@@ -368,6 +368,11 @@ if let index = CommandLine.arguments.firstIndex(of: "--locking") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--job-examples") {
+    try jobExamplesCheck()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--showcases") {
     try showcaseCheck()
     exit(EXIT_SUCCESS)
@@ -384,7 +389,7 @@ if CommandLine.arguments.dropFirst().contains("--bend-rig") {
 }
 
 if CommandLine.arguments.contains("--gas-owner-tank") {
-    var scene = try VesselExample.tankBurst.scene()
+    var scene = try VesselExample.tankBurst.scene(uniformGas: true)   // the opening vent belongs to the uniform gas
     scene.parts[0].gasPocket?.ventModel = .opening
     var s = try AssemblySimulation(scene)
     var worst = 0.0

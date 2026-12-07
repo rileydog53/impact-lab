@@ -8,8 +8,10 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-  pull_request_target:
-    types: [labeled, ready_for_review]
+  # Catches PRs that were already green when labelled or marked ready. (A pull_request_target trigger here ended
+  # in startup_failure on PR 182, with no job and no log, so a schedule does this job instead.)
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
