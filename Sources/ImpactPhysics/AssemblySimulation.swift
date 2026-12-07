@@ -685,6 +685,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
         self.links = links
+        frictionTable = scene.parts.flatMap { a in scene.parts.map { b in ContactFriction.coefficient(a, b) } }
         maxima = Array(repeating: 0, count: links.count)
         initialIssue = issue?.localizedDescription
         let squared = bodies.indices.map { i in
@@ -1036,8 +1037,13 @@ public struct AssemblySimulation: Sendable {
     private func dissipates(_ a: Int, _ b: Int) -> Bool { contactFriction(a, b) > 0 || Self.approachDamping > 0 }
 
     private func contactFriction(_ a: Int, _ b: Int) -> Double {
-        Self.frictionOverride ?? ContactFriction.coefficient(scene.parts[a], scene.parts[b])
+        Self.frictionOverride ?? frictionTable[a * scene.parts.count + b]
     }
+
+    /// ContactFriction.coefficient for every pair of parts, worked out once: the scene never changes during a run, and
+    /// the lookup (Library search plus text matching on material families) was about a fifth of each step's time on
+    /// small meshes. Same function, same inputs, so every value is identical to calling it each step.
+    private let frictionTable: [Double]
 
     package nonisolated(unsafe) static var frictionOverride: Double?
     package nonisolated(unsafe) static var approachDamping = 0.0
