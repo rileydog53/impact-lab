@@ -1,8 +1,8 @@
 # Stage 6: flowing gas in the app (2026-12-07)
 
 Draft PR, not merged. The new gas model is off by default; nothing in the app changes unless someone ticks
-**Gas moves like real gas** on a part with a gas pocket. Built and checked on Linux only: **the Mac build and the
-SwiftUI screens are untested.** All results below are numerical checks of this solver, not evidence of real-world
+**Gas moves like real gas** on a part with a gas pocket. Checked on Linux. The PR's CI built the whole package,
+app included, on a Mac and passed its quick checks, but **nobody has opened the app or tried the new screens.** All results below are numerical checks of this solver, not evidence of real-world
 accuracy.
 
 ## What it is
