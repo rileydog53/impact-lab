@@ -1,0 +1,17 @@
+{
+  "description": "Shape mode check, control: the same upright and arm as two separate steel bodies 0.2 mm apart (not merged). A steel ball drops onto the arm tip.",
+  "duration": 0.003,
+  "gravity": true,
+  "parts": [
+    { "name": "Upright", "size": [0.02, 0.08], "center": [-0.03, 0], "material": "structural-steel-a36" },
+    { "name": "Arm", "size": [0.06, 0.02], "center": [0.0102, 0.03], "material": "structural-steel-a36" },
+    { "name": "Ball", "shape": "round", "size": [0.01, 0.01], "center": [0.03, 0.06], "velocity": [0, -30],
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } },
+    { "name": "Bench", "size": [0.2, 0.02], "center": [0, -0.0505], "support": "fixed",
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } }
+  ],
+  "monitor": "Arm",
+  "gauges": [
+    { "name": "Arm tip", "body": "Arm", "location": [0.9, 0], "usesBodyFractions": true }
+  ]
+}
