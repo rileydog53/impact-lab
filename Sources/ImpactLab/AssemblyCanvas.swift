@@ -276,6 +276,9 @@ struct AssemblyCanvas: View {
     var showVelocity = false
     var showPieceTints = true
     var showTrails = true
+    var gasView = GasView.off
+    var gasPeak = 0.0
+    var showGasArrows = false
     var limit = 1.0
     @State private var camera = AssemblyCamera()
     @State private var drag: Drag?
@@ -326,6 +329,7 @@ struct AssemblyCanvas: View {
         let drawOrder = experiment.displayIndices.reversed()
         return Canvas { context, size in
             drawGrid(context, size: size, projection: projection)
+            if gasView != .off, let frame = experiment.frame { drawGas(frame.gas, context: context, projection: projection) }
             for i in drawOrder {
                 let part = experiment.scene.parts[i]
                 drawBody(i, context: context, projection: projection, preview: preview[part.id])
@@ -912,6 +916,42 @@ struct AssemblyCanvas: View {
             local *= preview.size / part.size
         }
         return preview.center + rotated(local, by: preview.angle)
+    }
+
+    /// The flowing gas (display only): a colour per coarse cell against the outside air, and optional flow arrows.
+    private func drawGas(_ snapshots: [GasFieldSnapshot], context: GraphicsContext, projection: AssemblyProjection) {
+        for g in snapshots {
+            let a = gasView.ambient(g), peak = max(gasPeak, gasView.peak(g))
+            var arrows = Path()
+            let stride = max(1, g.nx / 28)
+            let fastest = max(g.peakSpeed, 1)
+            for j in 0..<g.ny { for i in 0..<g.nx {
+                let k = i + g.nx * j
+                let v = gasView.value(g, k)
+                guard !g.pressure[k].isNaN, v.isFinite else { continue }
+                let lo = projection.screen(Point(g.origin.x + Double(i) * g.cell, g.origin.y + Double(j) * g.cell))
+                let hi = projection.screen(Point(g.origin.x + Double(i + 1) * g.cell, g.origin.y + Double(j + 1) * g.cell))
+                let rect = CGRect(x: min(lo.x, hi.x) - 0.4, y: min(lo.y, hi.y) - 0.4,
+                                  width: abs(hi.x - lo.x) + 0.8, height: abs(hi.y - lo.y) + 0.8)
+                context.fill(Path(rect), with: .color(GasView.colour(tone: GasView.tone(v, ambient: a, peak: peak))))
+                if showGasArrows, i % stride == 0, j % stride == 0 {
+                    let ux = Double(g.velocityX[k]), uy = Double(g.velocityY[k])
+                    let speed = (ux * ux + uy * uy).squareRoot()
+                    guard speed > 0.02 * fastest, speed > 1 else { continue }
+                    let dir = CGPoint(x: ux / speed, y: -uy / speed)
+                    let length = 4 + 20 * log1p(speed) / log1p(fastest)
+                    let from = CGPoint(x: rect.midX, y: rect.midY)
+                    let to = CGPoint(x: from.x + dir.x * length, y: from.y + dir.y * length)
+                    arrows.move(to: from); arrows.addLine(to: to)
+                    arrows.move(to: CGPoint(x: to.x - 4 * dir.x - 2.5 * dir.y, y: to.y - 4 * dir.y + 2.5 * dir.x))
+                    arrows.addLine(to: to)
+                    arrows.addLine(to: CGPoint(x: to.x - 4 * dir.x + 2.5 * dir.y, y: to.y - 4 * dir.y - 2.5 * dir.x))
+                }
+            } }
+            if showGasArrows {
+                context.stroke(arrows, with: .color(.white.opacity(0.85)), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+            }
+        }
     }
 
     private func drawVelocity(_ velocity: Point, at position: Point, context: GraphicsContext, projection: AssemblyProjection) {

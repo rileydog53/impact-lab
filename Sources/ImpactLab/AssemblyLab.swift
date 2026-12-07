@@ -13,6 +13,8 @@ struct AssemblyLab: View {
     @State private var showVelocity = false
     @State private var showPieceTints = true
     @State private var showTrails = true
+    @State private var gasView = GasView.pressure
+    @State private var showGasArrows = false
     @State private var range = AssemblyFieldRange.standard
     @State private var measurements = false
     @State private var definition = false
@@ -60,7 +62,8 @@ struct AssemblyLab: View {
                     HStack(alignment: .top, spacing: 10) {
                         BuildPalette(experiment: experiment)
                         AssemblyCanvas(experiment: experiment, field: field, showMesh: showMesh, smooth: smoothFields,
-                                       showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails, limit: fieldLimit)
+                                       showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails,
+                                       gasView: gasView, gasPeak: gasRunPeak, showGasArrows: showGasArrows, limit: fieldLimit)
                             .frame(minHeight: 250, maxHeight: .infinity)
                     }
                     paneDivider
@@ -517,6 +520,11 @@ struct AssemblyLab: View {
         }
     }
 
+    /// Largest value of the chosen gas picture in the whole run, so colours stay put while the replay plays.
+    private var gasRunPeak: Double {
+        experiment.frames.reduce(0) { best, frame in frame.gas.reduce(best) { max($0, gasView.peak($1)) } }
+    }
+
     private var fieldLimit: Double {
         if field == .temperature, range == .standard, experiment.frames.count > 1 { return experiment.runHeatPeak }
         return field.limit(for: range, frame: experiment.frame, metal: metalScale)
@@ -716,6 +724,13 @@ struct AssemblyLab: View {
                             .hoverHelp("White streaks behind small pieces that have broken off. Length and glow are an illustration of the piece's calculated speed and temperature.")
                         Toggle("Body velocity", isOn: $showVelocity)
                             .hoverHelp("Arrows indicate center-of-mass velocity direction. Length uses a compressed display scale.")
+                        if experiment.frames.contains(where: { !$0.gas.isEmpty }) {
+                            Picker("Gas picture", selection: $gasView) {
+                                ForEach(GasView.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                            Toggle("Gas flow arrows", isOn: $showGasArrows)
+                                .hoverHelp("Short arrows show which way the gas is moving. Length is on a compressed scale.")
+                        }
                     }.fixedSize()
                 }
                 Toggle("Smooth", isOn: $smoothFields).toggleStyle(.checkbox)
@@ -792,6 +807,11 @@ struct AssemblyLab: View {
                 .hoverHelp(smoothFields ? "Element values from the solver, interpolated for a continuous look. The smoothing adds no solver resolution."
                                    : "Element values exactly as the solver recorded them.")
             Text(field.provenance).foregroundStyle(.secondary)
+            if gasView != .off, let gas = frame.gas.first {
+                Divider().frame(height: 12)
+                GasLegend(view: gasView, gas: gas, runPeak: max(gasRunPeak, gasView.peak(gas)))
+                Text("Solver output, averaged in blocks").foregroundStyle(.secondary).hoverHelp(GasView.provenance)
+            }
             if field != .separation, frame.bodies.contains(where: { field.values($0).isEmpty }) {
                 Text(field == .warming ? "Bodies that stayed elastic, or whose material has no specific heat in the Library, keep their own color."
                      : field == .plastic || field == .plasticWork ? "Elastic bodies have no plastic history, so they keep their own color."

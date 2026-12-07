@@ -339,6 +339,8 @@ public struct AssemblySimulation: Sendable {
     public func gasPocketReading(_ part: Int) -> GasPocketReading? {
         pockets.first { $0.part == part }?.reading(time: time) ?? flows.first { $0.part == part }?.reading(time: time)
     }
+    /// The flowing gas of every pocket that uses the 2D gas model, coarsened for the replay (empty otherwise). Display only.
+    public func gasFieldSnapshots() -> [GasFieldSnapshot] { flows.map { $0.fieldSnapshot() } }
     /// Gas flow model diagnostics for body `part` (grid, steps, bridged cracks, clamps), or nil.
     package func gasFlowDiagnostics(_ part: Int) -> String? { flows.first { $0.part == part }?.diagnostics }
     /// Pocket heat per reference volume for each element of body `index` (empty without a pocket).

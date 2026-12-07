@@ -31,12 +31,14 @@ extension AssemblyReplayFrame {
         let mixed: [AssemblyReplayBody] = zip(bodies, next.bodies).enumerated().map { index, pair in
             AssemblyReplayFrame.mix(pair.0, pair.1, w, nearer: base.bodies[index])
         }
-        return AssemblyReplayFrame(
+        var frame = AssemblyReplayFrame(
             time: base.time, bodies: mixed, gauges: base.gauges, energies: base.energies,
             relativeMotion: base.relativeMotion, momentum: base.momentum,
             angularMomentum: base.angularMomentum, peakRelativePenetration: base.peakRelativePenetration,
             peakPenetrationDepth: base.peakPenetrationDepth, links: base.links, contacts: base.contacts,
             fragments: base.fragments)
+        frame.gas = base.gas   // gas pictures are not blended: the nearer real frame's is shown
+        return frame
     }
 
     private static func lerp(_ a: [Double], _ b: [Double], _ w: Double) -> [Double] {

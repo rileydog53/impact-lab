@@ -229,6 +229,11 @@ struct GasFlowState: Sendable {
     static let blendFromCells = 24.0
 
     var settings: GasPocket { base.settings }
+    /// The gas now, block-averaged for the replay (display only).
+    func fieldSnapshot() -> GasFieldSnapshot {
+        GasFieldSnapshot(part: part, grid: grid, gasConstant: gasR, ambientPressure: outside, ambientTemperature: 293.15,
+                         ambientDensity: outside / (gasR * 293.15))
+    }
     var wallElements: [Int] { base.wallElements }
 
     init(part: Int, settings: GasPocket, mesh: Mesh, hole: [Point], position: [Point], velocity: [Point],
