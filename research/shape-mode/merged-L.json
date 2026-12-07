@@ -14,6 +14,6 @@
   "monitor": "Merged L",
   "gauges": [
     { "name": "Arm tip", "body": "Merged L", "location": [0.9, 0.75], "usesBodyFractions": true },
-    { "name": "Inside corner", "body": "Merged L", "location": [-0.45, 0.45], "usesBodyFractions": true }
+    { "name": "Inside corner", "body": "Merged L", "location": [-0.6, 0.45], "usesBodyFractions": true }
   ]
 }
