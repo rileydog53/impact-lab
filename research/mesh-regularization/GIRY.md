@@ -9,7 +9,7 @@ Nothing here is checked against a real granite test.
 
 - **It helps, but it does not settle the piece count.** Granite block, ordinary gas, at 70 µs: the default rule gives
   33, 62 and 352 pieces at 2.8, 2 and 1.4 mm; the new rule gives 45, 49 and 109. With flowing gas: 59, 103 and 237
-  against 33, 51 and (not finished: handed to the Mac). So the spread from coarsest to finest mesh shrinks from about 11 times to about
+  against 33, 51 (the 1.4 mm run is deferred until the crack-gas fix). So the spread from coarsest to finest mesh shrinks from about 11 times to about
   2.4 times, but the finest mesh still makes about twice the pieces.
 - **The time the wall breaks through moves more, not less.** Ordinary gas: 21, 33 and 44 µs with the default rule;
   26, 32 and about 60 µs with the new rule. So on the finest mesh the gas pushes for longer, which is part of why
@@ -73,7 +73,7 @@ Ordinary gas, at 70 µs:
 
 Flowing gas (main after PR 165), at 70 µs:
 - Default rule: 59 (4 large) / 103 (3) / 237 (4). At 80 µs: 84 / 172 / 375.
-- New rule: 33 (6) / 51 (1) / not finished: this cloud machine restarted twice and the run needs about 3 hours, so it is handed to Joseph's Mac. At 80 µs: 45 / 79 / –.
+- New rule: 33 (6) / 51 (1) / deferred (Joseph, 2026-12-07): worth running eventually, but the planned crack-gas fix changes flowing gas and would make it stale soon. At 80 µs: 45 / 79 / –.
 
 Sensitivity, ordinary gas, new rule with l_c halved to 4.0 mm (`lc=0.5`): 16 pieces at 2.8 mm and 40 at 2 mm at 70 µs
 (19 and 44 at 80 µs), wall through at 23.3 and 29.2 µs. So with half the length the coarse-to-medium jump is back
