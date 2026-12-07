@@ -142,8 +142,10 @@ struct GasFlowState: Sendable {
     var lostCells = 0
     var swallowed = 0, uncovered = 0, vacuumCells = 0
     var bridgedFaces = 0
-    /// Narrow crack faces left unbridged because their gap had folded over (counted over the run).
+    /// Narrow crack faces whose gap had folded over (their two faces slid past each other): a cell wide or more, left
+    /// to the grid; narrower, bridged all the same (counted over the run).
     var foldedFaces = 0
+    var foldedBridged = 0
     /// Flow hold on cracks the grid carries: gas steps held, steps where the correction hit its limit, and the
     /// summed target, grid and net flows (kg/m, signed along each crack).
     var holdSteps = 0, holdLimitHits = 0
@@ -324,11 +326,20 @@ struct GasFlowState: Sendable {
             } else if w >= Self.openCells * h {
                 unbridged.insert(key); open.append((f, w)); continue
             }
-            // A gap whose two faces have slid past each other at one end (its gap quad would fold over itself) cannot
-            // be bridged by a simple quad; the grid sees it as it is.
+            // A gap whose two faces have slid past each other at one end has a gap quad that folds over itself. Narrower
+            // than one grid cell it is bridged like any other narrow gap: the bridge only cancels the two faces' edges and
+            // adds the two gap ends, so the outline stays closed, and the folded sliver is far below a cell (the grid's
+            // winding count clamps it). Stage 6 left every folded gap to the grid, but in the granite block almost all of
+            // them are hairline seams still held by their bond (median opening 0.02 µm, widest a few µm), and the grid
+            // then put the full pocket pressure on both faces of cracks no gas could have entered. That, not real gas in
+            // the cracks, is what shattered the block (research/gas-prototype/GRANITE.md). A folded gap a cell wide or
+            // more is still left to the grid: bridging those (steel pipe, slid gaps up to several mm) crashed the pipe run.
             let pla = position[f.left.a], plb = position[f.left.b], pra = position[f.right.a], prb = position[f.right.b]
             func cross(_ o: Point, _ u: Point, _ v: Point) -> Double { let a = u - o, b = v - o; return a.x * b.y - a.y * b.x }
-            if cross(pla, pra, prb) * cross(pla, prb, plb) < 0 { foldedFaces += 1; continue }
+            if cross(pla, pra, prb) * cross(pla, prb, plb) < 0 {
+                if w >= h { foldedFaces += 1; continue }
+                foldedBridged += 1
+            }
             if !s.failed { intact.insert(bridgeSeams.count) }
             bridgeSeams.append(f); openings.append(w)
         }
@@ -952,8 +963,8 @@ struct GasFlowState: Sendable {
 
     /// Diagnostics for the checks.
     var diagnostics: String {
-        String(format: "grid %dx%d, cell %.3f mm, %d gas steps (%d sub-steps), %d bridged crack faces now (folded gaps left to the grid %d times), %.3g kg/m through crack gaps, swallowed %d, uncovered %d (%d sealed, started as outside air), lost %d cells (%.3g J/m), slope fallbacks %d, floor clamps %d (%.3g J/m), outline mismatches %d, wall first torn %@, held crack flow %d steps (target %.3g, grid %.3g, net %.3g kg/m, %d at limit)",
-               grid.nx, grid.ny, grid.h * 1000, gasSteps, substeps, bridgedFaces, foldedFaces, orificeMass, swallowed, uncovered, vacuumCells, lostCells,
+        String(format: "grid %dx%d, cell %.3f mm, %d gas steps (%d sub-steps), %d bridged crack faces now (folded gaps left to the grid %d times, hairline folded gaps bridged %d times), %.3g kg/m through crack gaps, swallowed %d, uncovered %d (%d sealed, started as outside air), lost %d cells (%.3g J/m), slope fallbacks %d, floor clamps %d (%.3g J/m), outline mismatches %d, wall first torn %@, held crack flow %d steps (target %.3g, grid %.3g, net %.3g kg/m, %d at limit)",
+               grid.nx, grid.ny, grid.h * 1000, gasSteps, substeps, bridgedFaces, foldedFaces, foldedBridged, orificeMass, swallowed, uncovered, vacuumCells, lostCells,
                lostEnergy, grid.slopeFallbacks, grid.floorClamps, grid.floorEnergy, grid.geomMismatch,
                wallTornTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "never",
                holdSteps, holdTarget, holdGrid, holdNet, holdLimitHits)
