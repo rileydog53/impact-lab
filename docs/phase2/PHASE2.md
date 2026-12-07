@@ -10,6 +10,9 @@ One PR. Nothing here was run on a Mac or opened in the app; CI is the only check
 - Left on uniform gas: **Splitting a block with a buried charge** (granite). With the flowing gas it makes far more crumbs and
   nothing says which answer is nearer the truth; the mesh-size dependence of the crumb count is the same open problem as torn metal.
   Revisit after nonlocal damage lands. The pocket switch is still there to try by hand.
+  2026-12-07: still on uniform gas after nonlocal damage landed (research/gas-prototype/GRANITE_AVERAGED.md): with averaging the
+  flowing gas passes the 80 us mesh gates but breaks into 803 to 1241 crumbs by 300 us. The example now has cracks spaced by
+  grain size on (uniform gas: 65 and 77 pieces at 2.8 and 2 mm).
 - The pipe's "fast fill" overshoot (108 vs 129 MPa) is moot: the example default is the 600 us ramp (PR 144).
 - Cost: the tank takes about 9 to 12 minutes with the flowing gas (about 3x longer than before). The start screen says "several minutes".
 - Diagnostics that reproduce earlier uniform-gas numbers (`--vessel-burst` refinement trend, `--vessel-gap`, pipe fill, tearing mesh trend)
