@@ -758,10 +758,11 @@ struct AssemblyEditor: View {
                         experiment.updatePart(part.id, action: on ? "Add Gas Pocket" : "Remove Gas Pocket") { $0.gasPocket = on ? GasPocket() : nil }
                     }))
                     .toggleStyle(.checkbox).disabled(!experiment.canEdit)
-                    .hoverHelp("Fills the first hole with sealed air at room pressure. Squeezing or heating the body changes the pressure, and the pressure pushes back on the wall. Needs a free (not fixed) body. Fills that release energy are set in a scene file for now.")
+                    .hoverHelp("Fills the first hole with sealed air at room pressure. Squeezing or heating the body changes the pressure, and the pressure pushes back on the wall. Needs a free (not fixed) body. Give it an energetic fill below to make a charge.")
                     if part.gasPocket?.enabled == true {
                         Text("Air at 1 atmosphere, sealed. Gas options are under Simulation settings, Experimental.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        chargeControls(part)
                     }
                 } else {
                     Text("To add a sealed gas pocket, cut a hole in this body first (Cut in the Arrange menu), then tick the gas pocket box here.")
@@ -827,6 +828,81 @@ struct AssemblyEditor: View {
                             quality.triangles, quality.minimumAngle, quality.smallestAltitude * 1000))
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ForEach(notes, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
+    }
+
+    /// An energetic fill for the gas pocket and what sets it off. Energy and density come from the materials sheet; the gas
+    /// numbers and the heat and hard-hit thresholds are labelled typical values (no scene file needed).
+    @ViewBuilder private func chargeControls(_ part: AssemblyPart) -> some View {
+        let release = part.gasPocket?.release
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("Fill", selection: Binding(get: { release?.fill ?? "" }, set: { id in
+                experiment.updatePart(part.id, action: id.isEmpty ? "Remove Fill" : "Set Fill") { p in
+                    guard var pocket = p.gasPocket else { return }
+                    if id.isEmpty {
+                        pocket.release = nil
+                    } else {
+                        pocket.release = GasPocket.Release(fill: id, trigger: pocket.release?.trigger ?? .time,
+                                                           fillFraction: pocket.release?.fillFraction ?? 0.05)
+                    }
+                    p.gasPocket = pocket
+                }
+            })) {
+                Text("Air only").tag("")
+                ForEach(PocketFill.all, id: \.record.id) { Text($0.record.name).tag($0.record.id) }
+            }
+            .disabled(!experiment.canEdit)
+            .hoverHelp("What sits in the hole besides air. An energetic fill stores energy (from the materials sheet) and gives it up once it is set off, as hot gas and heat. Engineering jobs only: a buried charge in a block, a pressure vessel, a battery pack running hot.")
+            if let release {
+                Picker("Set off", selection: Binding(get: { release.trigger }, set: { trigger in
+                    experiment.updatePart(part.id, action: "Change Trigger") { $0.gasPocket?.release?.setTrigger(trigger) }
+                })) {
+                    Text("At a set time").tag(GasPocket.Trigger.time)
+                    Text("When it gets hot").tag(GasPocket.Trigger.temperature)
+                    Text("When hit hard").tag(GasPocket.Trigger.shock)
+                    Text("When the wall is stressed").tag(GasPocket.Trigger.wallStress)
+                }
+                .disabled(!experiment.canEdit)
+                .hoverHelp("At a set time: starts after the delay you type (0 starts it at once). When it gets hot: starts once the gas in the hole, or the wall around it for a metal that tracks heat, reaches the temperature. Squeezing the gas hard heats it. When hit hard: starts once the pressure in the wall around the hole reaches the number. When the wall is stressed: starts once the wall's equivalent stress reaches the number.")
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 7) {
+                    GridRow {
+                        switch release.trigger {
+                        case .time:
+                            numeric("Delay (ms)", value: release.triggerValue, range: 0...1000, scale: 1e3) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
+                            }
+                        case .temperature:
+                            numeric("Sets off at (K)", value: release.triggerValue, range: 1...10_000, scale: 1) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
+                            }
+                        case .shock:
+                            numeric("Sets off at pressure (GPa)", value: release.triggerValue, range: 1e6...1e11, scale: 1e-9) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
+                            }
+                        case .wallStress:
+                            numeric("Sets off at stress (MPa)", value: release.triggerValue, range: 1e5...1e10, scale: 1e-6) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
+                            }
+                        }
+                        numeric("Burns over (µs)", value: release.duration, range: 1e-7...1, scale: 1e6) { v in
+                            experiment.updatePart(part.id, action: "Change Burn Time") { $0.gasPocket?.release?.duration = v }
+                        }
+                    }
+                    GridRow {
+                        numeric("Share of the hole filled (%)", value: release.fillFraction, range: 0.001...1, scale: 100) { v in
+                            experiment.updatePart(part.id, action: "Change Fill Share") { $0.gasPocket?.release?.fillFraction = v }
+                        }
+                    }
+                }
+                Text("\(release.fillDescription). Set off \(release.triggerDescription).")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if release.trigger == .temperature && !experiment.scene.heatSofteningOn {
+                    Text("Only the gas in the hole counts for this trigger. The wall's own temperature is tracked for metals once Heat softening is on in Simulation settings.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("The stored energy is the materials sheet's number and is booked in full. The gas made, the gas share and the heat and hard-hit thresholds are typical values, not checked against a source. Setting off is an illustrative trigger, not a reaction model.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

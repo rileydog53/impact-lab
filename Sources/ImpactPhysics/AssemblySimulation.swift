@@ -358,30 +358,38 @@ public struct AssemblySimulation: Sendable {
         flows.isEmpty ? pockets.map { $0.reading(time: time) } : pockets.map { $0.reading(time: time) } + flows.map { $0.reading(time: time) }
     }
 
+    /// When a release should start now, or nil: time, wall stress, gas or wall temperature, or wall pressure.
+    private func triggerStart(_ release: GasPocket.Release, part: Int, wallElements: [Int], gasTemperature: Double) -> Double? {
+        switch release.trigger {
+        case .time:
+            return time + dt > release.triggerValue || release.triggerValue <= 0 ? max(time, release.triggerValue) : nil
+        case .wallStress:
+            let step = steps[part]
+            return wallElements.contains(where: { step.cauchyFields($0, includePressure: false).equivalent >= release.triggerValue }) ? time : nil
+        case .shock:
+            let step = steps[part]
+            return wallElements.contains(where: { step.cauchyFields($0, includePressure: true, includeEquivalent: false).pressure >= release.triggerValue }) ? time : nil
+        case .temperature:
+            if gasTemperature.isFinite, gasTemperature >= release.triggerValue { return time }
+            let walls = steps[part].history?.temperatures ?? []
+            return wallElements.contains(where: { $0 < walls.count && walls[$0] >= release.triggerValue }) ? time : nil
+        }
+    }
+
     /// Start any release whose trigger has been reached, using the state just accepted.
     private mutating func checkPocketTriggers() {
         for k in pockets.indices {
             guard let release = pockets[k].settings.release, pockets[k].releaseStart == nil else { continue }
-            switch release.trigger {
-            case .time:
-                if time + dt > release.triggerValue || release.triggerValue <= 0 { pockets[k].releaseStart = max(time, release.triggerValue) }
-            case .wallStress:
-                let step = steps[pockets[k].part]
-                if pockets[k].wallElements.contains(where: { step.cauchyFields($0, includePressure: false).equivalent >= release.triggerValue }) {
-                    pockets[k].releaseStart = time
-                }
+            let gasT = release.trigger == .temperature ? pockets[k].reading(time: time).temperature : 0
+            if let start = triggerStart(release, part: pockets[k].part, wallElements: pockets[k].wallElements, gasTemperature: gasT) {
+                pockets[k].releaseStart = start
             }
         }
         for k in flows.indices {
             guard let release = flows[k].settings.release, flows[k].base.releaseStart == nil else { continue }
-            switch release.trigger {
-            case .time:
-                if time + dt > release.triggerValue || release.triggerValue <= 0 { flows[k].base.releaseStart = max(time, release.triggerValue) }
-            case .wallStress:
-                let step = steps[flows[k].part]
-                if flows[k].wallElements.contains(where: { step.cauchyFields($0, includePressure: false).equivalent >= release.triggerValue }) {
-                    flows[k].base.releaseStart = time
-                }
+            let gasT = release.trigger == .temperature ? flows[k].reading(time: time).temperature : 0
+            if let start = triggerStart(release, part: flows[k].part, wallElements: flows[k].wallElements, gasTemperature: gasT) {
+                flows[k].base.releaseStart = start
             }
         }
     }

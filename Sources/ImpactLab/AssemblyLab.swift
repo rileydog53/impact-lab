@@ -994,6 +994,8 @@ struct AssemblyLab: View {
                             if let release = experiment.scene.parts[pocket.part].gasPocket?.release {
                                 metric("Pocket fill", release.fillDescription)
                                     .help("Energy per kilogram and density come from the materials sheet when a fill is named. The gas it makes and the share of energy that goes into the gas are typical values, not from the sheet.")
+                                metric("Set off", release.triggerDescription + (pocket.releaseStart.map { String(format: ", started at %.3g ms", $0 * 1e3) } ?? ", never started"))
+                                    .help("What set the release off and when. Heat and hard-hit thresholds are typical values for the fill, not measured; real initiation depends on more than these two numbers.")
                             }
                         }
                     }
