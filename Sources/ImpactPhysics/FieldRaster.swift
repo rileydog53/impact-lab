@@ -1,6 +1,6 @@
-import CoreGraphics
 import Foundation
 #if canImport(CoreGraphics)
+import CoreGraphics
 
 /// Draws a recovered scalar field as a continuous image. The scalar is interpolated across each
 /// triangle and colour-mapped per pixel, so no triangle edges show unless the mesh overlay is on.

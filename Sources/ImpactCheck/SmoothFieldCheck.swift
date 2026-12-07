@@ -1,3 +1,4 @@
+#if canImport(CoreGraphics)
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -199,3 +200,15 @@ func resultsExportCheck(directory: String) throws {
     try png!.write(to: dir.appendingPathComponent("copper-impact-von-mises.png"))
     print("  PNG snapshot with color bar and caption written: ok")
 }
+#else
+import Foundation
+
+// These two checks draw images with CoreGraphics, so they run on macOS only.
+func smoothFieldCheck(snapshot: String?) throws { throw MacOnlyCheck(name: "--smooth-field") }
+func resultsExportCheck(directory: String) throws { throw MacOnlyCheck(name: "--results-export") }
+
+struct MacOnlyCheck: LocalizedError {
+    let name: String
+    var errorDescription: String? { "\(name) needs CoreGraphics and runs on macOS only" }
+}
+#endif
