@@ -23,6 +23,7 @@ jobs:
           git config --global --add safe.directory "$PWD"
           bash research/faster-runs/linux/make-linux-tree.sh ${{ matrix.rev }} /tmp/tree
           cd /tmp/tree
+          [ -f Sources/ImpactCheck/GasDefaultTrace.swift ] && printf 'func gasDefaultTrace() throws { fatalError("needs CryptoKit") }\n' > Sources/ImpactCheck/GasDefaultTrace.swift
           swift build -c release --product ImpactCheck > /tmp/build.txt 2>&1 || { grep -E 'error' /tmp/build.txt | head -20; exit 1; }
           timeout 3000 stdbuf -oL .build/release/ImpactCheck --tearing-mesh-trend tank sizes=1.0 2>&1 | tee /tmp/out.txt || true
           echo "== rev ${{ matrix.rev }} =="; tail -30 /tmp/out.txt
