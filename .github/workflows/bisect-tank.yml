@@ -28,3 +28,4 @@ jobs:
           timeout 3000 stdbuf -oL .build/release/ImpactCheck --tearing-mesh-trend tank sizes=1.0 2>&1 | tee /tmp/out.txt || true
           echo "== rev ${{ matrix.rev }} =="; tail -30 /tmp/out.txt
 # rerun
+# rerun2

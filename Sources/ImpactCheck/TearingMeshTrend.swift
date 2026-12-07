@@ -63,19 +63,20 @@ func tearingMeshTrend(arguments: [String]) throws {
         var stepCount = 0
         while s.step() {
             stepCount += 1
-            if s.time > 2.0e-4, stepCount % 2 == 0 {
+            if s.time > 1.6e-4, stepCount % 1500 == 0 {
                 // Fastest node in any body, for the stop diagnosis below (last 12 samples kept).
-                var fastest = 0.0, at = Point.zero, kin = 0.0
+                var fastest = 0.0, at = Point.zero, kin = 0.0, fastBody = 0, over = 0
                 for b in 0..<s.bodyCount {
                     let body = s.body(b)
                     for n in body.velocity.indices {
                         let v = simd_length(body.velocity[n])
-                        if v > fastest { fastest = v; at = body.position[n] }
+                        if v > 1000 { over += 1 }
+                        if v > fastest { fastest = v; at = body.position[n]; fastBody = b }
                     }
                 }
                 kin = s.energies.kinetic
-                trace.append(String(format: "t %.3f µs dt %.4g µs K %.4g fastest node %.4g m/s at (%.2f, %.2f) mm", 1e6 * s.time, 1e6 * s.dt, kin, fastest, 1e3 * at.x, 1e3 * at.y))
-                if trace.count > 12 { trace.removeFirst() }
+                trace.append(String(format: "t %.3f µs dt %.4g µs K %.4g fastest node %.4g m/s (body %d) at (%.2f, %.2f) mm, %d nodes over 1000 m/s", 1e6 * s.time, 1e6 * s.dt, kin, fastest, fastBody, 1e3 * at.x, 1e3 * at.y, over))
+                if trace.count > 120 { trace.removeFirst() }
             }
             let e = s.energies
             row.ledger = max(row.ledger, abs(e.total - s.initialEnergy) / (s.initialEnergy + e.pocketReleased))
