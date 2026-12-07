@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 80   # includes the queue wait below (capped at 60 min)
     outputs:
-      runs_on: ${{ steps.pick.outputs.runs_on }}   # one entry per shard: {"s1":..,..,"s8":..}
+      runs_on: ${{ steps.pick.outputs.runs_on }}   # one entry per shard: {"s1":..,..,"s4":..}
       tier: ${{ steps.tier.outputs.tier }}
       shards: ${{ steps.tier.outputs.shards }}
     steps:
@@ -61,7 +61,7 @@ jobs:
             elif [ -z "$(echo "$nondoc" | grep -v '^Sources/ImpactLab/' || true)" ]; then tier=quick; fi
           fi
           [ "${{ github.event_name }}" = pull_request ] && [ "$tier" != docs ] && tier=pr
-          if [ "$tier" = pr ] || [ "$tier" = quick ]; then shards='[1]'; else shards='[1,2,3,4,5,6,7,8]'; fi
+          if [ "$tier" = pr ] || [ "$tier" = quick ]; then shards='[1]'; else shards='[1,2,3,4]'; fi
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
           echo "tier=$tier" >> "$GITHUB_OUTPUT"; echo "Test tier: $tier" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: pick
@@ -145,8 +145,8 @@ jobs:
             [ "$macshards" -ge 2 ] && s2=$pool
             [ "$macshards" -ge 3 ] && s3=$pool
           fi
-          echo "runs_on={\"s1\":$s1,\"s2\":$s2,\"s3\":$s3,\"s4\":$hosted,\"s5\":$hosted,\"s6\":$hosted,\"s7\":$hosted,\"s8\":$hosted}" >> "$GITHUB_OUTPUT"
-          echo "Runners: shard 1 $s1, shard 2 $s2, shard 3 $s3, shards 4-8 GitHub-hosted ($why)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "runs_on={\"s1\":$s1,\"s2\":$s2,\"s3\":$s3,\"s4\":$hosted}" >> "$GITHUB_OUTPUT"
+          echo "Runners: shard 1 $s1, shard 2 $s2, shard 3 $s3, shard 4 GitHub-hosted ($why)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The checks split into 3 shards that run side by side (balanced in scripts/ci-checks.sh).
   # A shard goes to Joseph's Macs when one is idle at pick time (PR checks: one job; post-merge/nightly: one shard per idle Mac).
@@ -197,7 +197,7 @@ jobs:
         env:
           # Joseph's M4 Mac (10 cores, passively cooled): 3 at a time. The M1 (8 cores, 8 GB): 2 at a time. GitHub-hosted: one at a time.
           CI_TIER: ${{ needs.where.outputs.tier }}
-          CI_SHARDS: ${{ needs.where.outputs.tier == 'pr' && 1 || needs.where.outputs.tier == 'quick' && 1 || 8 }}
+          CI_SHARDS: ${{ needs.where.outputs.tier == 'pr' && 1 || needs.where.outputs.tier == 'quick' && 1 || 4 }}
           CI_SHARD: ${{ matrix.shard }}
           CI_PARALLEL: ${{ runner.environment == 'github-hosted' && '1' || runner.name == 'impactlab-m1' && '2' || '3' }}
         run: scripts/ci-checks.sh

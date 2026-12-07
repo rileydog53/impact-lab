@@ -80,10 +80,12 @@ for c in "${CHECKS[@]}"; do case "$c" in *"|"*) ;; *) echo "Check without id: $c
 # Sharding: CI_SHARD=k of CI_SHARDS=n runs only its share. Checks are dealt longest-first to the
 # least-loaded shard, using GitHub-hosted durations (seconds, median of 4 full runs on main, 2026-12-06; unknown = 5).
 # real-lab-examples and pocket-fills used to be one check each (3188 s and 1110 s): they now run per example file / per slow run,
-# the same assertions, so 8 shards can run them side by side. Split estimates come from the per-file times printed in that log.
+# the same assertions, so shards can be balanced. Their estimates are the 2026-12-07 CI times scaled by the per-step speedup
+# measured on Linux for the friction table (re-measure from the Timings summary). 4 shards, not more: the account runs at most 5 GitHub-hosted Macs at once
+# and every shard pays its own build (~2.5 min), so extra shards mostly queue behind other runs. Split estimates come from the per-file times printed in that log.
 est() {
   case "$1" in
-    real-lab-bend) echo 980;; real-lab-bench) echo 770;; real-lab-hanging) echo 375;; real-lab-ball) echo 250;; pocket-fills-split|pocket-fills-bumper|pocket-fills-actuator) echo 370;; outline-fracture) echo 373;; vessel-burst) echo 332;;
+    real-lab-bend) echo 490;; real-lab-bench) echo 370;; real-lab-hanging) echo 185;; real-lab-ball) echo 85;; pocket-fills-split|pocket-fills-bumper|pocket-fills-actuator) echo 370;; outline-fracture) echo 373;; vessel-burst) echo 332;;
     bend-rig) echo 300;; gas-pocket) echo 275;; locking) echo 237;; legacy-replay) echo 210;; test-machine) echo 154;;
     spall) echo 132;; regression) echo 129;; ductile-tearing) echo 102;; supports-gravity) echo 68;; contact-speed) echo 63;;
     lab-examples) echo 57;; taylor-trend) echo 38;; scene-documents) echo 24;; friction-review) echo 18;; metal-plate-vtk) echo 16;;
