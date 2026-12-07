@@ -59,12 +59,30 @@ func tearingMeshTrend(arguments: [String]) throws {
         func centre(_ b: Body) -> Point { b.position.reduce(Point.zero, +) / Double(b.position.count) }
         let ballStart = s.bodyCount > 1 ? centre(s.body(1)) : .zero
         let plateStart = s.body(0).position
+        var trace: [String] = []
+        var stepCount = 0
         while s.step() {
+            stepCount += 1
+            if s.time > 2.0e-4, stepCount % 2 == 0 {
+                // Fastest node in any body, for the stop diagnosis below (last 12 samples kept).
+                var fastest = 0.0, at = Point.zero, mass = 0.0, kin = 0.0
+                for b in 0..<s.bodyCount {
+                    let body = s.body(b)
+                    for n in body.velocity.indices {
+                        let v = simd_length(body.velocity[n])
+                        if v > fastest { fastest = v; at = body.position[n]; mass = body.mass[n] }
+                    }
+                }
+                kin = s.energies.kinetic
+                trace.append(String(format: "t %.3f µs dt %.4g µs K %.4g fastest node %.4g m/s at (%.2f, %.2f) mm mass %.3g kg/m", 1e6 * s.time, 1e6 * s.dt, kin, fastest, 1e3 * at.x, 1e3 * at.y, mass))
+                if trace.count > 12 { trace.removeFirst() }
+            }
             let e = s.energies
             row.ledger = max(row.ledger, abs(e.total - s.initialEnergy) / (s.initialEnergy + e.pocketReleased))
             if Date().timeIntervalSince(clock) > timeout { row.stopped = String(format: "time limit at %.1f µs", 1e6 * s.time); break }
         }
         if let failure = s.failure { row.stopped = "STOPPED (a crash, not a quiet error): \(failure)" }
+        if s.failure != nil { for line in trace { print("    trace " + line) } }
         if s.failure != nil, let rejected = s.rejectedEnergy {
             // Which energy term jumped in the step that was refused (J/m, trial minus last accepted).
             let before = s.energies
@@ -162,7 +180,8 @@ func tearingMeshTrend(arguments: [String]) throws {
     if wantTank {
         print("Steel pressure tank (1045 steel, 60 mm pipe, 3.7 mm wall, gas ramp):")
         var rows: [Row] = []
-        for size in [0.0014, 0.001, 0.0007] {
+        let wanted = arguments.first(where: { $0.hasPrefix("sizes=") })?.dropFirst(6).split(separator: ",").compactMap { Double($0) }.map { $0 / 1000 }
+        for size in wanted ?? [0.0014, 0.001, 0.0007] {
             var doc = VesselExample.tankBurst.documentObject()
             var parts = doc["parts"] as! [[String: Any]]
             var outline = parts[0]["outline"] as! [String: Any]
