@@ -5,8 +5,7 @@ Updated 2026-12-07. One line per item; PR numbers are on GitHub. Older recovery 
 **Standing rule:** experimental features default ON once they pass their checks. Known-broken ones stay OFF until fixed (listed below).
 
 ## Now
-- 2D gas in the app, stage 6 (Duet): real gas-solid coupling behind an Experimental switch, full coupling wanted. Standalone prototype so far: PRs 113, 117, 131; more coming.
-- Shared Mac pool for checks: any free Mac takes check shards (PR 145 merged, watch that it behaves).
+- 2D gas in the app, stage 6 (Duet): real gas-solid coupling behind an Experimental switch, full coupling wanted. More PRs coming.
 - Hydrogen's review of the three broken experimental features below.
 
 ## Next
@@ -14,7 +13,7 @@ Updated 2026-12-07. One line per item; PR numbers are on GitHub. Older recovery 
 - Gas "actuator" quick mode so checks run in about 150 s.
 
 ## Broken experimental features (kept OFF until fixed)
-- Crack-width venting: energy drifts and the crack is "blind" (PR 126 diagnosis, PR 136 draft as input).
+- Crack-width venting: energy drifts and the crack is "blind" (PR 126 diagnosis; PR 136 merged, with its gas-boundary and rupture checks as reference for Duet).
 - Gas pushing on crack faces: cracking runs away (PR 101).
 - Torn-metal strength loss: ball dents instead of punching through on fine meshes (PRs 108, 118).
 
@@ -37,4 +36,5 @@ Updated 2026-12-07. One line per item; PR numbers are on GitHub. Older recovery 
 - Heat softening and rate hardening for all bending metals (PR 71); heat share fix (PR 82).
 - Experimental toggles section (PR 125); gas prototype stages 1-5 (PRs 102, 103, 106, 113, 117, 131).
 - Pipe burst gap explained and ramp default set (PRs 139, 143, 144).
-- Check speed-ups and Mac runners (PRs 129, 135, 138, 145).
+- Check speed-ups and Mac runners (PRs 129, 135, 138); any free Mac now takes check shards (PR 145).
+- Gas prototype stages 4-5 and gas-boundary checks merged (PRs 117, 131, 136).
