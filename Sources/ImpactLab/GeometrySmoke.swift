@@ -63,6 +63,9 @@ import simd
         check("notch cut", cutPlate.outline!.outer.count == 7 && experiment.scene.parts.count == 1)
         var tab = AssemblyPart("Tab", size: Point(0.02, 0.03))
         tab.center = cutPlate.center + Point(0.03, 0.025)
+        // Join merges same-material bodies only (Shape mode rule, 2026-12-07), so the tab is made of the plate's material.
+        tab.material = cutPlate.material
+        tab.plasticity = cutPlate.plasticity
         experiment.edit("Add Tab") { $0.parts.append(tab) }
         experiment.join(target: plate, with: tab.id)
         cutPlate = experiment.scene.parts.first { $0.id == plate }!
@@ -70,6 +73,8 @@ import simd
         // 6. Separate bodies are not joined; a cut through the middle gives two pieces.
         var far = AssemblyPart("Far", size: Point(0.02, 0.02))
         far.center = cutPlate.center + Point(0, 0.2)
+        far.material = cutPlate.material
+        far.plasticity = cutPlate.plasticity
         experiment.edit("Add Far") { $0.parts.append(far) }
         experiment.error = nil
         experiment.join(target: plate, with: far.id)
@@ -102,6 +107,48 @@ import simd
         // 9. More than the earlier 8 bodies is accepted, with an advisory note.
         for _ in 0..<9 { experiment.insertOutline(.disc) }
         check("ten bodies accepted", experiment.scene.parts.count == 10 && !experiment.scene.sceneAdvisories.isEmpty)
+        // 10. Shape mode: three same-material blocks, one a hair apart, merge into one L-shaped body.
+        try? experiment.load(AssemblyScene(), title: "Shape mode")
+        let upright = AssemblyPart("Upright", center: Point(0, 0), size: Point(0.02, 0.08))
+        // Arm's left edge sits 0.3 mm right of the upright's right edge (x = 0.01): hand-placement slack.
+        let arm = AssemblyPart("Arm", center: Point(0.0403, 0.03), size: Point(0.06, 0.02))
+        let foot = AssemblyPart("Foot", center: Point(-0.015, -0.035), size: Point(0.03, 0.01))
+        experiment.edit("Add Pieces") { $0.parts += [upright, arm, foot] }
+        experiment.shapeMode = true
+        experiment.selectParts([upright.id, arm.id, foot.id], primary: upright.id)
+        check("merge allowed", experiment.mergeProblem(experiment.mergeCandidates) == nil)
+        let planNotes = (try? experiment.planMerge(experiment.mergeCandidates).get())?.notes ?? []
+        check("merge says gap closed", planNotes.contains { $0.contains("closes a 0.30 mm gap") })
+        experiment.error = nil
+        experiment.mergeSelection()
+        check("merge needs no pop-up", experiment.error == nil)
+        let merged = experiment.scene.parts.first { $0.id == upright.id }
+        // Upright 0.02 x 0.08, arm 0.06 x 0.02, foot 0.03 x 0.01 overlapping the upright by 0.01 x 0.01.
+        let mergedArea = 0.0016 + 0.0012 + 0.0003 - 0.0001
+        check("merge makes one body", experiment.scene.parts.count == 1 && merged?.shape == .outline)
+        check("merge area", abs((merged?.outline?.region.area ?? 0) - mergedArea) < 1e-9)
+        check("merged body meshes", experiment.simulation.bodyCount == 1 && experiment.simulation.initialIssue == nil)
+        let nodes = experiment.simulation.body(0).mesh.reference
+        var seamDuplicates = 0
+        for i in nodes.indices { for j in nodes.indices where j > i && simd_distance(nodes[i], nodes[j]) < 1e-9 { seamDuplicates += 1 } }
+        check("merged mesh has no doubled seam nodes", seamDuplicates == 0)
+        experiment.undo()
+        check("undo merge", experiment.scene.parts.count == 3)
+        // Different materials are refused and nothing changes.
+        experiment.updatePart(arm.id) { $0.material.density *= 2; $0.center = Point(0.04, 0.03) }
+        experiment.selectParts([upright.id, arm.id], primary: upright.id)
+        experiment.error = nil
+        experiment.mergeSelection()
+        check("different materials refused", experiment.scene.parts.count == 3 && (experiment.error ?? "").contains("same material"))
+        // A real gap is refused with its size.
+        experiment.updatePart(arm.id) { $0.material = upright.material; $0.center = Point(0.05, 0.03) }
+        experiment.error = nil
+        if case .failure(let refusal) = experiment.planMerge(experiment.mergeCandidates) {
+            check("wide gap shown before pressing", refusal.message.contains("10.00 mm away"))
+        } else { check("wide gap shown before pressing", false) }
+        experiment.mergeSelection()
+        check("wide gap refused", experiment.scene.parts.count == 3 && (experiment.error ?? "").contains("10.00 mm away"))
+        experiment.shapeMode = false
         experiment.error = nil
         return checks
     }

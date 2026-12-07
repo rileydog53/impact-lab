@@ -36,6 +36,7 @@ struct AssemblyLab: View {
     @State private var confirmLongRun: RunCostEstimate?
     @State private var showStart = true
     @State private var startChoice: StartExample?
+    @State private var addByNumbers = false
 
     private struct Replacement {
         let scene: AssemblyScene
@@ -51,9 +52,12 @@ struct AssemblyLab: View {
             header
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
-                    AssemblyCanvas(experiment: experiment, field: field, showMesh: showMesh, smooth: smoothFields,
-                                   showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails, limit: fieldLimit)
-                        .frame(minHeight: 250, maxHeight: .infinity)
+                    HStack(alignment: .top, spacing: 10) {
+                        BuildPalette(experiment: experiment)
+                        AssemblyCanvas(experiment: experiment, field: field, showMesh: showMesh, smooth: smoothFields,
+                                       showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails, limit: fieldLimit)
+                            .frame(minHeight: 250, maxHeight: .infinity)
+                    }
                     indicators
                     trace
                     if experiment.frames.count > 1 { timeline; stepStrip }
@@ -91,6 +95,10 @@ struct AssemblyLab: View {
         }
         .sheet(isPresented: $showMeshReport) { meshReport }
         .sheet(isPresented: $sceneGuide) { SceneFormatGuide() }
+        .sheet(isPresented: $addByNumbers) { AddByNumbersSheet(experiment: experiment) }
+        // The Build menu (AboutCredits.swift) reaches this window's experiment and the Add by numbers sheet through these.
+        .focusedSceneValue(\.assemblyExperiment, experiment)
+        .focusedSceneValue(\.showAddByNumbers, $addByNumbers)
         .sheet(isPresented: $savedExperiments) { SavedExperimentsSheet { open($0) } }
         .sheet(isPresented: $measurements) {
             ReplayMeasurements(scene: experiment.scene, frames: experiment.frames,
@@ -514,6 +522,7 @@ struct AssemblyLab: View {
             Slider(value: Binding(get: { experiment.displayTime }, set: { experiment.seek(to: $0) }),
                    in: experiment.playbackStart...max(experiment.playbackStart + 1e-12, experiment.playbackDuration)) { Text("Replay time") }
                 .accessibilityValue(replayTime(experiment.displayTime))
+                .hoverHelp(experiment.showingBlend ? AssemblyExperiment.blendNote : "Drag to move through the recorded run.")
             Button("Next Frame", systemImage: "forward.frame.fill") { experiment.stepFrame(by: 1) }
                 .labelStyle(.iconOnly).disabled(experiment.frameIndex == experiment.playbackFrames.count - 1)
             Text(replayTime(experiment.displayTime)).font(.caption.monospacedDigit()).fixedSize()
@@ -681,7 +690,7 @@ struct AssemblyLab: View {
                         exportMessage = ResultsExportActions.exportParaView(frames: experiment.frames, suggestedName: experiment.title)
                     }
                     Button("Current frame as PNG…") {
-                        exportMessage = ResultsExportActions.savePNG(frame: experiment.frame, field: field, limit: fieldLimit, title: experiment.title)
+                        exportMessage = ResultsExportActions.savePNG(frame: experiment.calculatedFrame, field: field, limit: fieldLimit, title: experiment.title)
                     }
                 }.fixedSize().disabled(experiment.frames.isEmpty)
                 .hoverHelp("Write the calculated results to files. Values are exactly what the solver recorded.")
@@ -731,7 +740,7 @@ struct AssemblyLab: View {
             }
             if !experiment.scene.parts.isEmpty { readout }
             if let index = experiment.selectedIndex,
-               let reading = experiment.frame?.bodies[index].fracture ?? experiment.simulation.fractureReading(index) {
+               let reading = experiment.calculatedFrame?.bodies[index].fracture ?? experiment.simulation.fractureReading(index) {
                 fractureReadout(index, reading)
             }
         }
@@ -830,12 +839,12 @@ struct AssemblyLab: View {
     }
 
     private func fractureReadout(_ index: Int, _ reading: MaterialFractureReading) -> some View {
-        let first = (experiment.frame?.fragments ?? []).first {
+        let first = (experiment.calculatedFrame?.fragments ?? []).first {
             $0.onExposedFace && ($0.parts.x == index || $0.parts.y == index)
         }
         return DisclosureGroup(isExpanded: $showPieces) {
-            let events = (experiment.frame?.fragments ?? []).filter { $0.parts.x == index || $0.parts.y == index }
-            let pieces = experiment.frame?.bodies[index].pieces ?? experiment.simulation.materialPieces(index)
+            let events = (experiment.calculatedFrame?.fragments ?? []).filter { $0.parts.x == index || $0.parts.y == index }
+            let pieces = experiment.calculatedFrame?.bodies[index].pieces ?? experiment.simulation.materialPieces(index)
             ScrollView {
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
                     GridRow {
@@ -878,7 +887,7 @@ struct AssemblyLab: View {
 
     private var readout: some View {
         let s = experiment.simulation
-        let frame = experiment.frame
+        let frame = experiment.calculatedFrame
         let e = frame?.energies ?? s.energies
         let motion = experiment.relativeMotion
         let error = s.initialEnergy > 0 ? 100 * (e.total / s.initialEnergy - 1) : 0

@@ -132,6 +132,12 @@ struct AssemblyEditor: View {
                             Button(primitive.rawValue, systemImage: primitive.icon) { experiment.insertOutline(primitive) }
                         }
                     }
+                    Section("Ready-made (real material and size)") {
+                        ForEach(QuickPart.all) { quick in
+                            Button(quick.name, systemImage: quick.icon) { experiment.insertQuickPart(quick) }
+                                .help(quick.detail)
+                        }
+                    }
                     Section("Structured shapes") {
                         ForEach(WorkshopGeometry.allCases, id: \.self) { geometry in
                             Button(geometry.rawValue, systemImage: geometry.icon) { experiment.insert(geometry) }
@@ -142,6 +148,7 @@ struct AssemblyEditor: View {
                 .disabled(!experiment.canEdit || experiment.scene.parts.count >= AssemblyScene.maximumParts)
                 .hoverHelp("Draw any outline, insert an editable outline shape, or insert one of the structured shapes. More than \(AssemblyScene.advisoryParts) bodies is allowed; the run-cost estimate shows what it costs.")
             }
+            if experiment.shapeMode { ShapeModeBar(experiment: experiment) }
             ForEach(experiment.displayIndices, id: \.self) { index in
                 let part = experiment.scene.parts[index]
                 let icon = switch part.shape {
@@ -153,7 +160,7 @@ struct AssemblyEditor: View {
                 row(part.name + (part.support == nil ? "" : part.support == .fixed ? " · fixed" : " · clamped")
                     + (part.refinement == nil ? "" : " · own mesh"), tag: experiment.scene.fractureStatus(of: part), icon: icon, color: assemblyColor(index),
                     selected: experiment.selectedParts.contains(part.id)) {
-                    experiment.select(part.id, adding: multiSelect || (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false))
+                    experiment.select(part.id, adding: multiSelect || experiment.shapeMode || (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false))
                 }
                 .hoverHelp((part.refinement == nil ? part.name : "\(part.name) uses its own mesh (\(part.refinement!.label)) instead of the assembly mesh.")
                       + "\n" + { if case let .unavailable(reason) = part.fractureStatus { return "Fracture not available: " + reason }
@@ -175,6 +182,7 @@ struct AssemblyEditor: View {
                 if !experiment.scene.parts.isEmpty {
                     Toggle("Multi-select", isOn: $multiSelect).toggleStyle(.checkbox)
                         .hoverHelp("Add or remove bodies from the selection. You can also Shift-click bodies on the canvas.")
+                    ShapeModeToggle(experiment: experiment)
                     Spacer()
                     Menu("Arrange", systemImage: "square.3.layers.3d") {
                         Button("Duplicate Selection") { experiment.duplicateSelection() }
@@ -186,11 +194,11 @@ struct AssemblyEditor: View {
                             Button("Cut \(pair.tool.name) out of \(pair.target.name)") {
                                 experiment.cut(target: pair.target.id, tool: pair.tool.id)
                             }
-                            Button("Join \(pair.tool.name) into \(pair.target.name)") {
-                                experiment.join(target: pair.target.id, with: pair.tool.id)
+                            Button("Merge \(pair.tool.name) into \(pair.target.name)") {
+                                experiment.mergeSelection()
                             }
                         } else {
-                            Button("Cut or Join (select two bodies)") {}.disabled(true)
+                            Button("Cut or Merge (select two bodies)") {}.disabled(true)
                         }
                         Divider()
                         Button("Group Selection") { experiment.groupSelection() }
