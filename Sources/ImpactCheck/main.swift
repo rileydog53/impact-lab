@@ -422,6 +422,10 @@ if CommandLine.arguments.dropFirst().contains("--vessel-variants") {
     try vesselVariantsDiag()
     exit(EXIT_SUCCESS)
 }
+if CommandLine.arguments.dropFirst().contains("--pipe-fill") {
+    try pipeFillDiag()
+    exit(EXIT_SUCCESS)
+}
 if CommandLine.arguments.dropFirst().contains("--vessel-gap") {
     try vesselGapDiag()
     exit(EXIT_SUCCESS)

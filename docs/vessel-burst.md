@@ -48,3 +48,7 @@ Breach time and pressure settle between 1.0 and 0.7 mm (about 1% and 2% change);
 ## Steel pipe ramp (2026-12-07)
 
 The tank example's gas-energy ramp is now 600 µs (was 60 µs): the real test was a slow fill, and the ramp is the biggest lever on the breach pressure (108 → 70 MPa at 1.2 mm; measured 66.5). Still a guess; see research/validation-cases/PIPE_GAP.md. The mesh refinement trend above was recorded with the old ramp.
+
+## Steel pipe fill (2026-12-07, PIPE_FILL.md)
+
+The tank example now starts its gas at 20 MPa (was 50) and adds energy at a nominal 0.1 MPa/µs (2.4 ms ramp; was 600 µs from 50 MPa). The real pipe was filled with water to burst in about three minutes, and its twin, filled in half-hour steps, burst within 0.1 MPa of it, so the real burst does not depend on fill speed. The 50 MPa step yielded the wall at once, and the 600 µs ramp tore the wall after the pressure had already peaked. With the new fill, halving the rate twice more moves the breach by about 1 MPa. Breach at 1.2 mm: 71.1 MPa at 867 µs (uniform gas), 70.7 MPa with flowing gas; measured 66.5 MPa. The refinement trend table above was recorded with the old 60 µs ramp; see research/validation-cases/PIPE_FILL.md for the current mesh trend.
