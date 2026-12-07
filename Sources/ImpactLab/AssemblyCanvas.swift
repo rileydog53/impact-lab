@@ -526,7 +526,7 @@ struct AssemblyCanvas: View {
                   }) {
             drag = .linkAnchor(link, second: end)
             anchorPreview = link
-        } else if additive, let id = part(at: world) {
+        } else if additive || picksForMerge(at: world), let id = part(at: world) {
             experiment.select(id, adding: true)
         } else if experiment.canEdit, experiment.selectedParts.count == 1,
                   let part = selectedPart, handlesAreVisible(for: part, projection: projection),
@@ -637,6 +637,12 @@ struct AssemblyCanvas: View {
         default:
             break
         }
+    }
+
+    /// In Shape mode a plain click on a body that is not picked yet adds it; a picked body drags the whole set.
+    private func picksForMerge(at world: Point) -> Bool {
+        guard experiment.shapeMode, experiment.canEdit, let id = part(at: world) else { return false }
+        return !experiment.selectedParts.contains(id)
     }
 
     private func cancelDrag() {

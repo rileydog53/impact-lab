@@ -125,6 +125,7 @@ struct AssemblyEditor: View {
             HStack {
                 Text("Components").font(.headline)
                 Spacer()
+                ShapeModeToggle(experiment: experiment)
                 Menu("Add Body", systemImage: "plus") {
                     Button("Draw Outline…", systemImage: "pencil.and.outline") { experiment.beginOutlineDrawing() }
                     Section("Outline shapes (editable points, general mesh)") {
@@ -142,6 +143,7 @@ struct AssemblyEditor: View {
                 .disabled(!experiment.canEdit || experiment.scene.parts.count >= AssemblyScene.maximumParts)
                 .hoverHelp("Draw any outline, insert an editable outline shape, or insert one of the structured shapes. More than \(AssemblyScene.advisoryParts) bodies is allowed; the run-cost estimate shows what it costs.")
             }
+            if experiment.shapeMode { ShapeModeBar(experiment: experiment) }
             ForEach(experiment.displayIndices, id: \.self) { index in
                 let part = experiment.scene.parts[index]
                 let icon = switch part.shape {
@@ -153,7 +155,7 @@ struct AssemblyEditor: View {
                 row(part.name + (part.support == nil ? "" : part.support == .fixed ? " · fixed" : " · clamped")
                     + (part.refinement == nil ? "" : " · own mesh"), tag: experiment.scene.fractureStatus(of: part), icon: icon, color: assemblyColor(index),
                     selected: experiment.selectedParts.contains(part.id)) {
-                    experiment.select(part.id, adding: multiSelect || (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false))
+                    experiment.select(part.id, adding: multiSelect || experiment.shapeMode || (NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false))
                 }
                 .hoverHelp((part.refinement == nil ? part.name : "\(part.name) uses its own mesh (\(part.refinement!.label)) instead of the assembly mesh.")
                       + "\n" + { if case let .unavailable(reason) = part.fractureStatus { return "Fracture not available: " + reason }
@@ -186,11 +188,11 @@ struct AssemblyEditor: View {
                             Button("Cut \(pair.tool.name) out of \(pair.target.name)") {
                                 experiment.cut(target: pair.target.id, tool: pair.tool.id)
                             }
-                            Button("Join \(pair.tool.name) into \(pair.target.name)") {
-                                experiment.join(target: pair.target.id, with: pair.tool.id)
+                            Button("Merge \(pair.tool.name) into \(pair.target.name)") {
+                                experiment.mergeSelection()
                             }
                         } else {
-                            Button("Cut or Join (select two bodies)") {}.disabled(true)
+                            Button("Cut or Merge (select two bodies)") {}.disabled(true)
                         }
                         Divider()
                         Button("Group Selection") { experiment.groupSelection() }
