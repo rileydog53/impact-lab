@@ -81,7 +81,9 @@ func gasFlowCheck(quick: Bool, only: String?) throws {
     let examples: [VesselExample] = [.tankBurst, .canBurst, .blockSplit, .airBumper, .gasActuator]
     for example in examples where only == nil || only == "\(example)" {
         let timeout = quick ? 120.0 : 1800.0
-        let lumped = run(try example.scene(), timeout: timeout)
+        var uniform = try example.scene()
+        uniform.parts[0].gasPocket!.flow = nil   // the air bumper and gas actuator ship with flowing gas
+        let lumped = run(uniform, timeout: timeout)
         var scene = try example.scene()
         scene.parts[0].gasPocket!.flow = GasFlow()
         let flow = run(scene, timeout: timeout)
