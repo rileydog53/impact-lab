@@ -14,7 +14,8 @@ One PR. Nothing here was run on a Mac or opened in the app; CI is the only check
 - Cost: the tank takes about 9 to 12 minutes with the flowing gas (about 3x longer than before). The start screen says "several minutes".
 - Diagnostics that reproduce earlier uniform-gas numbers (`--vessel-burst` refinement trend, `--vessel-gap`, pipe fill, tearing mesh trend)
   ask for `documentObject(uniformGas: true)` so their numbers stay comparable. `--real-experiments` now runs the flowing tank and its
-  limit is 1500 s; the recorded lab-comparison numbers in `RealExperimentResults.swift` still belong to the uniform gas and need a Mac re-run.
+  limit is 1500 s. Re-run on the M4 Mac at 528f1a4 (2026-12-07): tank opens at 70.9 MPa, copper Lf/L0 0.666 at 166 m/s; recorded in
+  `RealExperimentResults.swift`.
 
 ## Materials
 All 22 rows of the 2026-12-05 sheet were already loaded (16 materials, 6 energetics; the sheet has not changed since). What was missing:
