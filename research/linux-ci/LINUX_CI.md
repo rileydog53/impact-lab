@@ -7,7 +7,7 @@ target, and runs the two checks below that compare against baselines recorded bi
 whole suite also runs on GitHub-hosted macOS (4 shards), so anything that passes on Linux but would fail on a Mac
 shows up within a day.
 
-**Are the numbers the same?** Not bit for bit. Measured: Linux full run (workflow run 47795527646, commit 0b0637e)
+**Are the numbers the same?** Not bit for bit. Measured: Linux full run (workflow run 47795527646, commit 0b0637e; all 8 shards finished, the run shows "cancelled" only because its summary step was cancelled afterwards)
 against the macOS full run on main (run 47774323867, commit e92c158; main moved only in app files since). Compared
 line by line, using the last 40 lines of every check's log as printed in the job log, with run times ignored.
 
