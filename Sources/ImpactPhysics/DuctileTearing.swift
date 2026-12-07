@@ -105,7 +105,7 @@ package struct DuctileDamage: Equatable, Sendable {
     // Sources and caveats for every set: research/jc-damage/JC_DAMAGE.csv (Dec 2026 pass). "Unchecked" means read from a
     // quoting paper, not the original.
     package static let ofhcCopper = DuctileDamage(d1: 0.54, d2: 4.89, d3: -3.03, d4: 0.014, d5: 1.12,
-        source: "OFHC copper, Johnson and Cook 1985 (D1-D3 via Thissell et al. 2002; D4, D5 unchecked)", isBorrowed: false)
+        source: "OFHC copper, Johnson and Cook 1985 (D1-D5 checked against the original paper, 2026-12-06; D1-D3 also via Thissell et al. 2002)", isBorrowed: false)
     package static let armcoIron = DuctileDamage(d1: -2.20, d2: 5.43, d3: -0.47, d4: 0.016, d5: 0.63,
         source: "Armco iron, Johnson and Cook 1985 (unchecked), borrowed for A36: no A36 set found", isBorrowed: true)
     package static let steel4340 = DuctileDamage(d1: 0.05, d2: 3.44, d3: -2.12, d4: 0.002, d5: 0.61,
