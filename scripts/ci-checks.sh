@@ -74,6 +74,20 @@ elif [ "${CI_TIER:-full}" = quick ]; then
     "linked-chain|ImpactCheck run docs/scene-examples/linked-chain.json --out ci-out/headless/linked-chain --timeout 600"
   )
 fi
+# Platform split (CI_PLATFORM). Every physics check runs on Linux runners except the two that compare against
+# baselines recorded bit for bit on macOS: on Linux their numbers differ in the last digits (different maths library
+# and simd), which those comparisons count as a failure even though every physical criterion still passes.
+# See research/linux-ci/LINUX_CI.md. linux: all but MAC_ONLY. mac-only: just MAC_ONLY. Unset or "all": everything.
+MAC_ONLY=" regression legacy-replay "
+if [ -n "${CI_PLATFORM:-}" ] && [ "${CI_PLATFORM}" != all ]; then
+  kept=()
+  for c in "${CHECKS[@]}"; do
+    case "$MAC_ONLY" in *" ${c%%|*} "*) [ "$CI_PLATFORM" = mac-only ] && kept+=("$c");; *) [ "$CI_PLATFORM" = linux ] && kept+=("$c");; esac
+  done
+  CHECKS=("${kept[@]+"${kept[@]}"}")
+  echo "Platform $CI_PLATFORM: ${#CHECKS[@]} checks"
+  [ ${#CHECKS[@]} -eq 0 ] && { echo "Nothing to run here for tier ${CI_TIER:-full}"; exit 0; }
+fi
 # Each check is "id|command"; the id names its log and status file. Refuse duplicate or missing ids.
 dups=$(printf '%s\n' "${CHECKS[@]}" | cut -d'|' -f1 | sort | uniq -d)
 [ -n "$dups" ] && { echo "Duplicate check ids: $dups"; exit 1; }
