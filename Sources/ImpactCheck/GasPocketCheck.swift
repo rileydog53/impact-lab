@@ -164,6 +164,32 @@ func gasPocketCheck(quick: Bool = false) throws {
                      worst, pEnd, U / (n * cv), 100 * n / n0))
     }
 
+    // 4c. Edge cases of the decay vent (outside review of PR 127, 2026-12-07):
+    //     - a NaN sound-crossing time (an emptied pocket has no temperature) must not turn the gas into NaN;
+    //     - emptying into vacuum must leave no gas behind (exp underflow used to leave the amount untouched);
+    //     - below outside pressure, outside air flows in with room-temperature enthalpy: dn = dU / (cp · 293.15 K).
+    do {
+        var settings = GasPocket()
+        let g = settings.gamma, V = 1e-4, cp = g * GasPocket.gasConstant / (g - 1)
+        let n0 = 0.5 * GasPocket.ambientPressure * V / (GasPocket.gasConstant * 293.15), U0 = 0.5 * GasPocket.ambientPressure * V / (g - 1)
+        let nanTime = GasPocket.decayStep(internalEnergy: U0, amount: n0, volume: V, dt: 1e-7, time: .nan, settings: settings)
+        require(nanTime.internalEnergy == U0 && nanTime.amount == n0, "gas pocket decay vent: a NaN crossing time changed the gas")
+        settings.outsidePressure = 0
+        let empty = GasPocket.decayStep(internalEnergy: U0, amount: n0, volume: V, dt: 1e-4, time: 1e-7, settings: settings)
+        require(empty.internalEnergy == 0 && empty.amount == 0, "gas pocket decay vent: gas left behind after emptying into vacuum")
+        settings.outsidePressure = GasPocket.ambientPressure
+        var U = U0, n = n0
+        for _ in 0..<2000 {
+            let step = GasPocket.decayStep(internalEnergy: U, amount: n, volume: V, dt: 1e-7, time: 2e-5, settings: settings)
+            U = step.internalEnergy; n = step.amount
+        }
+        let expected = n0 + (U - U0) / (cp * 293.15)
+        let isentropic = n0 * pow(U / U0, 1 / g)
+        require(abs(n / expected - 1) < 1e-9, "gas pocket decay vent: inflow amount off the tank-filling balance")
+        print(String(format: "Gas pocket decay vent edge cases: NaN crossing time leaves the gas alone; vacuum empties fully; half-atmosphere pocket refills to %.0f Pa with outside air, amount x%.3f (the old isentrope formula gave x%.3f).",
+                     (g - 1) * U / V, n / n0, isentropic / n0))
+    }
+
     if quick { print("Gas pocket quick checks passed (crack-loading block split runs only in the full suite)."); return }
     // 5. Gas pushing on crack faces (experimental, off by default): block split with crack loading on and off. Ledger must close in both; the
     //    difference is reported, not asserted (feedback between pressure and cracking is the risk to watch).
