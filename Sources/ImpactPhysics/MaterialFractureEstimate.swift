@@ -94,7 +94,7 @@ extension MaterialProfile {
                let strength = Double(record["Ultimate Strength (MPa)"] ?? record["Yield Strength (MPa)"] ?? "") {
                 return .available(strength: strength * 1e6, energy: Self.energyRelease(toughness: k * 1e6, material: material),
                                   source: FractureEstimateSource(
-                                      citation: "Toughness \(k) MPa√m and tensile strength \(strength) MPa as given in Joseph's materials sheet (snapshot \(Self.sheetSnapshotDate); \(record["Provenance Classification"] ?? "representative")); G = K²(1−ν²)/E.",
+                                      citation: "Toughness \(k) MPa√m and tensile strength \(strength) MPa from the project materials sheet (snapshot \(Self.sheetSnapshotDate); \(record["Provenance Classification"] ?? "representative")); G = K²(1−ν²)/E.",
                                       url: provenance.source.absoluteString,
                                       caution: "Representative value from the sheet; real toughness varies with heat, orientation and thickness."))
             }

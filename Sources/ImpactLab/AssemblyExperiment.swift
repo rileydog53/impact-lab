@@ -74,7 +74,7 @@ struct AssemblyComparison {
     @ObservationIgnored private var runEstimate: RunCostEstimate?
     /// Recent (wall seconds, simulated seconds) progress points of the running calculation, for the time-left
     /// estimate. Reporting only: nothing in the calculation reads it.
-    @ObservationIgnored private(set) var progressTrail: [(elapsed: Double, time: Double)] = []
+    @ObservationIgnored private(set) var progressTrail: [(elapsed: Double, time: Double, steps: Int)] = []
     /// How far back the time-left estimate looks: long enough to smooth out single slow steps, short enough to
     /// follow a run that slows down once bodies touch or start cracking.
     static let recentWindow = 15.0
@@ -552,7 +552,7 @@ struct AssemblyComparison {
         Task { [weak self] in
             for await update in updates {
                 guard let self, solveID == id else { return }
-                progressTrail.append((update.elapsed, update.time))
+                progressTrail.append((update.elapsed, update.time, update.work.steps))
                 if let first = progressTrail.first, update.elapsed - first.elapsed > 2 * Self.recentWindow {
                     progressTrail.removeAll { update.elapsed - $0.elapsed > Self.recentWindow }
                 }
@@ -595,6 +595,14 @@ struct AssemblyComparison {
             rate = (run.time - first.time) / (run.elapsed - first.elapsed)
         }
         return max(0, run.duration - run.time) / rate
+    }
+
+    /// Wall microseconds per step over roughly the last five seconds of computing. Reporting only. Nil until enough
+    /// steps have gone by to say.
+    func recentMicrosecondsPerStep(_ run: AssemblyComputation, window: Double = 5) -> Double? {
+        guard let first = progressTrail.first(where: { run.elapsed - $0.elapsed <= window }),
+              run.elapsed - first.elapsed >= 1, run.work.steps > first.steps else { return nil }
+        return (run.elapsed - first.elapsed) * 1e6 / Double(run.work.steps - first.steps)
     }
 
     func cancelCalculation() {

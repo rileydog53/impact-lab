@@ -119,6 +119,18 @@ public struct RunCostEstimate: Sendable {
         return String(format: "about %.1f h", seconds / 3600)
     }
 
+    /// A plain range around a best guess, for example "about 8 to 32 min (best guess about 16 min)". `spread` is the
+    /// factor either way: the pre-run estimate is good to about 2, the live one to about 1.5.
+    public static func range(_ seconds: Double, spread: Double = 2) -> String {
+        guard seconds >= 10 else { return duration(seconds) }
+        func short(_ value: Double) -> String {
+            if value < 90 { return String(format: "%.0f s", value) }
+            if value < 5400 { return String(format: "%.0f min", value / 60) }
+            return String(format: "%.1f h", value / 3600)
+        }
+        return "\(short(seconds / spread)) to \(short(seconds * spread)) (best guess \(duration(seconds)))"
+    }
+
     public var laneNote: String {
         if parallel { return "Two CPU lanes (each carries at least \(AssemblySimulation.parallelThreshold.formatted()) element-weight)." }
         return "One CPU lane: two-lane dispatch needs at least \(AssemblySimulation.parallelThreshold.formatted()) element-weight on the lighter lane, and this assembly has \(lanes.lighter.formatted()) (bodies are split whole between lanes)."

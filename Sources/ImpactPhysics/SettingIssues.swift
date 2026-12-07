@@ -83,6 +83,41 @@ extension AssemblyScene {
                 found.append(SettingIssue(owner: name, setting: "combination of settings", value: "not allowed", allowed: conflict))
             }
         }
+        if found.isEmpty { found += otherIssues() }
+        return found
+    }
+
+    /// The reasons a scene can fail validation that no single number range explains. Used only when the range checks
+    /// above found nothing, so the message can still name where to look instead of saying "outside the supported ranges".
+    private func otherIssues() -> [SettingIssue] {
+        var found: [SettingIssue] = []
+        let ids = Set(parts.map(\.id))
+        func add(_ owner: String, _ setting: String, _ value: String, _ allowed: String) {
+            found.append(SettingIssue(owner: owner, setting: setting, value: value, allowed: allowed))
+        }
+        if assemblyVersion != 1 { add("Assembly", "file version", "\(assemblyVersion)", "1") }
+        if ids.count != parts.count { add("Assembly", "body identities", "two bodies share one", "every body needs its own (duplicate the file's bodies again)") }
+        if !parts.isEmpty, !parts.contains(where: { $0.support?.isFixture != true }) {
+            add("Assembly", "free bodies", "every body is a fixed support", "at least one body that can move")
+        }
+        if let monitor, !ids.contains(monitor) { add("Assembly", "measured body", "a body that was deleted", "an existing body") }
+        if let relativeTo, !ids.contains(relativeTo) || relativeTo == (monitor ?? parts.first?.id) {
+            add("Assembly", "measure relative to", "a deleted body or the measured body itself", "a different, existing body")
+        }
+        if let gauges {
+            if gauges.count > AssemblyGauge.limit { add("Assembly", "number of gauges", "\(gauges.count)", "up to \(AssemblyGauge.limit)") }
+            if Set(gauges.map(\.id)).count != gauges.count || !gauges.allSatisfy({ $0.isValid && ids.contains($0.body) }) {
+                add("Assembly", "gauges", "one sits outside its body or is incomplete", "inside an existing body")
+            }
+        }
+        if bulkViscosity?.isValid == false { add("Assembly", "shock smoothing", "outside its range", "the values in Simulation settings") }
+        for (index, connection) in connections.enumerated()
+        where !connection.isValid || !ids.contains(connection.first) || !ids.contains(connection.second) {
+            add("Connection \(index + 1)", "ends and strength", "one end or value is not usable", "both ends on existing bodies, strength within range")
+        }
+        for part in parts where !part.isValid(resolution: part.refinement ?? resolution) {
+            add(part.name.isEmpty ? "A body" : part.name, "one of its settings", "outside its allowed range", "open the body and check its mesh, gas, support and fracture settings")
+        }
         return found
     }
 

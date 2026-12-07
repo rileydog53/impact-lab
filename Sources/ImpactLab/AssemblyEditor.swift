@@ -385,7 +385,7 @@ struct AssemblyEditor: View {
                     .hoverHelp("Mass \(String(format: "%.3g", mass)) kg per metre of depth. Momentum (\(String(format: "%.3g", mass * part.velocity.x)), \(String(format: "%.3g", mass * part.velocity.y))) N·s/m. The angle is measured counter-clockwise from rightward. Speeds are limited to 1000 m/s, with notes above 150 because the app has no heating; see the ⓘ.")
             }
             supportEditor(part)
-            DisclosureGroup("Mesh", isExpanded: $meshSettings) {
+            DisclosureGroup("Mesh (this body only)", isExpanded: $meshSettings) {
                 Picker("Body mesh", selection: Binding(get: { part.refinement }, set: { level in
                     experiment.updatePart(part.id) { $0.refinement = level }
                 })) {
@@ -523,15 +523,15 @@ struct AssemblyEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 7) {
                 GridRow {
-                    numeric("Stiffness (GPa)", value: material.young, range: ImpactPhysics.Material.assemblyYoungRange, scale: 1e-9) { value in
+                    numeric("Stiffness · Young's modulus (GPa)", value: material.young, range: ImpactPhysics.Material.assemblyYoungRange, scale: 1e-9) { value in
                         var next = material; next.young = value; set(next)
                     }
-                    numeric("Weight per size (kg/m³)", value: material.density, range: ImpactPhysics.Material.assemblyDensityRange, scale: 1) { value in
+                    numeric("Weight per size · density (kg/m³)", value: material.density, range: ImpactPhysics.Material.assemblyDensityRange, scale: 1) { value in
                         var next = material; next.density = value; set(next)
                     }
                 }
                 GridRow {
-                    numeric("Squish sideways", value: material.poisson, range: ImpactPhysics.Material.assemblyPoissonRange, scale: 1) { value in
+                    numeric("Squish sideways · Poisson's ratio", value: material.poisson, range: ImpactPhysics.Material.assemblyPoissonRange, scale: 1) { value in
                         var next = material; next.poisson = value; set(next)
                     }
                 }
@@ -547,10 +547,10 @@ struct AssemblyEditor: View {
         let points = Self.typedFlow(plasticity, young: young)
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                numeric("Bends for good at (MPa)", value: points.yield, range: 0.001e6...20_000e6, scale: 1e-6) { value in
+                numeric("Bends for good at · yield strength (MPa)", value: points.yield, range: 0.001e6...20_000e6, scale: 1e-6) { value in
                     set(Self.flowPlasticity(yield: value, later: max(value, points.later)))
                 }
-                numeric("Takes after a big bend (MPa)", value: points.later, range: 0.001e6...20_000e6, scale: 1e-6) { value in
+                numeric("Takes after a big bend · flow stress (MPa)", value: points.later, range: 0.001e6...20_000e6, scale: 1e-6) { value in
                     set(Self.flowPlasticity(yield: points.yield, later: max(points.yield, value)))
                 }
             }
@@ -669,11 +669,11 @@ struct AssemblyEditor: View {
                 // Strength is shown and entered in real units (MPa = 10⁶ Pa). Legacy scenes
                 // show their fraction-of-E strength converted; the saved value only changes
                 // when the user types a new strength.
-                numeric("Crack starts at (MPa)", value: fracture.resolvedStrength(young: young),
+                numeric("Crack starts at · tensile strength (MPa)", value: fracture.resolvedStrength(young: young),
                         range: MaterialFractureSettings.absoluteStrengthRange, scale: 1e-6) { value in
                     experiment.updatePart(part.id) { $0.fracture?.strength = value }
                 }
-                numeric("Crack resistance (J/m²)", value: fracture.energy,
+                numeric("Crack resistance · fracture energy (J/m²)", value: fracture.energy,
                         range: MaterialFractureSettings.absoluteEnergyRange, scale: 1) { value in
                     experiment.updatePart(part.id) {
                         // Writing the strength in pascals lifts the old 50 J/m² cap; the same strength replays identically.
@@ -753,6 +753,20 @@ struct AssemblyEditor: View {
                 .controlSize(.small)
                 Text("Drag points on the canvas, add a point from an edge's small circle, Option-click to delete. Cut and Join (Arrange menu, two bodies selected) make notches, holes and combined shapes. Coordinates are in mm in the body's own frame, measured from its centre.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if !outline.holes.isEmpty {
+                    Toggle("Sealed gas pocket in the first hole", isOn: Binding(get: { part.gasPocket?.enabled == true }, set: { on in
+                        experiment.updatePart(part.id, action: on ? "Add Gas Pocket" : "Remove Gas Pocket") { $0.gasPocket = on ? GasPocket() : nil }
+                    }))
+                    .toggleStyle(.checkbox).disabled(!experiment.canEdit)
+                    .hoverHelp("Fills the first hole with sealed air at room pressure. Squeezing or heating the body changes the pressure, and the pressure pushes back on the wall. Needs a free (not fixed) body. Fills that release energy are set in a scene file for now.")
+                    if part.gasPocket?.enabled == true {
+                        Text("Air at 1 atmosphere, sealed. Gas options are under Simulation settings, Experimental.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
+                    Text("To add a sealed gas pocket, cut a hole in this body first (Cut in the Arrange menu), then tick the gas pocket box here.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 DisclosureGroup("Points (mm)", isExpanded: $outlinePoints) {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(outline.region.rings.enumerated()), id: \.offset) { r, ring in
@@ -1001,14 +1015,14 @@ struct AssemblyEditor: View {
             }
             if let settings {
                 HStack {
-                    numeric(isGlue ? "Glue lets go at (MPa)" : "Crack starts at (MPa)", value: settings.resolvedStrength(young: young),
+                    numeric(isGlue ? "Glue lets go at · bond strength (MPa)" : "Crack starts at · tensile strength (MPa)", value: settings.resolvedStrength(young: young),
                             range: MaterialFractureSettings.absoluteStrengthRange, scale: 1e-6) { value in
                         var next = settings
                         next.strength = value
                         next.energySource = nil
                         set(next)
                     }
-                    numeric(isGlue ? "Glue peel resistance (J/m²)" : "Crack resistance (J/m²)", value: settings.energy,
+                    numeric(isGlue ? "Glue peel resistance · bond fracture energy (J/m²)" : "Crack resistance · fracture energy (J/m²)", value: settings.energy,
                             range: MaterialFractureSettings.absoluteEnergyRange, scale: 1) { value in
                         var next = settings
                         next.strength = settings.resolvedStrength(young: young)
@@ -1178,6 +1192,8 @@ struct AssemblyEditor: View {
                 })) {
                     ForEach(AssemblyScene.Resolution.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.disabled(!experiment.canEdit).settingInfo("Assembly mesh")
+                Text("This is the mesh for every body that does not set its own. Pick a body to give it its own mesh.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if experiment.scene.parts.contains(where: { $0.refinement != nil }) {
                     Button("Reset All Body Mesh Overrides") {
                         experiment.edit("Reset Mesh Overrides") { scene in
@@ -1187,7 +1203,7 @@ struct AssemblyEditor: View {
                     Text("\(experiment.scene.parts.filter { $0.refinement != nil }.count) bodies use their own mesh and ignore the assembly mesh.")
                         .font(.caption).foregroundStyle(assemblyAmber)
                 }
-                Text("\(experiment.elementCount) triangles · each calculation step covers \(experiment.simulation.dt * 1e6, specifier: "%.3g") µs (time step)")
+                Text("\(experiment.elementCount) triangles · each calculation step covers \(TimestepDiagnosis.format(experiment.simulation.dt)) (time step)")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 Text(experiment.simulation.timestep.explanation)
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -1471,7 +1487,7 @@ struct AssemblyNumberField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(.secondary).settingInfo(label)
+            Text(label).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).settingInfo(label)
             TextField(label, value: Binding(get: { value * scale }, set: { typed in
                 guard typed.isFinite else { return }
                 let used = min(range.upperBound, max(range.lowerBound, typed / scale))

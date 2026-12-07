@@ -1,7 +1,7 @@
 import ImpactPhysics
 import SwiftUI
 
-/// The "pick an example, press Fire" start screen. Each card is named by the job it does; the ready-made scene behind
+/// The "pick an example, press Launch" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
     case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, airBumper, gasActuator, spacedPlates, wearLiner, iceBreakup, leadPad, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
@@ -144,8 +144,8 @@ struct StartScreen: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Pick an example, then press Fire").font(.title2.weight(.semibold))
-            // The cards scroll, so the title and the Fire button stay on screen however many examples there are.
+            Text("Pick an example, then press Launch").font(.title2.weight(.semibold))
+            // The cards scroll, so the title and the Launch button stay on screen however many examples there are.
             ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10)], spacing: 10) {
                 ForEach(StartExample.allCases) { example in
@@ -177,7 +177,7 @@ struct StartScreen: View {
             }
             HStack(spacing: 14) {
                 Button(action: fire) {
-                    Label("Fire", systemImage: "play.fill").font(.title3.weight(.bold)).padding(.horizontal, 22).padding(.vertical, 4)
+                    Label("Launch", systemImage: "play.fill").font(.title3.weight(.bold)).padding(.horizontal, 22).padding(.vertical, 4)
                 }
                 .buttonStyle(.borderedProminent).tint(assemblyAmber).disabled(chosen == nil)
                 Button("Open the workshop instead", action: skip).buttonStyle(.link)
