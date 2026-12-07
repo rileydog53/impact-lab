@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       mac:
-        description: Run on Joseph's Mac runner (testing)
+        description: Run the macOS build on Joseph's Macs (testing)
+        type: boolean
+        default: false
+      mac_full:
+        description: Also run the whole suite on macOS (the nightly cross-check)
         type: boolean
         default: false
   push:
@@ -152,7 +156,7 @@ jobs:
   mac-nightly:
     name: nightly macOS full suite shard ${{ matrix.shard }}
     needs: where
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || inputs.mac_full == true
     strategy:
       fail-fast: false
       matrix:
