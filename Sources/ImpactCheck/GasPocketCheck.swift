@@ -190,6 +190,27 @@ func gasPocketCheck(quick: Bool = false) throws {
                      (g - 1) * U / V, n / n0, isentropic / n0))
     }
 
+    // 4d. Breakthrough test (outside review, 2026-12-07): fully opened crack faces that run from the pocket wall to the
+    //     outside must count as a breach the moment the chain is complete, whichever end of each face is listed first.
+    //     Before the fix the default timed vent missed a single wall-to-outside face, and any chain whose last join ended
+    //     on the outside, until a later face happened to join it again. Wall nodes 1-3, outside nodes 10-12.
+    do {
+        let wall: Set<Int> = [1, 2, 3], outside: Set<Int> = [10, 11, 12]
+        let cases: [(String, [(Int, Int)], Bool)] = [
+            ("one face, wall first", [(1, 10)], true), ("one face, outside first", [(10, 1)], true),
+            ("two faces through an inside node", [(1, 5), (5, 10)], true), ("same, listed outside in", [(10, 5), (5, 1)], true),
+            ("mixed directions", [(5, 1), (10, 5)], true), ("three faces", [(2, 6), (7, 11), (6, 7)], true),
+            ("crack from the wall that stops inside", [(1, 5), (5, 6)], false),
+            ("crack from the outside that stops inside", [(10, 5), (5, 6)], false),
+            ("two cracks that never meet", [(1, 5), (6, 10)], false), ("along the wall only", [(1, 2), (2, 3)], false),
+            ("along the outside only", [(10, 11)], false), ("no faces", [], false)]
+        for (name, pairs, expected) in cases {
+            require(GasPocket.chainJoins(pairs, from: wall, to: outside) == expected,
+                    "gas pocket breakthrough test: \(name) gave \(!expected) (expected \(expected))")
+        }
+        print("Gas pocket breakthrough test: \(cases.count) crack layouts (single wall-to-outside face in both orders, chains, dead ends) give the right answer.")
+    }
+
     if quick { print("Gas pocket quick checks passed (crack-loading block split runs only in the full suite)."); return }
     // 5. Gas pushing on crack faces (experimental, off by default): block split with crack loading on and off. Ledger must close in both; the
     //    difference is reported, not asserted (feedback between pressure and cracking is the risk to watch).
