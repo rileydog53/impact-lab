@@ -51,9 +51,12 @@ struct AssemblyLab: View {
             header
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
-                    AssemblyCanvas(experiment: experiment, field: field, showMesh: showMesh, smooth: smoothFields,
-                                   showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails, limit: fieldLimit)
-                        .frame(minHeight: 250, maxHeight: .infinity)
+                    HStack(alignment: .top, spacing: 10) {
+                        BuildPalette(experiment: experiment)
+                        AssemblyCanvas(experiment: experiment, field: field, showMesh: showMesh, smooth: smoothFields,
+                                       showInitial: showInitial, showVelocity: showVelocity, showPieceTints: showPieceTints, showTrails: showTrails, limit: fieldLimit)
+                            .frame(minHeight: 250, maxHeight: .infinity)
+                    }
                     indicators
                     trace
                     if experiment.frames.count > 1 { timeline; stepStrip }
