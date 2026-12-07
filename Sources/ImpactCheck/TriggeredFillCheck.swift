@@ -75,8 +75,10 @@ func triggeredFillCheck() throws {
         return (s.gasPocketReading(0)!, startSeen, before, worst, hottest, s.energies.pocketReleased)
     }
     let propellant = PocketFill(id: "nitrocellulose-propellant")!
-    func fillRelease(_ trigger: String, _ value: Double, duration: Double = 2e-5) -> [String: Any] {
-        ["fill": propellant.record.id, "fillFraction": 0.05, "trigger": trigger, "triggerValue": value, "duration": duration]
+    /// The soft rubber block cannot take a real charge (it inverts), so the squeezed runs use a tiny share of the hole; the
+    /// aluminium flowing-gas run uses 5%.
+    func fillRelease(_ trigger: String, _ value: Double, share: Double = 2e-4, duration: Double = 2e-5) -> [String: Any] {
+        ["fill": propellant.record.id, "fillFraction": share, "trigger": trigger, "triggerValue": value, "duration": duration]
     }
 
     // The squeeze with air only gives the hottest the gas gets.
@@ -88,7 +90,7 @@ func triggeredFillCheck() throws {
     require(hot.end.releaseStart != nil, "triggered fills: heat trigger never started in a squeeze that warmed the gas to \(air.hottest) K")
     require((hot.tempBefore ?? 0) < 296, "triggered fills: heat trigger started while the gas was only \(hot.tempBefore ?? 0) K")
     require(hot.end.releaseStart! > 0, "triggered fills: heat trigger started at once, before any warming")
-    let full = propellant.energyPerKilogram! * propellant.density! * 0.05 * hot.end.startVolume
+    let full = propellant.energyPerKilogram! * propellant.density! * 2e-4 * hot.end.startVolume
     require(abs(hot.end.released / full - 1) < 1e-6, "triggered fills: heat release gave \(hot.end.released) J/m of \(full)")
     require(hot.ledger < 0.01, "triggered fills: heat trigger ledger off by \(100 * hot.ledger)%")
     let never = try run(try scene(material: soft, pocket: ["release": fillRelease("temperature", air.hottest + 500)], grip: true, duration: 0.004))
@@ -109,7 +111,7 @@ func triggeredFillCheck() throws {
                  1e3 * low.end.releaseStart!, mid.end.releaseStart.map { String(format: "at %.3f ms", 1e3 * $0) } ?? "never started", max(low.ledger, mid.ledger, huge.ledger)))
 
     // 4. Flowing gas: a heat threshold below the starting gas temperature starts the release at once and books the full energy.
-    var flowPocket: [String: Any] = ["release": fillRelease("temperature", 250), "flow": [String: Any]()]
+    var flowPocket: [String: Any] = ["release": fillRelease("temperature", 250, share: 0.05), "flow": [String: Any]()]
     flowPocket["pressure"] = 101_325
     let flow = try run(try scene(material: metal, pocket: flowPocket, grip: false, duration: 1e-4))
     require(flow.end.releaseStart != nil && flow.end.isFlowModel, "triggered fills: flowing-gas heat trigger did not start")
