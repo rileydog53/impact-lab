@@ -440,6 +440,8 @@ public struct AssemblySimulation: Sendable {
     }
 
     public func fractureReading(_ index: Int) -> MaterialFractureReading? { fractures[index]?.reading }
+    /// Averaging length l_c (m) of averaged-stress cracking for body `index`, nil when the default rule is used.
+    package func averagingLength(_ index: Int) -> Double? { fractures[index]?.averagingLength }
     public func crackFaces(_ index: Int) -> [CrackFace] {
         fractures[index]?.crackFaces(position: steps[index].body.position) ?? []
     }
@@ -536,6 +538,7 @@ public struct AssemblySimulation: Sendable {
         // damage reaches 1. Off, this is exactly the old construction.
         let tearing = scene.ductileTearingOn
         DuctileDamage.softeningOff = !scene.damageSofteningOn
+        AveragedCracking.on = scene.averagedCrackingOn
         func tears(_ part: AssemblyPart) -> Bool {
             tearing && part.plasticity.response == .elastoplastic && part.bondedLayer == nil && part.shape != .round
                 && DuctileDamage.law(for: part.material) != nil && HeatSoftening.law(for: part.material) != nil

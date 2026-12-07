@@ -1311,6 +1311,15 @@ struct AssemblyEditor: View {
                         )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Torn metal losing strength")
                         Text("On by default. Tearing metal weakens before it splits. Checked on the copper plate at four mesh sizes; the number of small pieces still changes with mesh size.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                        Toggle("Cracks spaced by grain size", isOn: Binding(
+                            get: { experiment.scene.averagedCrackingOn },
+                            set: { on in
+                                experiment.edit(on ? "Turn On Cracks Spaced by Grain Size" : "Turn Off Cracks Spaced by Grain Size") { $0.averagedCracking = on ? true : nil }
+                            }
+                        )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Cracks spaced by grain size")
+                        Text("Experimental. Brittle cracks decide from the pull averaged over a few millimetres: fewer crumbs on fine meshes, but results still depend on mesh size. 3 to 5 times slower.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.top, 4)
                 }.font(.callout)
                 if !experiment.scene.parts.isEmpty {
