@@ -65,16 +65,16 @@ func tearingMeshTrend(arguments: [String]) throws {
             stepCount += 1
             if s.time > 2.0e-4, stepCount % 2 == 0 {
                 // Fastest node in any body, for the stop diagnosis below (last 12 samples kept).
-                var fastest = 0.0, at = Point.zero, mass = 0.0, kin = 0.0
+                var fastest = 0.0, at = Point.zero, kin = 0.0
                 for b in 0..<s.bodyCount {
                     let body = s.body(b)
                     for n in body.velocity.indices {
                         let v = simd_length(body.velocity[n])
-                        if v > fastest { fastest = v; at = body.position[n]; mass = body.mass[n] }
+                        if v > fastest { fastest = v; at = body.position[n] }
                     }
                 }
                 kin = s.energies.kinetic
-                trace.append(String(format: "t %.3f µs dt %.4g µs K %.4g fastest node %.4g m/s at (%.2f, %.2f) mm mass %.3g kg/m", 1e6 * s.time, 1e6 * s.dt, kin, fastest, 1e3 * at.x, 1e3 * at.y, mass))
+                trace.append(String(format: "t %.3f µs dt %.4g µs K %.4g fastest node %.4g m/s at (%.2f, %.2f) mm", 1e6 * s.time, 1e6 * s.dt, kin, fastest, 1e3 * at.x, 1e3 * at.y))
                 if trace.count > 12 { trace.removeFirst() }
             }
             let e = s.energies
