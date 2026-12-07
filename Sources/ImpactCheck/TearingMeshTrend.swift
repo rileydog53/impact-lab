@@ -2,7 +2,7 @@ import Foundation
 import ImpactPhysics
 import simd
 
-/// `--tearing-mesh-trend [copper|tank] [legacy] [gf=<J/m2>]`: does ductile tearing settle as the mesh
+/// `--tearing-mesh-trend [copper|tank|punch] [legacy] [gf=<J/m2>]`: does ductile tearing settle as the mesh
 /// is refined? Runs the copper plate (steel ball at 500 m/s) at x4, x5, x6 and x7 and the steel pressure tank at three,
 /// and prints per run: first tear, torn faces, pieces split by mass (large ≥ 5% of the body, fragments 1–5%, slivers
 /// < 1%), tearing energy, hottest element and hottest fragment, energy-ledger error. Then the x4→x5 and x5→x7 changes.
@@ -12,6 +12,9 @@ import simd
 ///   (none)        current app rule: fixed tearing energy G_f per metal on the crack face
 ///   soften[=w]    damage softening trial (off in the app): a one-element crack band softens to w (default 0.5), then
 ///                 the face opens and pays the rest of G_f
+///   shear         shear tearing (off in the app): the crack band also counts flow under shear and mild squeeze, and a
+///                 squeezed torn face slides open past friction (research/shear-tearing/SHEAR_TEARING.md)
+///   punch         run only the app's titanium plate punch, at sizes=a,b,… mm (default 1.1, 0.8, 0.55)
 ///   oneface       add the one-face-per-torn-triangle rule (report step 3.0) to whichever rules are chosen
 ///   nonlocal[=mm] average each element's damage increment over a fixed radius (report step 3.2, default 3 mm)
 ///   gate          with nonlocal: an element takes the average only when its own increment is positive
@@ -44,7 +47,12 @@ func tearingMeshTrend(arguments: [String]) throws {
     if let gf = arguments.first(where: { $0.hasPrefix("gf=") }).flatMap({ Double($0.dropFirst(3)) }) {
         DuctileDamage.tearEnergyOverride = gf
     }
-    let wantCopper = !arguments.contains("tank"), wantTank = !arguments.contains("copper")
+    // Shear tearing (Dec 2026, check-only switch here; the scene flag `shearTearing`): torn metal also softens and
+    // splits under shear and mild squeeze, not only when pulled (research/shear-tearing/SHEAR_TEARING.md).
+    let shear = arguments.contains("shear")
+    if shear { variant += " + shear tearing" }
+    let wantPunch = arguments.contains("punch")
+    let wantCopper = !arguments.contains("tank") && !wantPunch, wantTank = !arguments.contains("copper") && !wantPunch
     print("Tearing mesh trend, rules: \(variant)\(DuctileDamage.tearEnergyOverride.map { String(format: ", G_f overridden to %.0f J/m²", $0) } ?? "")")
 
     struct Row { var label = ""; var firstTear: Double?; var torn = 0; var large = 0; var fragments = 0; var slivers = 0
@@ -53,7 +61,8 @@ func tearingMeshTrend(arguments: [String]) throws {
 
     func run(_ base: AssemblyScene, label: String, timeout: Double) throws -> Row {
         let clock = Date()
-        let scene = tearingTrendScene(base, softening: softening)
+        var scene = tearingTrendScene(base, softening: softening)
+        scene.shearTearing = shear
         var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
         var row = Row(label: label)
         func centre(_ b: Body) -> Point { b.position.reduce(Point.zero, +) / Double(b.position.count) }
@@ -164,6 +173,24 @@ func tearingMeshTrend(arguments: [String]) throws {
             doc["parts"] = parts
             let scene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: doc))
             let r = try run(scene, label: String(format: "%.1f mm", 1000 * size), timeout: 1200)
+            show(r); rows.append(r)
+        }
+        trend(rows)
+    }
+    if wantPunch {
+        print("Titanium plate (4 x 60 mm) punched by a hard steel punch at 300 m/s (the app's plate punch example):")
+        var rows: [Row] = []
+        let sizes = arguments.first(where: { $0.hasPrefix("sizes=") })
+            .map { $0.dropFirst(6).split(separator: ",").compactMap { Double($0) }.map { 1e-3 * $0 } } ?? [0.0011, 0.0008, 0.00055]
+        for size in sizes {
+            var doc = VesselExample.platePunch.documentObject()
+            var parts = doc["parts"] as! [[String: Any]]
+            var outline = parts[0]["outline"] as! [String: Any]
+            outline["meshSize"] = size
+            parts[0]["outline"] = outline
+            doc["parts"] = parts
+            let scene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: doc))
+            let r = try run(scene, label: String(format: "%.2f mm", 1000 * size), timeout: 1200)
             show(r); rows.append(r)
         }
         trend(rows)

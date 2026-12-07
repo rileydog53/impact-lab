@@ -107,6 +107,99 @@ func ductileTearingCheck(quick: Bool) throws {
                      peak / 1e6, last / 1e6, ts.softening, 100 * closure, band, expected))
     }
 
+    // 1d. Shear tearing (off in the app): one copper element sheared with a slight squeeze (triaxiality below 0 but above
+    //     the −1/3 cutoff), 1.8 mm element size. Damage reaches 1 either way (the Johnson-Cook sum already counts this
+    //     state). With the switch off the crack band never opens, as before; with it on the band opens and the stress
+    //     falls to the kept share. Before onset both answers are identical.
+    do {
+        DuctileDamage.softeningOff = false
+        defer { DuctileDamage.softeningOff = true; DuctileDamage.shearTearing = false }
+        let h = 0.0018, squeeze = 0.9998
+        func shear(_ on: Bool) -> (thermal: ThermalPoint, peak: Double, last: Double, gamma: Double, eta: (Double, Double), trace: [Double])? {
+            DuctileDamage.shearTearing = on
+            var hs = J2History(), ts = ThermalPoint(temperature: 294), peak = 0.0, last = 0.0, gamma = 0.0
+            var eta = (Double.infinity, -Double.infinity), trace: [Double] = []
+            while gamma < 40 {
+                gamma += 0.002
+                let x = Point(squeeze, 0), y = Point(gamma, 1), dt = 1e-7
+                guard let r = tearing.update(x: x, y: y, from: hs, thermal: ts, dt: dt, size: h) else { return nil }
+                if r.history.equivalentStrain > hs.equivalentStrain, ts.damage < 1 {
+                    // Independent triaxiality from the returned stress: Kirchhoff τ = P Fᵀ, so tr τ = P·F column by
+                    // column plus τzz = σzz × J (J = det F = the squeeze).
+                    let mean = (simd_dot(r.piolaX, x) + simd_dot(r.piolaY, y) + r.cauchyZZ * squeeze) / 3
+                    let value = mean / r.equivalentStress
+                    eta = (min(eta.0, value), max(eta.1, value))
+                }
+                if ts.damage < 1 { trace.append(r.equivalentStress) }
+                peak = max(peak, r.equivalentStress); last = r.equivalentStress
+                hs = r.history; ts = r.thermal!
+                // Off: go on well past onset (damage 1.5) to show the band stays shut. On: stop once it has opened fully.
+                if on ? ts.softening >= DuctileDamage.maximumSoftening && ts.tearStretch > 0 : ts.damage >= 1.5 { break }
+            }
+            return (ts, peak, last, gamma, eta, trace)
+        }
+        guard let off = shear(false), let on = shear(true) else { require(false, "shear update failed"); return }
+        require(off.thermal.damage >= 1, String(format: "Sheared copper reached only damage %.3f by shear %.1f", off.thermal.damage, off.gamma))
+        require(off.thermal.tearStretch == 0 && off.thermal.softening == 0,
+                "With shear tearing off, a sheared and squeezed element opened its crack band (it must not, as before)")
+        require(on.eta.1 < 0 && on.eta.0 > DuctileDamage.triaxialityCutoff,
+                String(format: "Triaxiality %.3f…%.3f is not between the −1/3 cutoff and 0", on.eta.0, on.eta.1))
+        let common = min(off.trace.count, on.trace.count)
+        require(common > 0 && zip(off.trace.prefix(common), on.trace.prefix(common)).allSatisfy { $0 == $1 },
+                "Shear tearing changed the answer before damage reached 1")
+        require(on.thermal.tearStretch > 0 && on.thermal.softening >= DuctileDamage.maximumSoftening,
+                String(format: "With shear tearing on, the band opened %.3g m and lost %.3f stiffness", on.thermal.tearStretch, on.thermal.softening))
+        require(on.last <= 1.2 * (1 - DuctileDamage.maximumSoftening) * on.peak,
+                String(format: "Sheared torn element still carries %.0f MPa of %.0f MPa peak", on.last / 1e6, on.peak / 1e6))
+        print(String(format: "  1d. Shear tearing, off in the app (h = 1.8 mm, shear with a 0.02%% squeeze, triaxiality %.3f…%.3f): damage reached 1 at shear %.1f; off, the band stays shut (as before); on, identical until onset, then the stress fell from %.0f to %.1f MPa by shear %.1f (stiffness loss %.2f)",
+                     on.eta.0, on.eta.1, off.trace.count == 0 ? 0 : 0.002 * Double(off.trace.count), on.peak / 1e6, on.last / 1e6, on.gamma, on.thermal.softening))
+    }
+
+    // 1e. Shear tearing at a torn triangle's faces: a uniform squeeze p on every side plus a shear p/2 leaves every face
+    //     in compression, and the largest shear-to-squeeze ratio any face can have is 1/√3 (at 15° off the axes; worked
+    //     by hand: (½cos φ)/(1 − ½sin φ) peaks at sin φ = ½). So with the switch off no face opens; with friction 0.8
+    //     (above 1/√3) none opens either; with friction 0.2 faces open, and each one that opened passes Coulomb's test
+    //     |τ| ≥ μ|σn| on its own orientation.
+    do {
+        defer { DuctileDamage.softeningOff = true; DuctileDamage.shearTearing = false }
+        let scene = DuctileTearingScene.copperPlate(speed: 500, resolution: 4)
+        let simulation = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
+        guard let index = scene.parts.indices.first(where: { DuctileDamage.law(for: scene.parts[$0].material) == .ofhcCopper }) else {
+            require(false, "The copper plate scene has no copper part"); return
+        }
+        let body = simulation.body(index), mesh = body.mesh
+        let p = 200e6
+        let load = mesh.elements.map { _ in ElementPiola(Point(-p, 0.5 * p), Point(0.5 * p, -p)) }
+        // One torn triangle near the middle of the plate.
+        let middle = mesh.reference.reduce(Point.zero, +) / Double(mesh.reference.count)
+        func centre(_ i: Int) -> Point { let e = mesh.elements[i]; return (mesh.reference[e.a] + mesh.reference[e.b] + mesh.reference[e.c]) / 3 }
+        let torn = mesh.elements.indices.min { simd_length(centre($0) - middle) < simd_length(centre($1) - middle) }!
+        var damage = Array(repeating: 0.0, count: mesh.elements.count); damage[torn] = 1.2
+        func opened(_ friction: Double?) -> Int {
+            var specimen = MaterialFracture(tearingBody: body, tearEnergy: 1e4, slidingFriction: friction)
+            guard let split = specimen.insert(position: mesh.reference, piola: load, mesh: mesh, damage: damage) else { return 0 }
+            return split.mesh.reference.count - mesh.reference.count
+        }
+        let none = opened(nil), high = opened(0.8), low = opened(0.2)
+        require(none == 0, "With shear tearing off, a squeezed torn triangle opened \(none) new nodes")
+        require(high == 0, "Friction 0.8 is above the largest shear-to-squeeze ratio (1/√3) but faces opened")
+        require(low > 0, "Friction 0.2 is below the shear-to-squeeze ratio of the torn triangle's faces but none opened")
+        // Hand check per face of the torn triangle: which faces should pass at friction 0.2.
+        let e = mesh.elements[torn]
+        var passing = 0
+        for (a, b) in [(e.a, e.b), (e.b, e.c), (e.c, e.a)] {
+            let t = simd_normalize(mesh.reference[b] - mesh.reference[a]), n = Point(t.y, -t.x)
+            let traction = n.x * Point(-p, 0.5 * p) + n.y * Point(0.5 * p, -p)
+            let sn = simd_dot(traction, n), tau = simd_dot(traction, t)
+            require(sn < 0, "A face of the torn triangle was not squeezed")
+            require(abs(tau) / -sn <= 1 / 3.0.squareRoot() + 1e-12, "A face's shear-to-squeeze ratio passed 1/√3")
+            if abs(tau) >= 0.2 * -sn { passing += 1 }
+        }
+        require(passing > 0, "By hand no face of the torn triangle passes Coulomb at friction 0.2")
+        print(String(format: "  1e. Sliding faces (squeeze %.0f MPa, shear %.0f MPa, so every face is squeezed): off, no face opens; friction 0.8 (above the largest ratio 1/√3), none opens; friction 0.2, %d new node(s) where %d of the torn triangle's 3 faces pass Coulomb by hand",
+                     p / 1e6, 0.5 * p / 1e6, low, passing))
+    }
+
     // 1c. Nonlocal damage averaging on plain strips (1 mm and 0.5 mm squares, radius 3 mm): a field that is the same
     //     everywhere stays the same; a straight-line field is kept away from the ends (the bell weight is symmetric);
     //     one damaged element spreads only within the radius, by the same physical distance on both meshes; nothing

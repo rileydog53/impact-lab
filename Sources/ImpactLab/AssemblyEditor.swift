@@ -1311,6 +1311,15 @@ struct AssemblyEditor: View {
                         )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Torn metal losing strength")
                         Text("On by default. Tearing metal weakens before it splits. Checked on the copper plate at four mesh sizes; the number of small pieces still changes with mesh size.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                        Toggle("Metal tears when sheared", isOn: Binding(
+                            get: { experiment.scene.shearTearingOn },
+                            set: { on in
+                                experiment.edit(on ? "Turn On Metal Tearing When Sheared" : "Turn Off Metal Tearing When Sheared") { $0.shearTearing = on ? true : nil }
+                            }
+                        )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Metal tears when sheared")
+                        Text("Experimental, off. Lets torn metal also split where it is sheared or squeezed, not only where it is pulled. On the copper plate and the titanium punch it changes results by a few percent, because both already tear through without it.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.top, 4)
                 }.font(.callout)
                 if !experiment.scene.parts.isEmpty {

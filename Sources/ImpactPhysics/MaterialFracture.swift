@@ -240,6 +240,10 @@ package struct MaterialFracture: Sendable {
     /// Energy per square metre a torn face gives up as it opens (J/m², the material's tearing energy G_f), or nil for
     /// the old guessed opening (½ × traction × `DuctileDamage.tearOpening`).
     package let tearEnergy: Double?
+    /// Shear tearing (off when nil): friction coefficient between the faces of a sliding crack. A torn triangle's face
+    /// under compression opens only when the shear on it is at least this times the squeeze (Coulomb's sliding
+    /// condition); nil keeps every compressed face shut, as before.
+    package let slidingFriction: Double?
 
     mutating func record(_ balance: InsertionBalance) { reading.insertionBalance.accumulate(balance) }
 
@@ -249,18 +253,19 @@ package struct MaterialFracture: Sendable {
 
     /// A body that opens only where ductile damage reaches 1: no stress-based cracking, crack faces only as stiff as
     /// the bulk penalty needs.
-    package init(tearingBody body: Body, tearEnergy: Double? = nil) {
+    package init(tearingBody body: Body, tearEnergy: Double? = nil, slidingFriction: Double? = nil) {
         self.init(body: body, settings: MaterialFractureSettings(), layers: nil, tears: true, ductileOnly: true,
-                  tearEnergy: tearEnergy)
+                  tearEnergy: tearEnergy, slidingFriction: slidingFriction)
     }
 
     package init(body: Body, settings: MaterialFractureSettings, layers: Layers? = nil, tears: Bool = false,
-                 ductileOnly: Bool = false, tearEnergy: Double? = nil) {
+                 ductileOnly: Bool = false, tearEnergy: Double? = nil, slidingFriction: Double? = nil) {
         let mesh = body.mesh
         young = body.material.young
         density = body.material.density
         self.tears = tears
         self.tearEnergy = DuctileDamage.legacyTearEnergy ? nil : tearEnergy
+        self.slidingFriction = tears ? slidingFriction : nil
         let strength = ductileOnly ? .infinity : settings.resolvedStrength(young: young)
         let toughness = settings.energy
         elementMaterials = layers == nil ? nil : body.elementMaterials
@@ -382,10 +387,17 @@ package struct MaterialFracture: Sendable {
             let direction = edge(face.left)
             let tangent = simd_normalize(position[direction.b] - position[direction.a])
             let normal = Point(tangent.y, -tangent.x)
-            let traction = Point(simd_dot(mean, normal), simd_dot(mean, tangent))
+            var traction = Point(simd_dot(mean, normal), simd_dot(mean, tangent))
             // Opening and shear fracture are supported under noncompressive
             // normal traction. Matching-face closure is separately unilateral.
-            guard traction.x >= 0 else { continue }
+            if traction.x < 0 {
+                // Shear tearing (off unless `slidingFriction` is set): a torn triangle's face that is squeezed may
+                // still slide apart when the shear on it beats friction × the squeeze (Coulomb). The new face then
+                // carries only the shear it had and gives it up with the tearing energy; the squeeze goes on being
+                // carried by contact between the two faces, as for any crack that closes again.
+                guard tearing, let friction = slidingFriction, abs(traction.y) >= friction * -traction.x else { continue }
+                traction = Point(0, traction.y)
+            }
             let stressed = simd_length_squared(mean) >= strengthSquared * (1 - 1e-12)
             pending.append((i, traction, stressed ? simd_distance(left, right) / face.strength : 0, !stressed))
         }
