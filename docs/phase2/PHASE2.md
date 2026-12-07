@@ -23,3 +23,21 @@ instead of the class-typical placeholder (`MaterialSheetSoftening.swift`): 4340 
 5083 aluminium, wear plate 500, Inconel 718 (typical value, one paper each). Lead keeps the placeholder (Joseph and GPT found no verified Johnson-Cook fit for pure lead near 1000 per second).
 AZ31B (H24) now uses Hasenpouth 2010 (rolling direction, 0.003 to 1500 per second); its reference rate is not verified in the thesis, so 1 per second is an assumed value. These materials are in no saved baseline, so no baseline moved.
 Numerically they only change how fast a heated body softens; real-world validity is not claimed.
+
+## Scene pack (2026-12-07, same PR)
+Four new start-screen examples in `Sources/ImpactPhysics/JobExamples.swift`, each named for the job it does. Nothing was run
+on a Mac or opened in the app; the CI check `ImpactCheck --job-examples` (runs each to its end, books within 2%) is the only check.
+- **Spaced plates shield a back wall from debris**: tungsten-alloy fragment (400 m/s) into a 1.5 mm 5083 bumper, 15 mm gap, 3 mm 4340 back wall.
+  Uses the new cited softening for all three metals. Real debris shields see km/s; the tool's cap is 1000 m/s.
+- **Check a wear-plate liner under a falling rock**: concrete lump (8 m/s) on a 4 mm wear-plate liner over a 5083 chute wall.
+  Concrete crack energy 100 J/m² is a typical value, not from the sheet.
+- **Break up an ice sheet with a buried charge**: propellant cartridge in an ice sheet model. Ice is NOT in the sheet; all five values
+  (E 9 GPa, density 917, tensile strength 1 MPa, crack energy 1 J/m², nu 0.33) are typical numbers, labelled in the scene. Uniform gas
+  (flowing gas stays off for the same crumb-count reason as granite).
+- **Soft lead pad absorbs a dropped weight**: 4340 steel weight at 20 m/s on lead. Lead softening is still the placeholder.
+- Not built: an Inconel 718 or AZ31B scene (nothing in them needs it yet), a concrete-block variant of the buried charge (granite already shows it).
+- **Gas pocket showcase** ("Let a gas pocket swell inside a block") is now on the flowing gas. The same check runs it both ways and
+  requires both to finish, books within 2%, and the peak pocket size within 15% of each other. Numerical agreement only.
+
+- First CI run: the spaced-plates scene at 700 m/s stopped at 55 us with an energy-books stop (113 pieces, 108k steps, 181 s), so it was slowed to 400 m/s with a 15 mm gap. A loud stop, not a quietly wrong answer.
+- Second CI run: the wear-liner scene at 15 m/s with a 1 mm concrete mesh stopped at 189 us with an energy-books stop (19 pieces, 114k steps, 328 s); slowed to 8 m/s with a 2 mm lump mesh. Spaced plates passed (books 0.14%, 24 pieces) but took 186-260 s on CI.
