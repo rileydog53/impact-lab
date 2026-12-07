@@ -109,7 +109,7 @@ struct ConvexPolygon {
     }
 }
 
-enum EBBoundary { case wall, outflow, exact }
+enum EBBoundary { case wall, outflow, exact, stagnation }   // stagnation: added in stage 5 (thin-slit second run)
 
 final class EB2D {
     let nx: Int, ny: Int
@@ -120,6 +120,11 @@ final class EB2D {
     var bcBottom = EBBoundary.outflow, bcTop = EBBoundary.outflow
     /// Exact solution (x, y, t) -> (rho, u, v, p), used by .exact boundaries.
     var exact: ((Double, Double, Double) -> (Double, Double, Double, Double))?
+    /// Reservoir state for .stagnation boundaries (added in stage 5): a subsonic inlet that keeps the
+    /// stagnation pressure and temperature of a gas at rest at (rho0, p0). The ghost takes the edge cell's
+    /// normal speed, no sideways speed, and the static state that speed implies along the reservoir's
+    /// isentrope (c^2 = c0^2 - (gamma-1)/2 u^2).
+    var stagnationState: (rho0: Double, p0: Double)?
     let rhoFloor = 1e-10, pFloor = 1e-10
     let smallThreshold = 0.5
     var mergeSmallCells = true
@@ -540,6 +545,12 @@ final class EB2D {
                         let across = (Double(line) + 0.5) * (isX ? dy : dx)
                         let (er, eu, ev, ep) = exact!(isX ? along : across, isX ? across : along, time)
                         lr[gc] = er; lu[gc] = isX ? eu : ev; lv[gc] = isX ? ev : eu; lp[gc] = ep
+                    case .stagnation:
+                        let (r0, p0) = stagnationState!
+                        let un = lu[edgeCell], c02 = g * p0 / r0
+                        let c2 = max(c02 - 0.5 * (g - 1) * un * un, 1e-6 * c02), ratio = c2 / c02
+                        lr[gc] = r0 * pow(ratio, 1 / (g - 1)); lu[gc] = un; lv[gc] = 0
+                        lp[gc] = p0 * pow(ratio, g / (g - 1))
                     }
                 }
             }

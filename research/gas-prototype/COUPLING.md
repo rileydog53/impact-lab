@@ -286,7 +286,17 @@ Each stage stays in this prototype folder until its gate passes. Nothing goes in
      need your approval.
    - Gate: an expanding pressurised ring matches thin-ring theory, and the pipe-burst validation case from
      PR 94 is within its stated band.
-5. **Tearing and venting, about 60 to 120 h.**
+5. **Tearing and venting, about 60 to 120 h.** Done 2026-12-06; closed by your decision; see `STAGE5.md`.
+   The crack opens by the orifice model then by flow on the grid, the orifice blowdown matches the choked
+   formula within 0.23%, and a closed crack leaks 2e-14. A thin slit checked against published theory reads
+   within 0.9% (after two disclosed fixes to that test). The orifice uses the papers' sharp-slit coefficient
+   (0.849 choked down to 0.611) up to a crack 6 cells across, and the grid carries the flow above that (your
+   call; the width was judgment, chosen because a wider cutoff bends the crack wrongly). The wide crack on
+   the grid reads high and comes down with finer cells toward about 0.83 (side thread, draft PR 137);
+   recorded, with the ring test's extra 7% left open. Torn walls in the app (stage 6) start from draft
+   PR 136, not a second copy. Later on Dec 6, at your word ("Build the fix"): once the gap opens on the
+   grid, the flow through it is held to the papers' value until 24 cells across and blended to the grid's
+   own flow by 48, which removes the step at the switch (see `STAGE5.md`, "The fix").
    - A crack opens, first by the orifice model, then by resolved flow.
    - Gate: the outflow through the crack matches the choked-flow formula, and no gas gets through closed
      walls (mass check).

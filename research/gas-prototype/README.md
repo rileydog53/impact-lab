@@ -29,6 +29,12 @@ exact Riemann solver used as the reference answer.
     EB_UNSPLIT=1 swift run -c release GasProto eb-wedge  # stage 2 tests with the stage 3 unsplit update (diagnostic)
     swift run -c release GasProto <tri-ring | tri-limit>   # stage 4: triangle solid alone
     swift run -c release GasProto <def-still | def-ring | burst-solid | burst-gas>   # stage 4: deforming solid in the gas
+    swift run -c release GasProto <crack-sealed | orifice-cd | orifice-blow | orifice-blow-slit | orifice-wide | resolved-slit | resolved-held | tear-vent>   # stage 5: crack and venting
+    TEAR_VENT_CUTOFF=48 swift run -c release GasProto tear-vent   # stage 5: tear-vent with another orifice-to-grid cutoff (diagnostic)
+    TEAR_VENT_HOLD=0 swift run -c release GasProto tear-vent      # stage 5: tear-vent without the flow hold (the code before the fix)
+    swift run -c release GasProto thin-slit   # stage 5: gas-only thin slit against published theory
+    THIN_SLIT_HELD=1 swift run -c release GasProto thin-slit   # the first run's inlet (diagnostic)
+    THIN_SLIT_B=24 THIN_SLIT_RATIO=0.3 swift run -c release GasProto thin-slit-one   # one slit case (diagnostic)
 
 Each test prints mass, momentum and energy totals at start and end, how often the positivity guard fired,
 its numbers, and PASS or FAIL against a tolerance stated in the code. The process exits 1 if anything fails.
@@ -40,6 +46,8 @@ its numbers, and PASS or FAIL against a tolerance stated in the code. The proces
 `results/run-linux-stage4.txt` is the `all` run including the stage 4 tests that `STAGE4.md` quotes
 (about 15 minutes). That run has 2 known fails, both the 5% pipe-burst band (see `STAGE4.md`), so `all`
 now exits 1.
+`results/run-linux-stage5.txt` holds the `all` run including the stage 5 crack tests, then the thin-slit
+first and second runs, that `STAGE5.md` quotes.
 
 Tested on Linux (Ubuntu 24.04, Swift 6.1.3). **macOS 14 build is untested** (no Mac was available to this
 session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` for the CPU name, with a
@@ -67,6 +75,13 @@ session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` fo
   (grid cut from the solid's boundary loops, sub-cycled solid steps, exact hand-over, remap).
 - `Sources/GasProto/DeformTests.swift`: the stage 4 coupled tests (`def-still`, `def-ring`, `burst-solid`,
   `burst-gas`).
+- `Sources/GasProto/Crack2D.swift`: stage 5 crack seam (tied, then released at a strain limit) and the gas
+  through it: closed, orifice formula while narrow (papers' sharp-slit coefficient by default), then flow
+  on the grid, with that flow held to the papers' value until the crack is 24 to 48 cells across.
+- `Sources/GasProto/CrackTests.swift`: the stage 5 tests (`crack-sealed`, `orifice-cd`, `orifice-blow`,
+  `orifice-blow-slit`, `orifice-wide`, `resolved-slit`, `resolved-held`, `tear-vent`).
+- `Sources/GasProto/SlitTests.swift`: gas-only thin slit against Kosolapov and Sivoborod (1984)
+  (`thin-slit`, `thin-slit-one`).
 
 ## CREDITS
 
