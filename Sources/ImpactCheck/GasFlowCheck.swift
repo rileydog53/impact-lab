@@ -1,7 +1,7 @@
 import Foundation
 import ImpactPhysics
 
-/// `--gas-flow [quick] [only=<name>]`: checks of the second gas model (gas flow on a grid), which is off by default.
+/// `--gas-flow [quick] [only=<name>] [channels]`: checks of the second gas model (gas flow on a grid), which is off by default.
 /// 1. Still gas: a rigid-ish block with a sealed air pocket and no load. The gas must stay still and the books close.
 /// 2. Each gas example run twice, once with the usual uniform gas and once with gas flow: energy books (within 2%),
 ///    breach time and pressure, pieces, and wall-clock time, side by side.
@@ -9,7 +9,7 @@ import ImpactPhysics
 ///    example's own slow fill (in 2; a separate ten times slower run was dropped when the example's fill became slow,
 ///    research/validation-cases/PIPE_FILL.md).
 /// Numerical checks only. A closed ledger and a plausible burst pressure do not show the flow is right in detail.
-func gasFlowCheck(quick: Bool, only: String?) throws {
+func gasFlowCheck(quick: Bool, only: String?, channels: Bool = false) throws {
     setvbuf(stdout, nil, _IOLBF, 0)  // print each line as it comes, for long runs written to a file
     struct Result {
         var ledger = 0.0, breach: Double?, breachPressure = 0.0, vented = 0.0, released = 0.0, fracture = 0.0
@@ -86,7 +86,9 @@ func gasFlowCheck(quick: Bool, only: String?) throws {
         uniform.parts[0].gasPocket!.flow = nil   // the air bumper and gas actuator ship with flowing gas
         let lumped = run(uniform, timeout: timeout)
         var scene = try example.scene()
-        scene.parts[0].gasPocket!.flow = GasFlow()
+        var flowSettings = GasFlow()
+        if channels { flowSettings.crackChannels = true }   // `channels`: gas in thin cracks on (CrackChannel)
+        scene.parts[0].gasPocket!.flow = flowSettings
         let flow = run(scene, timeout: timeout)
         print("\(example.rawValue):")
         print("  uniform gas: " + describe(lumped))

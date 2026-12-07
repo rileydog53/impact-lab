@@ -410,7 +410,7 @@ if CommandLine.arguments.dropFirst().contains("--gas-pocket") {
 }
 if CommandLine.arguments.dropFirst().contains("--gas-flow") {
     let only = CommandLine.arguments.first { $0.hasPrefix("only=") }.map { String($0.dropFirst(5)) }
-    try gasFlowCheck(quick: CommandLine.arguments.contains("quick"), only: only)
+    try gasFlowCheck(quick: CommandLine.arguments.contains("quick"), only: only, channels: CommandLine.arguments.contains("channels"))
     exit(EXIT_SUCCESS)
 }
 if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
@@ -477,6 +477,11 @@ if CommandLine.arguments.dropFirst().contains("--clamped-fracture") {
 
 if CommandLine.arguments.dropFirst().contains("--spall") {
     try spallCheck()
+    exit(EXIT_SUCCESS)
+}
+
+if CommandLine.arguments.dropFirst().contains("--crack-gas") {
+    try crackGasCheck(arguments: Array(CommandLine.arguments.dropFirst()))
     exit(EXIT_SUCCESS)
 }
 

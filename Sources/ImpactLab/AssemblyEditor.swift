@@ -1298,6 +1298,22 @@ struct AssemblyEditor: View {
                         Text("Works out how the gas moves: pressure waves, a different push on each part of the wall, and jets out through tears. Slower; checked on only a few examples so far.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
+                        let flowIndices = gasIndices.filter { experiment.scene.parts[$0].gasPocket?.flow != nil }
+                        let channelBindings = flowIndices.map { idx in
+                            Binding(
+                                get: { experiment.scene.parts[idx].gasPocket?.flow?.crackChannels == true },
+                                set: { on in
+                                    experiment.edit(on ? "Turn On Gas in Thin Cracks" : "Turn Off Gas in Thin Cracks") { scene in
+                                        scene.parts[idx].gasPocket?.flow?.crackChannels = on ? true : nil
+                                    }
+                                }
+                            )
+                        }
+                        Toggle("Gas seeps into thin cracks", sources: channelBindings, isOn: \.self)
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || flowIndices.isEmpty).settingInfo("Gas seeps into thin cracks")
+                        Text("Experimental, off. Needs “Gas moves like real gas”. Lets gas creep into cracks too thin for the gas grid, slowed by the gas’s stickiness, and push them open. Checked against a hand sum on a straight slot only.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
                         Toggle("Gas pushing on cracks", sources: crackLoadingBindings, isOn: \.self)
                             .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas pushing on cracks")
                         Text("Applies gas pocket pressure onto newly opened crack faces; results may be unreliable.")
