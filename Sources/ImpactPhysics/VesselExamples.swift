@@ -38,7 +38,7 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         let common = " 2D plane strain (a long cylinder or slab seen end on). Typical values, to be replaced by the vessel data sheet."
         switch self {
         case .tankBurst, .canBurst:
-            return "Gas is a uniform ideal gas; added gas energy is a simplified ramp. Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs (an escape rate from the real crack width exists but is experimental). No gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
+            return "Gas is a uniform ideal gas; added gas energy is a simplified ramp whose length is a guess (the steel pipe's breach pressure changes a lot with it: 108 MPa at 60 µs, 70 MPa at 600 µs). Once a tear runs through the wall the pressure falls to outside air over a guessed 20 µs (an escape rate from the real crack width exists but is experimental). No gas flow or jet is calculated. Tearing uses the local damage rule, so where and when the wall tears depends on the mesh (each tear costs a fixed, placeholder tearing energy)." + common
                 + (self == .canBurst ? " The wall is 1 mm thick, about ten times a real drinks can, so the mesh can resolve it." : "")
         case .blockSplit:
             return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack (that option is experimental and off); after breakthrough the pressure falls over a guessed 20 µs." + common
@@ -68,16 +68,17 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         case .tankBurst:
             // Geometry of the burst-tested pipe in VESSEL_DATA.csv: 2.375 in SCH-40, OD 60.33 mm, wall 3.73 mm, measured burst
             // 66.5 MPa (X.-K. Zhu, Applied Mechanics 6 (2025) 20). The Library has no A106 pipe steel: 1045 steel (YS and UTS
-            // higher than the pipe's 450/470 MPa) stands in. Starts at 50 MPa, then a 60 µs ramp (guess) adds gas energy.
+            // higher than the pipe's 450/470 MPa) stands in. Starts at 50 MPa, then a 600 µs ramp (guess) adds gas energy. 600 µs, not 60 µs,
+            // because the real test was a slow fill: in research/validation-cases/PIPE_GAP.md the ramp moved the breach from 108 to 70 MPa.
             return [
-                "duration": 0.00025, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
+                "duration": 0.0008, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
                 "monitor": "Steel tank",
                 "parts": [
                     ["name": "Steel tank", "shape": "outline", "center": [0, 0],
                      "outline": ["outer": Self.circle(0.030165, 96), "holes": [Self.circle(0.026435, 88)], "meshSize": 0.0012],
                      "material": ["profile": "steel-1045-hot-rolled", "elasticOnly": false],
                      "gasPocket": ["pressure": 5.0e7, "temperature": 293.15,
-                                   "release": ["trigger": "time", "triggerValue": 0, "duration": 6e-5,
+                                   "release": ["trigger": "time", "triggerValue": 0, "duration": 6e-4,
                                                "energyPerKilogram": 1.0e6, "fillDensity": 600, "gasPerKilogram": 30, "gasShare": 1.0]]]
                 ]
             ]

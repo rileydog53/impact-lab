@@ -222,6 +222,29 @@ func ductileTearingCheck(quick: Bool) throws {
     print(String(format: "  3. Elastic steel ball (10 mm) into an 8 mm copper plate at %.0f m/s:", speed))
     rows.forEach { print($0) }
     print("     Mesh dependence: each torn face costs a fixed tearing energy (G_f), but where a tear starts is decided element by element, so tear time and the count of small slivers still change with mesh size; compare the rows above, do not read one row as a prediction. Fuller study: ImpactCheck --tearing-mesh-trend.")
+
+    // 4. The damage softening trial reaches the run when the mesh trend asks for it (`--tearing-mesh-trend soften`).
+    //    Since Dec 6 2026 every run sets the global switch from its scene, which silently undid the trend's own switch.
+    //    Now the trial travels on the scene: a run built with it softens (softening-band work above zero), a run built
+    //    without it leaves the switch off even if it was left on before, and the off scene is the scene unchanged.
+    do {
+        defer { DuctileDamage.softeningOff = true }
+        let base = DuctileTearingScene.copperPlate(speed: 500, resolution: 4)
+        let off = tearingTrendScene(base, softening: false), on = tearingTrendScene(base, softening: true)
+        require(off.damageSoftening == base.damageSoftening, "The trend changed a scene that did not ask for softening")
+        DuctileDamage.softeningOff = false
+        _ = try AssemblySimulation(off, refinement: off.resolution.rawValue, stepLimit: .infinity)
+        require(DuctileDamage.softeningOff, "A run without the softening trial left damage softening on")
+        var s = try AssemblySimulation(on, refinement: on.resolution.rawValue, stepLimit: .infinity)
+        require(!DuctileDamage.softeningOff, "A run with the softening trial started with damage softening off")
+        let started = Date()
+        while s.bulkTearingWork(0) <= 0, s.step() {}
+        require(s.failure == nil, "Softening run stopped: \(s.failure ?? "")")
+        let band = s.bulkTearingWork(0)
+        require(band > 0, "The softening trial did no softening-band work on the x4 copper plate")
+        print(String(format: "  4. Mesh trend softening switch reaches the run: x4 copper plate with the trial did %.3g J/m of softening-band work by %.1f us (stopped there, %.0f s); without it the switch stays off and the scene is unchanged",
+                     band, 1e6 * s.time, Date().timeIntervalSince(started)))
+    }
 }
 
 enum DuctileTearingScene {
