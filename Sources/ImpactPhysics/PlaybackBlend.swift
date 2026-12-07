@@ -40,11 +40,11 @@ extension AssemblyReplayFrame {
     }
 
     private static func lerp(_ a: [Double], _ b: [Double], _ w: Double) -> [Double] {
-        zip(a, b).map { $0 + ($1 - $0) * w }
+        zip(a, b).map { w >= 1 ? $1 : $0 + ($1 - $0) * w }
     }
 
     private static func lerp(_ a: [Point], _ b: [Point], _ w: Double) -> [Point] {
-        zip(a, b).map { $0 + ($1 - $0) * w }
+        zip(a, b).map { w >= 1 ? $1 : $0 + ($1 - $0) * w }
     }
 
     private static func mix(_ a: AssemblyReplayBody, _ b: AssemblyReplayBody, _ w: Double,
@@ -53,7 +53,7 @@ extension AssemblyReplayFrame {
         body.position = lerp(a.body.position, b.body.position, w)
         body.velocity = lerp(a.body.velocity, b.body.velocity, w)
         let stress = zip(a.stress, b.stress).map { x, y in
-            AssemblyStress(equivalent: x.equivalent + (y.equivalent - x.equivalent) * w,
+            w >= 1 ? y : AssemblyStress(equivalent: x.equivalent + (y.equivalent - x.equivalent) * w,
                            pressure: x.pressure + (y.pressure - x.pressure) * w,
                            maximumPrincipal: x.maximumPrincipal + (y.maximumPrincipal - x.maximumPrincipal) * w,
                            minimumPrincipal: x.minimumPrincipal + (y.minimumPrincipal - x.minimumPrincipal) * w)
