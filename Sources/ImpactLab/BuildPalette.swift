@@ -6,6 +6,7 @@ enum PaletteDragItem: Codable, Hashable, Sendable, Transferable {
     case outline(String)
     case workshop(String)
     case material(String)
+    case quickPart(String)
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .json)
@@ -14,8 +15,9 @@ enum PaletteDragItem: Codable, Hashable, Sendable, Transferable {
 
 struct BuildPalette: View {
     let experiment: AssemblyExperiment
-    @State private var shapesExpanded = true
-    @State private var materialsExpanded = true
+    @State private var shapesExpanded = false
+    @State private var materialsExpanded = false
+    @State private var quickExpanded = true
 
     private var canAddShapes: Bool {
         experiment.canEdit && experiment.scene.parts.count < AssemblyScene.maximumParts
@@ -24,10 +26,11 @@ struct BuildPalette: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 10) {
-                shapesSection
+                quickPartsSection
                 Divider().overlay(Color.white.opacity(0.08))
                 materialsSection
-                // MARK: - Quick parts (reserved for QuickPart in QuickParts.swift)
+                Divider().overlay(Color.white.opacity(0.08))
+                shapesSection
             }
             .padding(6)
         }
@@ -73,6 +76,24 @@ struct BuildPalette: View {
                         materialGroup(group)
                     }
                 }
+            }
+        }
+    }
+
+    private var quickPartsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionHeader("Ready-made", expanded: $quickExpanded)
+                .hoverHelp("Ready-made bodies with a real material and size. Drag one onto the canvas, or click to add it.")
+            if quickExpanded {
+                VStack(spacing: 4) {
+                    ForEach(QuickPart.all) { quick in
+                        shapeTile(icon: quick.icon, label: quick.name, fullName: "\(quick.name) (\(quick.detail))")
+                            .onTapGesture { experiment.insertQuickPart(quick) }
+                            .draggable(PaletteDragItem.quickPart(quick.id))
+                    }
+                }
+                .disabled(!canAddShapes)
+                .opacity(canAddShapes ? 1 : 0.5)
             }
         }
     }
@@ -130,7 +151,7 @@ struct BuildPalette: View {
         .padding(.horizontal, 3)
         .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
-        .hoverHelp(canAddShapes ? "Drag \(fullName) onto the canvas" : "Cannot add more than \(AssemblyScene.maximumParts) bodies")
+        .hoverHelp(canAddShapes ? "Drag \(fullName) onto the canvas" : !experiment.canEdit ? "Go back to the start of the run (Reset) to add bodies." : "This assembly already has the most bodies the editor accepts (\(AssemblyScene.maximumParts)).")
     }
 
     private func materialTile(_ profile: MaterialProfile) -> some View {

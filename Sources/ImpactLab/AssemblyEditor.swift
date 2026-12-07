@@ -125,12 +125,17 @@ struct AssemblyEditor: View {
             HStack {
                 Text("Components").font(.headline)
                 Spacer()
-                ShapeModeToggle(experiment: experiment)
                 Menu("Add Body", systemImage: "plus") {
                     Button("Draw Outline…", systemImage: "pencil.and.outline") { experiment.beginOutlineDrawing() }
                     Section("Outline shapes (editable points, general mesh)") {
                         ForEach(OutlinePrimitive.allCases, id: \.self) { primitive in
                             Button(primitive.rawValue, systemImage: primitive.icon) { experiment.insertOutline(primitive) }
+                        }
+                    }
+                    Section("Ready-made (real material and size)") {
+                        ForEach(QuickPart.all) { quick in
+                            Button(quick.name, systemImage: quick.icon) { experiment.insertQuickPart(quick) }
+                                .help(quick.detail)
                         }
                     }
                     Section("Structured shapes") {
@@ -177,6 +182,7 @@ struct AssemblyEditor: View {
                 if !experiment.scene.parts.isEmpty {
                     Toggle("Multi-select", isOn: $multiSelect).toggleStyle(.checkbox)
                         .hoverHelp("Add or remove bodies from the selection. You can also Shift-click bodies on the canvas.")
+                    ShapeModeToggle(experiment: experiment)
                     Spacer()
                     Menu("Arrange", systemImage: "square.3.layers.3d") {
                         Button("Duplicate Selection") { experiment.duplicateSelection() }

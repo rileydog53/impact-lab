@@ -57,11 +57,15 @@ import SwiftUI
         return nil
     }
 
-    /// Merges the picked bodies into the primary one. Bodies a hair apart are slid into contact first, and the
-    /// note says by how much. Undo restores every body.
-    func mergeSelection() {
-        let parts = mergeCandidates
-        if let problem = mergeProblem(parts) { error = problem; return }
+    /// What a merge of the picked bodies would make: the merged outline in the first body's frame and the notes
+    /// to show before merging, or why it cannot be done. Changes nothing, so the Shape mode strip can show it live.
+    struct MergePlan {
+        var region: PolygonRegion
+        var notes: [String]
+    }
+
+    func planMerge(_ parts: [AssemblyPart]) -> Result<MergePlan, MergeRefusal> {
+        if let problem = mergeProblem(parts) { return .failure(MergeRefusal(problem)) }
         let first = parts[0]
         let tolerance = mergeGapTolerance(for: first)
         var merged = first.region()
@@ -74,38 +78,46 @@ import SwiftUI
             let (part, region) = remaining.remove(at: next)
             let gap = gaps[next]
             if gap.distance > tolerance {
-                error = String(format: "%@ is %.2f mm away from the rest, so they cannot become one piece. Move it until they touch or overlap, then merge.", part.name, gap.distance * 1000)
-                return
+                return .failure(MergeRefusal(String(format: "%@ is %.2f mm away from the rest, so they cannot become one piece. Move it until they touch or overlap.", part.name, gap.distance * 1000)))
             }
             var placed = region
             if gap.distance > 0 {
                 placed = Self.shifted(region, by: gap.closingShift)
-                notes.append(String(format: "closed a %.2f mm gap to %@", gap.distance * 1000, part.name))
+                notes.append(String(format: "closes a %.2f mm gap to %@", gap.distance * 1000, part.name))
             }
             let pieces = PolygonBoolean.join(merged, placed)
             guard pieces.count == 1 else {
-                error = "\(part.name) only touches the rest at a corner, so they cannot become one piece. Slide it so a side touches or overlaps, then merge."
-                return
+                return .failure(MergeRefusal("\(part.name) only touches the rest at a corner, so they cannot become one piece. Slide it so a side touches or overlaps."))
             }
             merged = pieces[0]
         }
         if let issue = merged.validationIssues().first {
-            error = "The merged shape could not be used: \(issue)"
-            return
+            return .failure(MergeRefusal("The merged shape could not be used: \(issue)"))
         }
-        let differs = parts.dropFirst().filter { $0.fracture != first.fracture || $0.friction != first.friction }
-        if !differs.isEmpty {
-            notes.append("kept the cracking and friction settings of \(first.name)")
+        if parts.dropFirst().contains(where: { $0.fracture != first.fracture || $0.friction != first.friction }) {
+            notes.append("keeps the cracking and friction settings of \(first.name)")
         }
+        let removed = Set(parts.dropFirst().map(\.id))
+        let lostLinks = scene.connections.filter { removed.contains($0.first) || removed.contains($0.second) }.count
+        if lostLinks > 0 { notes.append("removes \(lostLinks) spring or link\(lostLinks == 1 ? "" : "s") attached to the merged pieces") }
+        return .success(MergePlan(region: merged, notes: notes))
+    }
+
+    /// Merges the picked bodies into the primary one. Bodies a hair apart are slid into contact first (the Shape
+    /// mode strip says so before the button is pressed). Undo restores every body. No pop-up on success.
+    func mergeSelection() {
+        let parts = mergeCandidates
+        let plan: MergePlan
+        switch planMerge(parts) {
+        case .failure(let refusal): error = refusal.message; return
+        case .success(let made): plan = made
+        }
+        let first = parts[0]
         let removed = parts.dropFirst().map(\.id)
-        let lostLinks = scene.connections.filter { link in
-            removed.contains(link.first) || removed.contains(link.second)
-        }.count
-        if lostLinks > 0 { notes.append("removed \(lostLinks) spring or link\(lostLinks == 1 ? "" : "s") attached to the merged pieces") }
         edit("Merge \(parts.count) Bodies") { scene in
             for id in removed { scene.removePart(id) }
             guard let current = scene.parts.first(where: { $0.id == first.id }) else { return }
-            let reshaped = current.reshaped(to: merged)
+            let reshaped = current.reshaped(to: plan.region)
             scene.replace(current, with: reshaped)
             let outline = reshaped.outline!.region
             scene.gauges?.removeAll { gauge in
@@ -114,7 +126,6 @@ import SwiftUI
             if scene.gauges?.isEmpty == true { scene.gauges = nil }
         }
         selectParts([first.id], primary: first.id)
-        if !notes.isEmpty { error = "Merged into \(first.name); " + notes.joined(separator: "; ") + "." }
     }
 
     // MARK: Geometry helpers
@@ -166,19 +177,21 @@ struct ShapeModeToggle: View {
 
     var body: some View {
         Toggle(isOn: $experiment.shapeMode) { Label("Shape mode", systemImage: "square.on.square.dashed") }
-            .toggleStyle(.button).controlSize(.small)
+            .toggleStyle(.button).controlSize(.small).fixedSize()
             .disabled(!experiment.canEdit)
             .hoverHelp("Shape mode: click bodies of the same material to pick them, then merge them into one body. Drag a picked body to move the whole set. Shift-click a picked body to drop it.")
     }
 }
 
-/// What Shape mode has picked and the Merge button.
+/// What Shape mode has picked, what a merge would do, and the Merge button.
 struct ShapeModeBar: View {
     let experiment: AssemblyExperiment
 
     var body: some View {
         let parts = experiment.mergeCandidates
-        let problem = parts.count < 2 ? nil : experiment.mergeProblem(parts)
+        let plan: Result<AssemblyExperiment.MergePlan, MergeRefusal>? = parts.count < 2 ? nil : experiment.planMerge(parts)
+        let problem: String? = if case .failure(let refusal) = plan { refusal.message } else { nil }
+        let notes: [String] = if case .success(let made) = plan { made.notes } else { [] }
         VStack(alignment: .leading, spacing: 4) {
             Text(parts.count < 2 ? "Click the bodies you want to merge into one."
                  : "\(parts.count) bodies picked. The merged body keeps the name and settings of \(parts[0].name).")
@@ -186,6 +199,10 @@ struct ShapeModeBar: View {
             if let problem {
                 Label(problem, systemImage: "info.circle").font(.caption).foregroundStyle(assemblyAmber)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if !notes.isEmpty {
+                Text("Merging " + notes.joined(separator: "; ") + ".")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Button("Merge into one body", systemImage: "plus.square.on.square") { experiment.mergeSelection() }
                 .disabled(parts.count < 2 || problem != nil || !experiment.canEdit)
@@ -195,4 +212,9 @@ struct ShapeModeBar: View {
         .padding(6)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
     }
+}
+
+struct MergeRefusal: Error {
+    let message: String
+    init(_ message: String) { self.message = message }
 }

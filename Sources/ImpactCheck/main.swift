@@ -486,6 +486,12 @@ if CommandLine.arguments.dropFirst().contains("--ductile-tearing") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--playback-blend") {
+    try playbackBlendCheck()
+    print("Playback blend checks passed.")
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--heat-softening") {
     try heatSofteningCheck()
     print("Heat softening checks passed.")
