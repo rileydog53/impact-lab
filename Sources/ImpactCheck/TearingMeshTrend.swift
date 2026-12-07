@@ -65,6 +65,18 @@ func tearingMeshTrend(arguments: [String]) throws {
             if Date().timeIntervalSince(clock) > timeout { row.stopped = String(format: "time limit at %.1f µs", 1e6 * s.time); break }
         }
         if let failure = s.failure { row.stopped = "STOPPED (a crash, not a quiet error): \(failure)" }
+        if s.failure != nil, let rejected = s.rejectedEnergy {
+            // Which energy term jumped in the step that was refused (J/m, trial minus last accepted).
+            let before = s.energies
+            func d(_ a: Double, _ b: Double) -> Double { a - b }
+            print(String(format: "    refused step at %.3f µs: ΔK %+.4g, Δelastic %+.4g, Δcontact %+.4g, Δhardening %+.4g, Δplastic %+.4g, Δfracture %+.4g, Δcohesive %+.4g, Δviscous %+.4g, ΔpocketGas %+.4g, ΔpocketHeat %+.4g, ΔpocketReleased %+.4g, ΔpocketVented %+.4g, Δtotal %+.4g; starting energy %.4g",
+                         1e6 * (s.time + s.dt), d(rejected.kinetic, before.kinetic), d(rejected.elastic, before.elastic),
+                         d(rejected.contact, before.contact), d(rejected.hardening, before.hardening), d(rejected.plastic, before.plastic),
+                         d(rejected.fracture, before.fracture), d(rejected.cohesive, before.cohesive), d(rejected.viscous, before.viscous),
+                         d(rejected.pocketGas, before.pocketGas), d(rejected.pocketHeat, before.pocketHeat),
+                         d(rejected.pocketReleased, before.pocketReleased), d(rejected.pocketVented, before.pocketVented),
+                         d(rejected.total, before.total), s.initialEnergy))
+        }
         let reading = s.fractureReading(0)
         row.firstTear = reading?.firstTear
         row.torn = reading?.tornEdges ?? 0
