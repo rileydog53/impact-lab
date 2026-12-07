@@ -14,6 +14,8 @@ import simd
 //   fixture-dt (#7) a coarse light foam block landing on a finely meshed steel fixture: the run must not blow up.
 //   grip       (#9) a gripped block rubbing a light block: the gripped side counts as infinitely heavy.
 //   damping   (#11) the (normally off) approach damper: its work is booked so the energy books still balance.
+//   prescribed      gripped nodes pushed into a fixture with the damper on: no huge damper force between two
+//                   infinitely heavy sides (follow-up review, 2026-12-07).
 
 private struct RunStats {
     var steps = 0
@@ -234,6 +236,28 @@ func frictionReviewCheck(_ arguments: [String]) throws -> Bool {
         gate(s.failure == nil, "run finishes")
         gate(s.contactLoss > 0, "damper work is booked")
         gate(s.worstResidual < 0.01, "energy books balance within 1%")
+    }
+
+    // Follow-up review #3: two prescribed sides touching (gripped nodes pushed into a fixture) with the approach damper
+    // on. Both sides are infinitely heavy, so the damper has nothing to act on and must stay out.
+    if wanted("prescribed") {
+        AssemblySimulation.approachDamping = 0.3
+        defer { AssemblySimulation.approachDamping = 0 }
+        var scene = AssemblyScene()
+        var bench = AssemblyPart("Bench", center: Point(0, -0.005), size: Point(0.06, 0.01))
+        bench.material = Material(young: 5e8, density: 1000, poisson: 0.3)
+        bench.support = .fixed
+        var block = AssemblyPart("Gripped block", center: Point(0, 0.004 + 2e-6), size: Point(0.012, 0.008))
+        block.material = Material(young: 5e8, density: 1000, poisson: 0.3)
+        block.grip = AssemblyPart.Grip(edge: .bottom, velocity: Point(0.2, -0.5), ramp: 1e-6)
+        scene.parts = [bench, block]
+        scene.meshResolution = .fine
+        scene.duration = 1e-4
+        let s = try run(scene, until: 20e-6)
+        print("  " + describe("prescribed", s))
+        gate(s.failure == nil, "run finishes")
+        gate(s.contactLoss.isFinite && abs(s.contactLoss) < 1, String(format: "damper and friction work stay small (%.3g J/m)", s.contactLoss))
+        gate(s.peakKinetic < 1, String(format: "kinetic energy stays small (%.3g J/m)", s.peakKinetic))
     }
 
     print("Friction review check " + (passed ? "PASSED" : "FAILED"))
