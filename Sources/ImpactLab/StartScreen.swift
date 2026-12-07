@@ -145,6 +145,8 @@ struct StartScreen: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Pick an example, then press Fire").font(.title2.weight(.semibold))
+            // The cards scroll, so the title and the Fire button stay on screen however many examples there are.
+            ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 10)], spacing: 10) {
                 ForEach(StartExample.allCases) { example in
                     Button { choose(example) } label: {
@@ -164,9 +166,14 @@ struct StartScreen: View {
                     .accessibilityHint(example.detail)
                 }
             }
+            .padding(2)
+            }
             if let limits = chosen?.limits {
-                Text("Limits: " + limits).font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: 720, alignment: .leading)
+                ScrollView {
+                    Text("Limits: " + limits).font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: 720, alignment: .leading)
+                }
+                .frame(maxHeight: 64)
             }
             HStack(spacing: 14) {
                 Button(action: fire) {
@@ -180,5 +187,6 @@ struct StartScreen: View {
         .frame(maxWidth: 760)
         .background(Color(red: 0.055, green: 0.085, blue: 0.116).opacity(0.97), in: RoundedRectangle(cornerRadius: 14))
         .shadow(radius: 20)
+        .padding(.vertical, 12)
     }
 }
