@@ -1,0 +1,23 @@
+{
+  "description": "One bar made of three bonded layers (plastic, aluminium, steel) struck end-on by a plastic block, with a gauge in each layer. Layers are stacked along the bar's width, left to right.",
+  "duration": 0.0004,
+  "meshResolution": "fine",
+  "parts": [
+    { "name": "Layered bar", "size": [0.2, 0.04], "center": [0, 0],
+      "material": { "young": 3e9, "density": 1200, "poisson": 0.35 },
+      "bondedLayer": {
+        "interfaceFraction": 0.4,
+        "material": "aluminum-6061-t6",
+        "third": { "interfaceFraction": 0.7, "material": "structural-steel-a36" }
+      } },
+    { "name": "Striker", "size": [0.04, 0.04], "center": [-0.1205, 0], "velocity": [10, 0],
+      "material": { "young": 3e9, "density": 1200, "poisson": 0.35 } }
+  ],
+  "gauges": [
+    { "name": "Plastic layer", "body": "Layered bar", "location": [-0.6, 0], "usesBodyFractions": true },
+    { "name": "Aluminium layer", "body": "Layered bar", "location": [-0.05, 0], "usesBodyFractions": true },
+    { "name": "Steel layer", "body": "Layered bar", "location": [0.6, 0], "usesBodyFractions": true }
+  ],
+  "monitor": "Layered bar",
+  "relativeTo": "Striker"
+}

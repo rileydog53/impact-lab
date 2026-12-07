@@ -56,7 +56,7 @@ The timestep is not a setting. The solver chooses the largest stable step from t
 | `outline` | General body shape: `{ "outer": [[x, y], …], "holes": [[[x, y], …]], "meshSize": 0.003 }`. Points in metres in the body's own frame; the outline's box is centred on `center`. At least 3 points per ring, no self-crossing, holes strictly inside and apart. `meshSize` is the target triangle edge (0.00005–1 m), default 12 mm ÷ n on the ×n mesh. Meshed by the built-in quality mesher (Delaunay refinement). Fracture works on outline bodies (cracks open along the generated mesh's element edges; `meshPattern` is for blocks only), checked by `ImpactCheck --outline-fracture` | none |
 | `center` | `[x, y]`, m | `[0, 0]`; each −10 to 10 |
 | `angle` | Rotation, degrees | 0; −360 to 360 |
-| `velocity` | Initial uniform velocity `[vx, vy]`, m/s | `[0, 0]`; each −150 to 150 |
+| `velocity` | Initial uniform velocity `[vx, vy]`, m/s | `[0, 0]`; each −1000 to 1000 (the app adds a note above 150 m/s and a stronger one above 300 m/s) |
 | `wall` | Enclosure wall thickness, m | 0.012; 0.005 to 0.4 × the smaller size |
 | `refinement` | This body's own mesh level, same values as `meshResolution` | assembly mesh |
 | `material` | See below | soft elastic |

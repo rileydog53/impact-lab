@@ -1,6 +1,15 @@
 # Writing an Impact Lab scene JSON (guide for AI assistants)
 
-Short version of [`SCENE_FORMAT.md`](SCENE_FORMAT.md), written so another AI (for example ChatGPT) can produce a file the app opens. Everything here was checked against `Sources/ImpactPhysics/SceneDocument.swift` (the reader), `AssemblyScene.swift`, `SettingIssues.swift` and the in-app guide `Sources/ImpactLab/SceneFormatGuide.swift`. Where the code and `SCENE_FORMAT.md` disagree, this guide follows the code and says so. Nothing here was run: no Swift toolchain was available, and none of the JSON below has been opened in the app or in `ImpactCheck`. The examples are modelled on files in `docs/scene-examples` and `docs/layered-examples`. What the solver computes, and what is illustrative, is a separate question this file does not answer.
+Short version of [`SCENE_FORMAT.md`](SCENE_FORMAT.md), written so another AI (for example ChatGPT, Gemini or Hydrogen) can produce a file the app opens. Checked by reading `Sources/ImpactPhysics/SceneDocument.swift` (the reader), `AssemblyScene.swift`, `SettingIssues.swift` and the in-app guide `SceneFormatGuide.swift`. Where the code and `SCENE_FORMAT.md` disagreed, this guide follows the code (the speed limit was one: it is **1000 m/s**, with notes above 150 and 300; SCENE_FORMAT.md is now corrected).
+
+Tools for AI-written scenes:
+
+- **Paste-ready prompt:** [`AI_SCENE_PROMPT.md`](AI_SCENE_PROMPT.md).
+- **JSON Schema:** [`impact-lab-scene.schema.json`](impact-lab-scene.schema.json). It checks shape, key names and ranges. It cannot check overlap at the start, unique names or name references; the validator below does.
+- **Validator:** `ImpactCheck --validate-scene file.json [more.json] [--json]` opens the file exactly as the app does (without running the solver) and says in plain words what is wrong, or "GOOD" with the app's own notes and a rough run time. `ImpactCheck --list-materials` prints every material id the file may use.
+- **Examples:** [`scene-ai-examples/`](scene-ai-examples/) (alternating layers, spaced plates, a three-layer bar with gauges, a rubber ball drop) plus `generate_layers.py` for any number of layers.
+
+What was and was not run: the schema was checked in Python against every existing example file (all valid ones pass, `invalid-example.json` fails). The validator and the four new example files are checked by CI (`validate-scenes`), which opens them the way the app does; **none of the four new examples has been run through the solver**, so their physical behaviour is unchecked. What the solver computes, and what is illustrative, is a separate question this file does not answer.
 
 ## Rules to give the AI
 
@@ -11,11 +20,11 @@ Short version of [`SCENE_FORMAT.md`](SCENE_FORMAT.md), written so another AI (fo
 5. Every body needs a unique `name` and a `size` (outline bodies may omit `size`).
 6. Bodies must start apart: leave a small clearance (a few millimetres). Overlapping or touching bodies still open, but Calculate stays disabled.
 
-## Top-level fields (all optional except `parts` in practice)
+## Top-level fields (only `parts` is required)
 
 | Field | Value | Default / range |
 |---|---|---|
-| `parts` | list of bodies | max 64 |
+| `parts` | list of bodies (this is the one required field) | max 64 bodies in total |
 | `connections` | list of springs / breakable links | max 12 |
 | `gauges` | list of measurement points | max 8 |
 | `duration` | seconds | 0.12; 0.0001 to 2 |
@@ -26,7 +35,8 @@ Short version of [`SCENE_FORMAT.md`](SCENE_FORMAT.md), written so another AI (fo
 | `relativeTo` | body name; must differ from the monitored body | none |
 | `groups` | `[{ "members": ["A", "B"] }]` | none |
 | `bodyOrder` | list of body names | file order |
-| `heatSoftening`, `ductileTearing` | `true` / `false` | off. Accepted by the reader; **not described in SCENE_FORMAT.md or the in-app guide, and I did not trace what they do. Do not write them unless asked.** |
+| `heatSoftening` | `true` / `false` | off in a file. Metals warm when they bend, crush or rub, hot metal is weaker, faster hits make metal stronger. Needed for tearing. |
+| `ductileTearing` | `true` / `false` | off in a file. Metals that bend a lot can tear. Only acts when `heatSoftening` is also `true`. Slower runs. Write both for punch-through or tearing scenes; leave both out otherwise. |
 | `assemblyVersion` | must be `1` if present | 1 |
 | `description`, `$schema` | free text / editor hint | accepted |
 
@@ -41,7 +51,7 @@ The timestep is never set by the file.
 | `size` | `[width, height]` in m; for `round`, the two diameters | each 0.0005 to 10 m accepted |
 | `center` | `[x, y]` body centre, m | each -10 to 10 |
 | `angle` | degrees, counter-clockwise | -360 to 360 |
-| `velocity` | `[vx, vy]` m/s, uniform | each -1000 to 1000 (code). SCENE_FORMAT.md says 150; the code and in-app guide say 1000, with advisory notes above 150 and 300. |
+| `velocity` | `[vx, vy]` m/s, uniform | each -1000 to 1000. Above 150 m/s the app adds a note, above 300 a stronger one (never a block). Faster runs are rougher and slower. |
 | `wall` | enclosure wall thickness, m | 0.005 to 0.4 x smaller size |
 | `material` | see below | soft elastic (E 1 MPa, 1000 kg/m³, nu 0) |
 | `plasticity` | custom materials only | see below |
@@ -52,7 +62,7 @@ The timestep is never set by the file.
 | `friction` | 0 to 2 | typical value for the material pair |
 | `grip` | `{ "edge": "left/right/bottom/top", "velocity": [vx, vy], "ramp": s }`, all three required | speed at most 10 m/s, ramp 1e-7 to 10 s; not on a fixed support |
 | `outline` | `{ "outer": [[x,y],...], "holes": [...], "meshSize": m }` | `outer` required; >= 3 points; see SCENE_FORMAT.md |
-| `gasPocket` | passed through as written | **Not covered in the other docs; do not write it.** |
+| `gasPocket` | passed through as written | Not covered here; do not write it (copy it from an app-saved scene if needed). |
 | `id` | optional UUID or readable text used as an alias | generated |
 
 At least one body must not be a `fixed` support.
@@ -66,7 +76,7 @@ At least one body must not be a `fixed` support.
 ```
 
 - A library material is named by its **profile id** (lower-case, hyphenated); the reader also accepts the profile's display name, case-insensitive. An unknown name is an error that lists every available id, so one failed open tells you the full list.
-- Ids verified in code: `structural-steel-a36`, `stainless-304-annealed`, `aluminum-6061-t6`, `copper-c11000-annealed` (the four reference profiles with plasticity), plus `acrylic-pmma`, `alumina-995`, `aluminum-5052-h32`, `aluminum-5083-h131`, `aluminum-7075-t6`, `aramid-fibre`, `boron-carbide-hot-pressed`, `borosilicate-glass`, `brass-c26000-annealed`, `carbon-fibre-epoxy-fabric`, `concrete-normal`, `ductile-iron-65-45-12`, `epoxy-bulk`, `fibreglass-g10`, `grey-iron-class30`, `hdpe`, `lead-pure`, `magnesium-az31b-h24`, `natural-rubber`, `nickel-superalloy-718`, `oak-along-grain`, `polycarbonate`, `polyethylene-fibre-uhmwpe`, `pvb-interlayer`, `sapphire-alumina-crystal`, `silicon-carbide-sintered`, `soda-lime-glass`, `soda-lime-glass-tempered`, `steel-1045-hot-rolled`, `steel-4340-hardened`, `steel-very-hard-500`, `titanium-grade2-annealed`, `titanium-ti6al4v-annealed`, `tungsten-heavy-alloy-93`, `zirconia-3y-tzp`. Uncertain: this list came from grepping the source, and the library also includes a titanium and a brass entry and other sheet-imported entries whose ids I did not extract. Not every listed id was individually confirmed to be in `MaterialProfile.library`.
+- Ids (listed from `MaterialLibraryProfiles.swift`; run `ImpactCheck --list-materials` for the live list with numbers): `structural-steel-a36`, `stainless-304-annealed`, `aluminum-6061-t6`, `copper-c11000-annealed`, `acrylic-pmma`, `alumina-995`, `aluminum-5052-h32`, `aluminum-5083-h131`, `aluminum-7075-t6`, `aramid-fibre`, `boron-carbide-hot-pressed`, `borosilicate-glass`, `brass-c26000-annealed`, `carbon-fibre-epoxy-fabric`, `concrete-normal`, `ductile-iron-65-45-12`, `epoxy-bulk`, `fibreglass-g10`, `grey-iron-class30`, `hdpe`, `lead-pure`, `magnesium-az31b-h24`, `natural-rubber`, `nickel-superalloy-718`, `oak-along-grain`, `polycarbonate`, `polyethylene-fibre-uhmwpe`, `pvb-interlayer`, `sapphire-alumina-crystal`, `silicon-carbide-sintered`, `soda-lime-glass`, `soda-lime-glass-tempered`, `steel-1045-hot-rolled`, `steel-4340-hardened`, `steel-very-hard-500`, `titanium-grade2-annealed`, `titanium-ti6al4v-annealed`, `tungsten-heavy-alloy-93`, `zirconia-3y-tzp`. A misspelled id is an error that lists the real ones.
 - A named profile on a **body** brings its plasticity unless `"elasticOnly": true`. A profile on a **bonded layer** is elastic unless `"elasticOnly": false`.
 - Do not write both a profile with plasticity and a separate `plasticity` key (error).
 - Custom material ranges: Young's modulus 0.5 MPa to 1200 GPa (`young`, Pa), density 100 to 25000 kg/m³, Poisson -0.9 to 0.48 (ranges per SCENE_FORMAT.md; the numeric constants are in `Material.assemblyYoungRange` etc., which I did not open). A custom `provenance` key is also accepted.
@@ -139,7 +149,7 @@ A layered body is **one block** with up to **three** layers (the body's own `mat
 
 This follows `docs/scene-examples/layered-panel.json` (gauges dropped). Layers can also carry `plasticity`, `fracture` and `bond` (a weaker interface to the previous layer); layer fracture and bond need `fracture` switched on for the body, and a layered block cannot have a `notch`. See `docs/layered-examples/` for sourced real-unit examples. A layer `fracture` on a layer with a library/provenance material must use the real-unit form (`strength` in Pa).
 
-**Alternating thin layers (more than three):** the format has no way to put more than three layers in one body. Uncertain workaround, not tested: stack separate bodies with small clearances. Those are separate bodies touching by contact only, not bonded. Say this to the user rather than presenting it as a bonded laminate.
+**Alternating thin layers (more than three):** one body holds at most three layers, so a longer stack is built from **separate bodies** placed side by side with a clearance of at least about 0.5 mm. They touch by contact only; they are **not bonded**, so say "stacked plates", not "laminate". The format allows **64 bodies in total** (including the striker), so "100 layers" is not possible as separate bodies: use at most 63, or put three bonded layers in each of several bodies. [`scene-ai-examples/alternating-layers-24.json`](scene-ai-examples/alternating-layers-24.json) is 24 layers, and `python3 scene-ai-examples/generate_layers.py 40 100 > layers.json` writes any count up to 63. Bodies under 25 mm get a note about small elements and long run times; thin layers are slow, so the validator's run-time estimate matters here. Only the validator-level opening of these files has been checked, not a solver run.
 
 ## Common mistakes
 
@@ -164,4 +174,4 @@ All problems are listed together as `path: message`, for example `parts[1] "Ball
 
 ## Checking a file
 
-`ImpactCheck run scene.json --out <dir> --timeout N` (headless), or open it in the app. A file that opens is not a validated experiment: results are numerical and, apart from checks in `ImpactCheck`, only plausible.
+First `ImpactCheck --validate-scene scene.json` (seconds, no solver run). Then `ImpactCheck run scene.json --out <dir> --timeout N` (headless), or open it in the app. A file that opens is not a validated experiment: results are numerical and, apart from checks in `ImpactCheck`, only plausible.

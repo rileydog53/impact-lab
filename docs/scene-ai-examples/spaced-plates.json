@@ -1,0 +1,18 @@
+{
+  "description": "Three thin aluminium plates spaced 30 mm apart in front of a rigid steel wall, hit by a small tungsten-alloy ball at 200 m/s. Heating and metal tearing are switched on so the plates can tear. A spacecraft-bumper style job: how much of the hit does each plate take?",
+  "duration": 0.0004,
+  "meshResolution": "fine",
+  "heatSoftening": true,
+  "ductileTearing": true,
+  "parts": [
+    { "name": "Plate 1", "size": [0.004, 0.10], "center": [0.0, 0], "material": "aluminum-5083-h131" },
+    { "name": "Plate 2", "size": [0.004, 0.10], "center": [0.034, 0], "material": "aluminum-5083-h131" },
+    { "name": "Plate 3", "size": [0.004, 0.10], "center": [0.068, 0], "material": "aluminum-5083-h131" },
+    { "name": "Rear wall", "size": [0.02, 0.12], "center": [0.12, 0], "support": "fixed",
+      "material": { "profile": "steel-4340-hardened", "elasticOnly": true } },
+    { "name": "Ball", "shape": "round", "size": [0.01, 0.01], "center": [-0.0075, 0], "velocity": [200, 0],
+      "material": "tungsten-heavy-alloy-93" }
+  ],
+  "monitor": "Plate 3",
+  "relativeTo": "Rear wall"
+}

@@ -1,0 +1,1244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rileydog53/impact-lab/blob/main/docs/impact-lab-scene.schema.json",
+  "title": "Impact Lab scene",
+  "description": "Hand-written / AI-written scene file for Impact Lab. SI units (m, s, m/s, Pa, kg/m3), degrees, x right, y up. Unknown keys are errors in the app. This schema checks shape and ranges only; it cannot check overlap, unique names, name references, or the 'not both strength forms' rule: run `ImpactCheck --validate-scene file.json` for the full check. Derived from Sources/ImpactPhysics/SceneDocument.swift on 2026-12-07 and not run against the app here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "parts"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "assemblyVersion": {
+      "const": 1
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48,
+            "description": "Unique among bodies."
+          },
+          "shape": {
+            "enum": [
+              "block",
+              "rectangle",
+              "enclosure",
+              "hollow",
+              "round",
+              "circle",
+              "ellipse",
+              "outline",
+              "polygon"
+            ]
+          },
+          "center": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, y] metres, each -10 to 10."
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[width, height] metres, each 0.0005 to 10 (round: the two diameters). Required unless the body has an outline."
+          },
+          "wall": {
+            "type": "number",
+            "minimum": 0.005,
+            "maximum": 4
+          },
+          "angle": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "velocity": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[vx, vy] m/s, each -1000 to 1000. Above 150 m/s the app adds an advisory note; above 300 a stronger one."
+          },
+          "material": {
+            "description": "A library profile id, or { profile, elasticOnly }, or custom { young Pa, density kg/m3, poisson }.",
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "Library profile id (see ImpactCheck --list-materials) or its display name.",
+                "examples": [
+                  "structural-steel-a36",
+                  "stainless-304-annealed",
+                  "aluminum-6061-t6",
+                  "copper-c11000-annealed",
+                  "acrylic-pmma",
+                  "alumina-995",
+                  "aluminum-5052-h32",
+                  "aluminum-5083-h131",
+                  "aluminum-7075-t6",
+                  "aramid-fibre",
+                  "boron-carbide-hot-pressed",
+                  "borosilicate-glass",
+                  "brass-c26000-annealed",
+                  "carbon-fibre-epoxy-fabric",
+                  "concrete-normal",
+                  "ductile-iron-65-45-12",
+                  "epoxy-bulk",
+                  "fibreglass-g10",
+                  "grey-iron-class30",
+                  "hdpe",
+                  "lead-pure",
+                  "magnesium-az31b-h24",
+                  "natural-rubber",
+                  "nickel-superalloy-718",
+                  "oak-along-grain",
+                  "polycarbonate",
+                  "polyethylene-fibre-uhmwpe",
+                  "pvb-interlayer",
+                  "sapphire-alumina-crystal",
+                  "silicon-carbide-sintered",
+                  "soda-lime-glass",
+                  "soda-lime-glass-tempered",
+                  "steel-1045-hot-rolled",
+                  "steel-4340-hardened",
+                  "steel-very-hard-500",
+                  "titanium-grade2-annealed",
+                  "titanium-ti6al4v-annealed",
+                  "tungsten-heavy-alloy-93",
+                  "zirconia-3y-tzp"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "profile"
+                ],
+                "properties": {
+                  "profile": {
+                    "type": "string",
+                    "examples": [
+                      "structural-steel-a36",
+                      "stainless-304-annealed",
+                      "aluminum-6061-t6",
+                      "copper-c11000-annealed",
+                      "acrylic-pmma",
+                      "alumina-995",
+                      "aluminum-5052-h32",
+                      "aluminum-5083-h131",
+                      "aluminum-7075-t6",
+                      "aramid-fibre",
+                      "boron-carbide-hot-pressed",
+                      "borosilicate-glass",
+                      "brass-c26000-annealed",
+                      "carbon-fibre-epoxy-fabric",
+                      "concrete-normal",
+                      "ductile-iron-65-45-12",
+                      "epoxy-bulk",
+                      "fibreglass-g10",
+                      "grey-iron-class30",
+                      "hdpe",
+                      "lead-pure",
+                      "magnesium-az31b-h24",
+                      "natural-rubber",
+                      "nickel-superalloy-718",
+                      "oak-along-grain",
+                      "polycarbonate",
+                      "polyethylene-fibre-uhmwpe",
+                      "pvb-interlayer",
+                      "sapphire-alumina-crystal",
+                      "silicon-carbide-sintered",
+                      "soda-lime-glass",
+                      "soda-lime-glass-tempered",
+                      "steel-1045-hot-rolled",
+                      "steel-4340-hardened",
+                      "steel-very-hard-500",
+                      "titanium-grade2-annealed",
+                      "titanium-ti6al4v-annealed",
+                      "tungsten-heavy-alloy-93",
+                      "zirconia-3y-tzp"
+                    ]
+                  },
+                  "elasticOnly": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "young": {
+                    "type": "number",
+                    "minimum": 500000.0,
+                    "maximum": 1200000000000.0
+                  },
+                  "density": {
+                    "type": "number",
+                    "minimum": 100,
+                    "maximum": 25000
+                  },
+                  "poisson": {
+                    "type": "number",
+                    "minimum": -0.9,
+                    "maximum": 0.48
+                  },
+                  "provenance": {
+                    "type": "object"
+                  }
+                }
+              }
+            ]
+          },
+          "plasticity": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "response": {
+                "enum": [
+                  "Elastic",
+                  "Elastoplastic",
+                  "elastic",
+                  "elastoplastic",
+                  "plastic",
+                  "j2"
+                ]
+              },
+              "yieldFraction": {
+                "type": "number"
+              },
+              "hardeningFraction": {
+                "type": "number"
+              },
+              "table": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "points"
+                ],
+                "properties": {
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "oneOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "strain",
+                            "stress"
+                          ],
+                          "properties": {
+                            "strain": {
+                              "type": "number"
+                            },
+                            "stress": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "fracture": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Give strengthFraction (0.005-0.08) OR strength in Pa (1e4-4e9, then energy is required, J/m2).",
+            "properties": {
+              "strengthFraction": {
+                "type": "number",
+                "minimum": 0.005,
+                "maximum": 0.08
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 10000.0,
+                "maximum": 4000000000.0
+              },
+              "energy": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 1000000.0
+              },
+              "meshPattern": {
+                "enum": [
+                  "aligned",
+                  "staggered"
+                ]
+              },
+              "energySource": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "status": {
+                    "type": "string"
+                  },
+                  "citation": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "caution": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "refinement": {
+            "description": "Mesh fineness: a name or an integer 1 to 7.",
+            "oneOf": [
+              {
+                "enum": [
+                  "standard",
+                  "fine",
+                  "extraFine",
+                  "x4",
+                  "x5",
+                  "x6",
+                  "x7"
+                ]
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7
+              }
+            ]
+          },
+          "notch": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "centerFraction": {
+                "type": "number"
+              },
+              "widthFraction": {
+                "type": "number"
+              },
+              "depthFraction": {
+                "type": "number"
+              }
+            }
+          },
+          "bondedLayer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "interfaceFraction",
+              "material"
+            ],
+            "properties": {
+              "interfaceFraction": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 0.9
+              },
+              "material": {
+                "description": "A library profile id, or { profile, elasticOnly }, or custom { young Pa, density kg/m3, poisson }.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "description": "Library profile id (see ImpactCheck --list-materials) or its display name.",
+                    "examples": [
+                      "structural-steel-a36",
+                      "stainless-304-annealed",
+                      "aluminum-6061-t6",
+                      "copper-c11000-annealed",
+                      "acrylic-pmma",
+                      "alumina-995",
+                      "aluminum-5052-h32",
+                      "aluminum-5083-h131",
+                      "aluminum-7075-t6",
+                      "aramid-fibre",
+                      "boron-carbide-hot-pressed",
+                      "borosilicate-glass",
+                      "brass-c26000-annealed",
+                      "carbon-fibre-epoxy-fabric",
+                      "concrete-normal",
+                      "ductile-iron-65-45-12",
+                      "epoxy-bulk",
+                      "fibreglass-g10",
+                      "grey-iron-class30",
+                      "hdpe",
+                      "lead-pure",
+                      "magnesium-az31b-h24",
+                      "natural-rubber",
+                      "nickel-superalloy-718",
+                      "oak-along-grain",
+                      "polycarbonate",
+                      "polyethylene-fibre-uhmwpe",
+                      "pvb-interlayer",
+                      "sapphire-alumina-crystal",
+                      "silicon-carbide-sintered",
+                      "soda-lime-glass",
+                      "soda-lime-glass-tempered",
+                      "steel-1045-hot-rolled",
+                      "steel-4340-hardened",
+                      "steel-very-hard-500",
+                      "titanium-grade2-annealed",
+                      "titanium-ti6al4v-annealed",
+                      "tungsten-heavy-alloy-93",
+                      "zirconia-3y-tzp"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "profile"
+                    ],
+                    "properties": {
+                      "profile": {
+                        "type": "string",
+                        "examples": [
+                          "structural-steel-a36",
+                          "stainless-304-annealed",
+                          "aluminum-6061-t6",
+                          "copper-c11000-annealed",
+                          "acrylic-pmma",
+                          "alumina-995",
+                          "aluminum-5052-h32",
+                          "aluminum-5083-h131",
+                          "aluminum-7075-t6",
+                          "aramid-fibre",
+                          "boron-carbide-hot-pressed",
+                          "borosilicate-glass",
+                          "brass-c26000-annealed",
+                          "carbon-fibre-epoxy-fabric",
+                          "concrete-normal",
+                          "ductile-iron-65-45-12",
+                          "epoxy-bulk",
+                          "fibreglass-g10",
+                          "grey-iron-class30",
+                          "hdpe",
+                          "lead-pure",
+                          "magnesium-az31b-h24",
+                          "natural-rubber",
+                          "nickel-superalloy-718",
+                          "oak-along-grain",
+                          "polycarbonate",
+                          "polyethylene-fibre-uhmwpe",
+                          "pvb-interlayer",
+                          "sapphire-alumina-crystal",
+                          "silicon-carbide-sintered",
+                          "soda-lime-glass",
+                          "soda-lime-glass-tempered",
+                          "steel-1045-hot-rolled",
+                          "steel-4340-hardened",
+                          "steel-very-hard-500",
+                          "titanium-grade2-annealed",
+                          "titanium-ti6al4v-annealed",
+                          "tungsten-heavy-alloy-93",
+                          "zirconia-3y-tzp"
+                        ]
+                      },
+                      "elasticOnly": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "young": {
+                        "type": "number",
+                        "minimum": 500000.0,
+                        "maximum": 1200000000000.0
+                      },
+                      "density": {
+                        "type": "number",
+                        "minimum": 100,
+                        "maximum": 25000
+                      },
+                      "poisson": {
+                        "type": "number",
+                        "minimum": -0.9,
+                        "maximum": 0.48
+                      },
+                      "provenance": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                ]
+              },
+              "plasticity": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "response": {
+                    "enum": [
+                      "Elastic",
+                      "Elastoplastic",
+                      "elastic",
+                      "elastoplastic",
+                      "plastic",
+                      "j2"
+                    ]
+                  },
+                  "yieldFraction": {
+                    "type": "number"
+                  },
+                  "hardeningFraction": {
+                    "type": "number"
+                  },
+                  "table": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "points"
+                    ],
+                    "properties": {
+                      "points": {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 2,
+                              "maxItems": 2
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "strain",
+                                "stress"
+                              ],
+                              "properties": {
+                                "strain": {
+                                  "type": "number"
+                                },
+                                "stress": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "fracture": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Give strengthFraction (0.005-0.08) OR strength in Pa (1e4-4e9, then energy is required, J/m2).",
+                "properties": {
+                  "strengthFraction": {
+                    "type": "number",
+                    "minimum": 0.005,
+                    "maximum": 0.08
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 10000.0,
+                    "maximum": 4000000000.0
+                  },
+                  "energy": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 1000000.0
+                  },
+                  "energySource": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string"
+                      },
+                      "citation": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "caution": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "bond": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Give strengthFraction (0.005-0.08) OR strength in Pa (1e4-4e9, then energy is required, J/m2).",
+                "properties": {
+                  "strengthFraction": {
+                    "type": "number",
+                    "minimum": 0.005,
+                    "maximum": 0.08
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 10000.0,
+                    "maximum": 4000000000.0
+                  },
+                  "energy": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 1000000.0
+                  },
+                  "energySource": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "status": {
+                        "type": "string"
+                      },
+                      "citation": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "caution": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "third": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "interfaceFraction",
+                  "material"
+                ],
+                "properties": {
+                  "interfaceFraction": {
+                    "type": "number",
+                    "minimum": 0.1,
+                    "maximum": 0.9
+                  },
+                  "material": {
+                    "description": "A library profile id, or { profile, elasticOnly }, or custom { young Pa, density kg/m3, poisson }.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "description": "Library profile id (see ImpactCheck --list-materials) or its display name.",
+                        "examples": [
+                          "structural-steel-a36",
+                          "stainless-304-annealed",
+                          "aluminum-6061-t6",
+                          "copper-c11000-annealed",
+                          "acrylic-pmma",
+                          "alumina-995",
+                          "aluminum-5052-h32",
+                          "aluminum-5083-h131",
+                          "aluminum-7075-t6",
+                          "aramid-fibre",
+                          "boron-carbide-hot-pressed",
+                          "borosilicate-glass",
+                          "brass-c26000-annealed",
+                          "carbon-fibre-epoxy-fabric",
+                          "concrete-normal",
+                          "ductile-iron-65-45-12",
+                          "epoxy-bulk",
+                          "fibreglass-g10",
+                          "grey-iron-class30",
+                          "hdpe",
+                          "lead-pure",
+                          "magnesium-az31b-h24",
+                          "natural-rubber",
+                          "nickel-superalloy-718",
+                          "oak-along-grain",
+                          "polycarbonate",
+                          "polyethylene-fibre-uhmwpe",
+                          "pvb-interlayer",
+                          "sapphire-alumina-crystal",
+                          "silicon-carbide-sintered",
+                          "soda-lime-glass",
+                          "soda-lime-glass-tempered",
+                          "steel-1045-hot-rolled",
+                          "steel-4340-hardened",
+                          "steel-very-hard-500",
+                          "titanium-grade2-annealed",
+                          "titanium-ti6al4v-annealed",
+                          "tungsten-heavy-alloy-93",
+                          "zirconia-3y-tzp"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "profile"
+                        ],
+                        "properties": {
+                          "profile": {
+                            "type": "string",
+                            "examples": [
+                              "structural-steel-a36",
+                              "stainless-304-annealed",
+                              "aluminum-6061-t6",
+                              "copper-c11000-annealed",
+                              "acrylic-pmma",
+                              "alumina-995",
+                              "aluminum-5052-h32",
+                              "aluminum-5083-h131",
+                              "aluminum-7075-t6",
+                              "aramid-fibre",
+                              "boron-carbide-hot-pressed",
+                              "borosilicate-glass",
+                              "brass-c26000-annealed",
+                              "carbon-fibre-epoxy-fabric",
+                              "concrete-normal",
+                              "ductile-iron-65-45-12",
+                              "epoxy-bulk",
+                              "fibreglass-g10",
+                              "grey-iron-class30",
+                              "hdpe",
+                              "lead-pure",
+                              "magnesium-az31b-h24",
+                              "natural-rubber",
+                              "nickel-superalloy-718",
+                              "oak-along-grain",
+                              "polycarbonate",
+                              "polyethylene-fibre-uhmwpe",
+                              "pvb-interlayer",
+                              "sapphire-alumina-crystal",
+                              "silicon-carbide-sintered",
+                              "soda-lime-glass",
+                              "soda-lime-glass-tempered",
+                              "steel-1045-hot-rolled",
+                              "steel-4340-hardened",
+                              "steel-very-hard-500",
+                              "titanium-grade2-annealed",
+                              "titanium-ti6al4v-annealed",
+                              "tungsten-heavy-alloy-93",
+                              "zirconia-3y-tzp"
+                            ]
+                          },
+                          "elasticOnly": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "young": {
+                            "type": "number",
+                            "minimum": 500000.0,
+                            "maximum": 1200000000000.0
+                          },
+                          "density": {
+                            "type": "number",
+                            "minimum": 100,
+                            "maximum": 25000
+                          },
+                          "poisson": {
+                            "type": "number",
+                            "minimum": -0.9,
+                            "maximum": 0.48
+                          },
+                          "provenance": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "plasticity": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "response": {
+                        "enum": [
+                          "Elastic",
+                          "Elastoplastic",
+                          "elastic",
+                          "elastoplastic",
+                          "plastic",
+                          "j2"
+                        ]
+                      },
+                      "yieldFraction": {
+                        "type": "number"
+                      },
+                      "hardeningFraction": {
+                        "type": "number"
+                      },
+                      "table": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "points"
+                        ],
+                        "properties": {
+                          "points": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "number"
+                                  },
+                                  "minItems": 2,
+                                  "maxItems": 2
+                                },
+                                {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "strain",
+                                    "stress"
+                                  ],
+                                  "properties": {
+                                    "strain": {
+                                      "type": "number"
+                                    },
+                                    "stress": {
+                                      "type": "number"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "fracture": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Give strengthFraction (0.005-0.08) OR strength in Pa (1e4-4e9, then energy is required, J/m2).",
+                    "properties": {
+                      "strengthFraction": {
+                        "type": "number",
+                        "minimum": 0.005,
+                        "maximum": 0.08
+                      },
+                      "strength": {
+                        "type": "number",
+                        "minimum": 10000.0,
+                        "maximum": 4000000000.0
+                      },
+                      "energy": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 1000000.0
+                      },
+                      "energySource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          },
+                          "citation": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "caution": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "bond": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Give strengthFraction (0.005-0.08) OR strength in Pa (1e4-4e9, then energy is required, J/m2).",
+                    "properties": {
+                      "strengthFraction": {
+                        "type": "number",
+                        "minimum": 0.005,
+                        "maximum": 0.08
+                      },
+                      "strength": {
+                        "type": "number",
+                        "minimum": 10000.0,
+                        "maximum": 4000000000.0
+                      },
+                      "energy": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 1000000.0
+                      },
+                      "energySource": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "status": {
+                            "type": "string"
+                          },
+                          "citation": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "caution": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "support": {
+            "enum": [
+              "fixed",
+              "fixedSupport",
+              "bench",
+              "ground",
+              "clampLeft",
+              "clampRight",
+              "clampBottom",
+              "clampTop",
+              "clampLeftEdge",
+              "clampRightEdge",
+              "clampBottomEdge",
+              "clampTopEdge"
+            ],
+            "description": "Fixed = rigid bench that never moves. Clamp = one edge held."
+          },
+          "grip": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "edge",
+              "velocity",
+              "ramp"
+            ],
+            "properties": {
+              "edge": {
+                "enum": [
+                  "left",
+                  "right",
+                  "bottom",
+                  "top"
+                ]
+              },
+              "velocity": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "ramp": {
+                "type": "number",
+                "minimum": 1e-07,
+                "maximum": 10
+              }
+            }
+          },
+          "outline": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "outer"
+            ],
+            "properties": {
+              "outer": {
+                "type": "array",
+                "minItems": 3,
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "holes": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                }
+              },
+              "meshSize": {
+                "type": "number"
+              }
+            }
+          },
+          "gasPocket": {
+            "type": "object",
+            "description": "Passed through as written; not documented here."
+          },
+          "description": {
+            "type": "string"
+          },
+          "friction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2
+          }
+        }
+      }
+    },
+    "connections": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "first",
+          "second"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "first": {
+            "type": "string"
+          },
+          "second": {
+            "type": "string"
+          },
+          "firstAnchor": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "secondAnchor": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "kind": {
+            "enum": [
+              "spring",
+              "breakable"
+            ]
+          },
+          "stiffness": {
+            "type": "number",
+            "minimum": 500,
+            "maximum": 250000
+          },
+          "criticalExtension": {
+            "type": "number",
+            "minimum": 0.0005,
+            "maximum": 0.04
+          },
+          "span": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1.9
+          },
+          "preload": {
+            "type": "number",
+            "minimum": -0.05,
+            "maximum": 0.05
+          }
+        }
+      }
+    },
+    "gauges": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "body",
+          "location"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "usesBodyFractions": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "duration": {
+      "type": "number",
+      "minimum": 0.0001,
+      "maximum": 2,
+      "description": "Run length in seconds. Default 0.12."
+    },
+    "gravity": {
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "description": "m/s2 downward, or true for 9.80665. Absent = no gravity."
+    },
+    "bulkViscosity": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "linear": {
+              "type": "number"
+            },
+            "quadratic": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
+    "heatSoftening": {
+      "type": "boolean",
+      "description": "Heating from bending/crushing/friction softens metals; faster hits strengthen them. Absent = off in a file."
+    },
+    "ductileTearing": {
+      "type": "boolean",
+      "description": "Metals can tear. Only acts when heatSoftening is also true."
+    },
+    "meshResolution": {
+      "description": "Mesh fineness: a name or an integer 1 to 7.",
+      "oneOf": [
+        {
+          "enum": [
+            "standard",
+            "fine",
+            "extraFine",
+            "x4",
+            "x5",
+            "x6",
+            "x7"
+          ]
+        },
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7
+        }
+      ]
+    },
+    "monitor": {
+      "type": "string",
+      "description": "Body name."
+    },
+    "relativeTo": {
+      "type": "string",
+      "description": "Body name, different from monitor."
+    },
+    "bodyOrder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "members"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

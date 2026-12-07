@@ -1,0 +1,12 @@
+{
+  "description": "A rubber ball dropped from 45 mm above a fixed steel bench under gravity. Uses a library material and a fixed support. The ball starts 45 mm above the bench so the bodies do not touch at the start.",
+  "gravity": true,
+  "duration": 0.15,
+  "parts": [
+    { "name": "Bench", "size": [0.3, 0.03], "center": [0, -0.015], "support": "fixed",
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } },
+    { "name": "Rubber ball", "shape": "round", "size": [0.04, 0.04], "center": [0, 0.065],
+      "material": "natural-rubber" }
+  ],
+  "monitor": "Rubber ball"
+}
