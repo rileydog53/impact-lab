@@ -33,6 +33,18 @@ struct PocketBoundaryTests {
         return try GasPocketState(part: 0, settings: settings, mesh: mesh,
                                   reference: Array(corners.prefix(4)), position: corners)
     }
+    // Default timed vent: one opened face straight from the pocket wall to the outside breaches at once, in either
+    // corner order (element 0 is nodes 4, 5, 1, so corners 1 and 2 are outside node 5 and wall node 1).
+    @Test func testTimedVentSingleThroughFaceBreaches() throws {
+        var settings = GasPocket()
+        settings.pressure = 2 * settings.outsidePressure
+        for face in [Edge(1, 2), Edge(2, 1)] {
+            var gas = try GasPocketState(part: 0, settings: settings, mesh: fixture(),
+                                         reference: Array(corners.prefix(4)), position: corners)
+            #expect(gas.checkBreach(failedFaces: [face], time: 1e-6))
+            #expect(gas.breachTime == 1e-6)
+        }
+    }
     @Test func testRigidMotionAndDryDaughter() throws {
         var gas = try pocket()
         let mesh = fixture(renumber: true)

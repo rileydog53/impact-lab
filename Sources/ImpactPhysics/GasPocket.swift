@@ -388,30 +388,11 @@ struct GasPocketState: Sendable {
     mutating func checkBreach(failedFaces: [Edge], time: Double) -> Bool {
         guard breachTime == nil, failedFaces.count > checkedFailedFaces else { return false }
         checkedFailedFaces = failedFaces.count
-        var parent: [Int: Int] = [:]
-        func root(_ x: Int) -> Int {
-            var r = x
-            while let p = parent[r], p != r { r = p }
-            var y = x
-            while let p = parent[y], p != r { parent[y] = r; y = p }
-            return r
-        }
-        for face in failedFaces {
-            let a = root(originalCorners[face.a]), b = root(originalCorners[face.b])
-            // The tests below query membership as well as connectivity. A union's
-            // terminal root may be the only node on the exterior (or the pocket).
-            if settings.ventModel == .opening { parent[b] = b }
-            if a != b { parent[a] = b }
-        }
-        var wallRoots = Set<Int>()
-        for node in wallNodes where parent[node] != nil { wallRoots.insert(root(node)) }
-        guard !wallRoots.isEmpty else { return false }
-        for node in otherNodes where parent[node] != nil && wallRoots.contains(root(node)) {
-            breachTime = time
-            breachPressure = pressure
-            return true
-        }
-        return false
+        let chain = failedFaces.map { (originalCorners[$0.a], originalCorners[$0.b]) }
+        guard GasPocket.chainJoins(chain, from: wallNodes, to: otherNodes) else { return false }
+        breachTime = time
+        breachPressure = pressure
+        return true
     }
 
     static func signedArea(_ loop: [Int], _ x: [Point]) -> Double {
@@ -624,5 +605,33 @@ struct GasPocketState: Sendable {
                          released: released, releasedToGas: releasedToGas, releasedAsHeat: released - releasedToGas,
                          releaseStart: releaseStart, breachTime: breachTime, vented: vented, breachPressure: breachPressure,
                          crackVolume: crackVolume, ventWidth: ventWidth, peakNonUniformity: peakNonUniformity)
+    }
+}
+
+extension GasPocket {
+    /// True when the node pairs (starting-mesh nodes at the two ends of each fully opened crack face) form a continuous
+    /// chain from a node in `from` (the pocket wall) to a node in `to` (any other surface). Every node a face touches is
+    /// marked, the root of each union included: before 2026-12-07 the timed vent left the root unmarked, so a chain whose
+    /// last union ended on the outside (or on the wall) was missed until some later face happened to join it again
+    /// (outside review; PR 136 had fixed only the opening vent).
+    package static func chainJoins(_ pairs: [(Int, Int)], from: Set<Int>, to: Set<Int>) -> Bool {
+        var parent: [Int: Int] = [:]
+        func root(_ x: Int) -> Int {
+            var r = x
+            while let p = parent[r], p != r { r = p }
+            var y = x
+            while let p = parent[y], p != r { parent[y] = r; y = p }
+            return r
+        }
+        for (u, v) in pairs {
+            let a = root(u), b = root(v)
+            parent[b] = b
+            if a != b { parent[a] = b }
+        }
+        var fromRoots = Set<Int>()
+        for node in from where parent[node] != nil { fromRoots.insert(root(node)) }
+        guard !fromRoots.isEmpty else { return false }
+        for node in to where parent[node] != nil && fromRoots.contains(root(node)) { return true }
+        return false
     }
 }
