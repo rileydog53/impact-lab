@@ -4,7 +4,16 @@ Updated 2026-12-07. One line per item; PR numbers are on GitHub. Older recovery 
 
 **Standing rule:** experimental features default ON once they pass their checks. Known-broken ones stay OFF until fixed (listed below).
 
-## Now
+## Now: sandbox feel (Joseph chose 2026-12-07)
+Goal: building your own scene is fast and fun. Jobs, owners and paste-ready prompts: [docs/sandbox-feel/JOBS.md](docs/sandbox-feel/JOBS.md).
+- Shape mode: merge touching bodies of the same material into one body (an L from two blocks). Join already exists but is hidden in Arrange, two bodies at a time, needs an exact touch, and silently keeps the first body's material. Claude thread.
+- Smooth playback: blend between saved frames, labelled as blended. Claude thread.
+- Drag and drop shapes and materials onto the canvas (Hydrogen).
+- Quick parts: ready-made bodies with a real material and size (GPT).
+- Construction shortcuts: nudge, rotate, flip keys and "add by numbers" (Antigravity).
+- Integration: wire the pieces together, one PR, Joseph OKs the merge.
+
+## Also running
 - 2D gas in the app, stage 6 (Duet): real gas-solid coupling behind an Experimental switch, full coupling wanted. More PRs coming.
 - Hydrogen's review of the three broken experimental features below.
 
@@ -18,6 +27,7 @@ Updated 2026-12-07. One line per item; PR numbers are on GitHub. Older recovery 
 - Torn-metal strength loss: ball dents instead of punching through on fine meshes (PRs 108, 118).
 
 ## Later
+- Sandbox feel, round 2: interface tidy pass after Joseph has built a few scenes; seam view for merged bodies; welds as a breakable seam.
 - Bring the gas prototype fully into the app once it passes its checks (Joseph's call).
 
 ## Backlog
