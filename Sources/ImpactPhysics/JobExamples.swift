@@ -56,7 +56,7 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
             // Bumper 1.5 mm 5083 aluminium, 15 mm gap, 3 mm 4340 steel back wall (each 60 mm wide). Fragment 4 × 4 mm tungsten alloy
             // starting 2 mm above the bumper. Bumper top is y = 0.00075; wall top is y = -0.01575.
             return [
-                "duration": 0.00008, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
+                "duration": 0.0001, "meshResolution": "x4", "heatSoftening": true, "ductileTearing": true,
                 "monitor": "Back wall",
                 "parts": [
                     ["name": "Aluminium bumper", "shape": "outline", "center": [0, 0],
