@@ -64,29 +64,38 @@ func pocketFillCheck(quick: Bool = false) throws {
                      p.released, 100 * release.gasShare, p.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", worst, Date().timeIntervalSince(clock)))
     }
 
+    /// Quick mode (PR check) multiplies every outline's mesh size by `factor`; run time falls about as factor^3. The full suite
+    /// runs the examples as shipped (factor 1).
+    func coarsened(_ document: [String: Any], by factor: Double) -> [String: Any] {
+        guard factor != 1 else { return document }
+        var document = document
+        var parts = document["parts"] as! [[String: Any]]
+        for i in parts.indices {
+            var outline = parts[i]["outline"] as! [String: Any]
+            outline["meshSize"] = (outline["meshSize"] as! Double) * factor
+            parts[i]["outline"] = outline
+        }
+        document["parts"] = parts
+        return document
+    }
+
     // 3. Air bumper: adiabatic gas spring. Run twice: with the uniform gas, which must follow its adiabat exactly, and as
     //    shipped (flowing gas since 2026-12-07), where pressure differs across the chamber, so only the rest is checked.
     for flowing in [false, true] {
         let clock = Date()
         var worstAdiabat = 0.0, worst = 0.0, peakT = 0.0, minV = Double.infinity, lowestWeightV = 0.0
-        // Quick mode (PR check) meshes the bumper and weight coarser: the invariants checked below (ideal-gas adiabat, warming,
-        // rebound, closed ledger) do not depend on mesh size. The full suite runs the example as shipped.
+        // Quick mode (PR check) meshes the bumper and weight coarser (x1.8; was x1.6 = 148 s on a GitHub Mac, 283 s as shipped):
+        // the invariants checked below (ideal-gas adiabat, warming, rebound, closed ledger) do not depend on mesh size.
+        // The full suite runs the example as shipped.
         var bumperDocument = VesselExample.airBumper.documentObject()
-        var parts = bumperDocument["parts"] as! [[String: Any]]
         if !flowing {
+            var parts = bumperDocument["parts"] as! [[String: Any]]
             var pocket = parts[0]["gasPocket"] as! [String: Any]
             pocket["flow"] = nil
             parts[0]["gasPocket"] = pocket
+            bumperDocument["parts"] = parts
         }
-        if quick {
-            let factor = 1.6   // 283 s -> about 75 s on the same machine; smallest chamber, peak warming and rebound within 1% of the full run
-            for i in parts.indices {
-                var outline = parts[i]["outline"] as! [String: Any]
-                outline["meshSize"] = (outline["meshSize"] as! Double) * factor
-                parts[i]["outline"] = outline
-            }
-        }
-        bumperDocument["parts"] = parts
+        bumperDocument = coarsened(bumperDocument, by: quick ? 1.8 : 1)
         let bumperScene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: bumperDocument))
         let s = try run(bumperScene) { s in
             let r = s.gasPocketReading(0)!
@@ -109,9 +118,12 @@ func pocketFillCheck(quick: Bool = false) throws {
     // 4. Gas actuator, as shipped (flowing gas since 2026-12-07): diaphragm drives the ram; gas cools as it expands after the burn.
     do {
         let clock = Date()
-        let release = try VesselExample.gasActuator.scene().parts[0].gasPocket!.release!
+        // Quick mode meshes the housing and ram x1.5 coarser (109 s as shipped on a GitHub Mac, about 3x less): the checks below
+        // (ram driven up, gas cools after the burn, ledger closes) are not tuned to a mesh size. Full suite: as shipped.
+        let actuatorScene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: coarsened(VesselExample.gasActuator.documentObject(), by: quick ? 1.5 : 1)))
+        let release = actuatorScene.parts[0].gasPocket!.release!
         var worst = 0.0, peakP = 0.0, peakT = 0.0, tAtBurnEnd: Double?, vAtBurnEnd = 0.0
-        let s = try run(try VesselExample.gasActuator.scene()) { s in
+        let s = try run(actuatorScene) { s in
             let r = s.gasPocketReading(0)!
             worst = max(worst, ledger(s))
             peakP = max(peakP, r.pressure); peakT = max(peakT, r.temperature)
