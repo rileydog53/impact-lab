@@ -19,9 +19,8 @@ Shape mode, smooth playback, drag and drop, quick parts, construction shortcuts 
 - Realism audit: one pass over every example, labelling what is checked, what is illustrative and what is guessed (Joseph, date to be set).
 - Per example, decide whether the new gas becomes the default (Joseph decides each; tank, can, bumper, actuator are on).
 
-## Broken experimental features (kept OFF until fixed)
-- Crack-width venting: energy drifts and the crack is "blind" (PR 126 diagnosis; PR 136 merged, with its gas-boundary and rupture checks as reference for Duet).
-- Gas pushing on crack faces: cracking runs away (PR 101).
+## Broken experimental features (kept OFF)
+- Crack-width venting and gas pushing on crack faces (PR 101, 126, 136): both belong to the even-pressure gas only. Flowing gas ignores them (GasFlow.limitations) and handles cracks itself (grid plus thin-slit rule, PR 131; thin-crack gas switch, PR 175). Every gas example except the granite block is on flowing gas, so these are superseded, not to be fixed (2026-12-07). They stay off; the settings now say so.
 
 ## Later
 - Sandbox feel, round 2: interface tidy pass after Joseph has built a few scenes; seam view for merged bodies; welds as a breakable seam.
