@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rev: ['d13d999', 'ffa1d6c', 'b9efbc3']
+        rev: ['HEAD']
     steps:
       - name: Install git and perl
         run: apt-get update -qq && apt-get install -y -qq git perl coreutils
