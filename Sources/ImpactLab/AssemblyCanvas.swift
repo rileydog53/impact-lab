@@ -628,6 +628,10 @@ struct AssemblyCanvas: View {
             if distance >= 2 {
                 updateDrag(at: location, projection: projection)
                 experiment.commitPreview(parts.count == 1 ? "Move Body" : "Move Bodies")
+            } else if experiment.shapeMode {
+                // In Shape mode a plain click on a picked body keeps the picks and makes it the one whose name
+                // and settings the merge keeps (Shift-click still drops it).
+                experiment.selectParts(experiment.selectedParts, primary: anchor.id)
             } else {
                 experiment.select(anchor.id)
             }
@@ -1141,16 +1145,12 @@ struct AssemblyCanvas: View {
         switch item {
         case .outline(let rawValue):
             guard experiment.scene.parts.count < AssemblyScene.maximumParts,
-                  let primitive = OutlinePrimitive(rawValue: rawValue),
-                  let id = experiment.insertOutline(primitive) else { return false }
-            experiment.updatePart(id) { $0.center = experiment.snapped(worldPoint) }
-            return true
+                  let primitive = OutlinePrimitive(rawValue: rawValue) else { return false }
+            return experiment.insertOutline(primitive, at: worldPoint) != nil
         case .workshop(let rawValue):
             guard experiment.scene.parts.count < AssemblyScene.maximumParts,
-                  let geometry = WorkshopGeometry(rawValue: rawValue),
-                  let id = experiment.insert(geometry) else { return false }
-            experiment.updatePart(id) { $0.center = experiment.snapped(worldPoint) }
-            return true
+                  let geometry = WorkshopGeometry(rawValue: rawValue) else { return false }
+            return experiment.insert(geometry, at: worldPoint) != nil
         case .quickPart(let quickID):
             guard let quick = QuickPart.all.first(where: { $0.id == quickID }) else { return false }
             return experiment.insertQuickPart(quick, at: worldPoint) != nil

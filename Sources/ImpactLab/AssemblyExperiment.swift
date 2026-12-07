@@ -374,10 +374,10 @@ struct AssemblyComparison {
         return insert(geometry)
     }
 
-    @discardableResult func insert(_ geometry: WorkshopGeometry) -> UUID? {
+    @discardableResult func insert(_ geometry: WorkshopGeometry, at point: Point? = nil) -> UUID? {
         guard scene.parts.count < AssemblyScene.maximumParts else { return nil }
         var part = geometry.makePart(number: scene.parts.count + 1)
-        part.center = geometry == .bench ? benchPoint(for: part.size) : insertionPoint(for: part.size)
+        part.center = point.map(snapped) ?? (geometry == .bench ? benchPoint(for: part.size) : insertionPoint(for: part.size))
         edit("Add Body") { $0.parts.append(part) }
         guard scene.parts.contains(where: { $0.id == part.id }) else { return nil }
         select(part.id)
