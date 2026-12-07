@@ -440,6 +440,8 @@ public struct AssemblySimulation: Sendable {
     }
 
     public func fractureReading(_ index: Int) -> MaterialFractureReading? { fractures[index]?.reading }
+    /// Averaging length l_c (m) of averaged-stress cracking for body `index`, nil when the default rule is used.
+    package func averagingLength(_ index: Int) -> Double? { fractures[index]?.averagingLength }
     public func crackFaces(_ index: Int) -> [CrackFace] {
         fractures[index]?.crackFaces(position: steps[index].body.position) ?? []
     }
@@ -536,6 +538,13 @@ public struct AssemblySimulation: Sendable {
         // damage reaches 1. Off, this is exactly the old construction.
         let tearing = scene.ductileTearingOn
         DuctileDamage.softeningOff = !scene.damageSofteningOn
+        DuctileDamage.shearTearing = scene.shearTearingOn
+        // Shear tearing: friction between the faces of a sliding crack in a torn metal (the app's typical sliding
+        // coefficient for the material against itself, ContactFriction); nil keeps compressed faces shut, as before.
+        func slidingFriction(_ part: AssemblyPart) -> Double? {
+            scene.shearTearingOn ? ContactFriction.coefficient(part.material, part.material) : nil
+        }
+        AveragedCracking.on = scene.averagedCrackingOn
         func tears(_ part: AssemblyPart) -> Bool {
             tearing && part.plasticity.response == .elastoplastic && part.bondedLayer == nil && part.shape != .round
                 && DuctileDamage.law(for: part.material) != nil && HeatSoftening.law(for: part.material) != nil
@@ -543,9 +552,11 @@ public struct AssemblySimulation: Sendable {
         let fractures = zip(made, scene.parts).map { made, part -> MaterialFracture? in
             if let settings = part.fracture {
                 return MaterialFracture(body: made.body, settings: settings, layers: part.fractureLayers(layers: made.layers),
-                                        tears: tears(part), tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy)
+                                        tears: tears(part), tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy,
+                                        slidingFriction: slidingFriction(part))
             }
-            return tears(part) ? MaterialFracture(tearingBody: made.body, tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy) : nil
+            return tears(part) ? MaterialFracture(tearingBody: made.body, tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy,
+                                                              slidingFriction: slidingFriction(part)) : nil
         }
         self.fractures = fractures
         contactWorkspaces = Array(repeating: TriangleContact.Workspace(), count: bodies.count)
@@ -685,6 +696,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
         self.links = links
+        frictionTable = scene.parts.flatMap { a in scene.parts.map { b in ContactFriction.coefficient(a, b) } }
         maxima = Array(repeating: 0, count: links.count)
         initialIssue = issue?.localizedDescription
         let squared = bodies.indices.map { i in
@@ -1036,8 +1048,13 @@ public struct AssemblySimulation: Sendable {
     private func dissipates(_ a: Int, _ b: Int) -> Bool { contactFriction(a, b) > 0 || Self.approachDamping > 0 }
 
     private func contactFriction(_ a: Int, _ b: Int) -> Double {
-        Self.frictionOverride ?? ContactFriction.coefficient(scene.parts[a], scene.parts[b])
+        Self.frictionOverride ?? frictionTable[a * scene.parts.count + b]
     }
+
+    /// ContactFriction.coefficient for every pair of parts, worked out once: the scene never changes during a run, and
+    /// the lookup (Library search plus text matching on material families) was about a fifth of each step's time on
+    /// small meshes. Same function, same inputs, so every value is identical to calling it each step.
+    private let frictionTable: [Double]
 
     package nonisolated(unsafe) static var frictionOverride: Double?
     package nonisolated(unsafe) static var approachDamping = 0.0

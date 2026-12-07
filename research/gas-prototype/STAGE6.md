@@ -63,11 +63,10 @@ real check against them.
 - **Granite block split:** does not finish in 30 minutes (reaches 158 of 300 µs; the uniform gas takes 649 s for
   the whole run, so at least 6x slower and getting slower as the cracks multiply). Books within 0.2%, but the
   result is very different: 1114 pieces at 158 µs against 104 at the end with uniform gas, kinetic energy 2108 J/m
-  against 308, and far less energy vented (803 against 4640 J/m). The cause is that the flowing gas gets into the
-  cracks and pushes on their faces while the block is still sealed (42 pieces before the breach, against none with
-  uniform gas). The same effect showed with the uniform gas's experimental crack loading (250 pieces against 43).
-  Gas in the cracks is real physics, but this run is not checked and the cracking runs to the grid's scale, so
-  treat it as quietly unreliable, not as a better answer.
+  against 308, and far less energy vented (803 against 4640 J/m). The cause, found later (GRANITE.md, 2026-12-07),
+  was not gas getting into open cracks: hairline crack faces whose lips had slid slightly past each other ("folded")
+  were handed to the grid, which pushed them with full pocket pressure (42 pieces before the breach, against none
+  with uniform gas). Hairline folded gaps are now bridged; see GRANITE.md for the before and after.
 
 ### The pipe burst against 66.5 MPa
 
@@ -96,7 +95,8 @@ the books missed):
 - A crack mouth outside the grid crashed the crack-flow step.
 - Bridged cracks never passed gas because an intact side branch set the whole chain's narrowest gap to zero. Chains
   now use fully torn faces only, and the narrowest gap is taken on the widest route between the two mouths.
-- Gap quads that fold over themselves (the two lips crossed) are left to the grid rather than bridged.
+- Gap quads that fold over themselves (the two lips crossed) are left to the grid rather than bridged, unless the
+  gap is narrower than one gas cell: those hairlines are bridged (GRANITE.md, 2026-12-07).
 - Sealed crumbs (a few tiny cells with no connection to a real cell) took wall work and then had their energy
   repaired away, breaking the books by up to 1.4%. They now get no push and do no work.
 
@@ -132,6 +132,9 @@ loose panel only through its outline, with no gap leakage modelled around it bey
 
 - **Air bumper, gas actuator:** could switch. Same answer as uniform gas, about the same or twice the time, and the
   readout shows how uneven the pressure is. Little to gain except that.
+  **Done (2026-12-07, Joseph's call "Switch both"):** both examples now ship with flowing gas. `--pocket-fills`
+  checks the air bumper twice, with the uniform gas (which must still follow its adiabat exactly) and as shipped;
+  `--gas-flow` pins its uniform-gas side to the uniform gas.
 - **Aluminium can:** could switch, with care. It runs about 3x slower and changes how the energy splits (more
   goes into wall motion). Worth it for the jets; the slowdown is the cost.
 - **Steel pipe:** keep the uniform gas for now. The bigger problem is the 60 µs ramp; fix the ramp first (PR 143's

@@ -4,7 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       mac:
-        description: Run on Joseph's Mac runner (testing)
+        description: Run the macOS build on Joseph's Macs (testing)
+        type: boolean
+        default: false
+      mac_full:
+        description: Also run the whole suite on macOS (the nightly cross-check)
         type: boolean
         default: false
   push:
@@ -16,7 +20,6 @@ on:
 permissions:
   contents: read
   issues: write
-  actions: read   # lets the queue step read other PR runs
 
 concurrency:
   # PRs: a newer push replaces the older run. Main, nightly and manual runs are never cancelled, because a docs-only
@@ -26,24 +29,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Picks where the full build runs: Joseph's Mac (label impactlab-mac) when it is online and free, else GitHub-hosted macOS.
-  # Fork PRs always go to GitHub (they get no secrets and never touch the Mac). Repo variable IMPACTLAB_MAC=off forces GitHub.
+  # Picks the test tier, how many Linux physics shards, and where the macOS build runs.
   where:
     name: pick runner
     runs-on: ubuntu-latest
-    timeout-minutes: 80   # includes the queue wait below (capped at 60 min)
+    timeout-minutes: 5
     outputs:
-      runs_on: ${{ steps.pick.outputs.runs_on }}   # one entry per shard: {"s1":..,"s2":..,"s3":..}
+      mac_runs_on: ${{ steps.pick.outputs.mac_runs_on }}
       tier: ${{ steps.tier.outputs.tier }}
-      shards: ${{ steps.tier.outputs.shards }}
+      shards: ${{ steps.tier.outputs.shards }}        # e.g. [1,2,3]
+      shard_count: ${{ steps.tier.outputs.shard_count }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: Choose test tier
         id: tier
-        # docs: only docs/text changed -> no build. pr: every other pull request -> ONE fast job (build + small sanity set,
-        # a few minutes) so merges are not held up. Full suite (3 shards, ~15-24 min) runs after merge on main, nightly,
+        # docs: only docs/text changed -> no build. pr: every other pull request -> the fast sanity set (3 Linux shards)
+        # plus the macOS build, so merges are not held up. Full suite (8 Linux shards) runs after merge on main, nightly,
         # and on manual runs; a failure there opens an issue. quick: UI-only push to main.
         # PRs: merge commit vs its first parent (current main; base.sha can be stale once main moves).
         # Pushes to main: everything since the previous main commit, so docs-only merges skip the rerun.
@@ -61,109 +64,50 @@ jobs:
             elif [ -z "$(echo "$nondoc" | grep -v '^Sources/ImpactLab/' || true)" ]; then tier=quick; fi
           fi
           [ "${{ github.event_name }}" = pull_request ] && [ "$tier" != docs ] && tier=pr
-          if [ "$tier" = pr ] || [ "$tier" = quick ]; then shards='[1]'; else shards='[1,2,3]'; fi
-          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          # Linux shards are plentiful (public repo: up to 20 Linux jobs at once), so split wide.
+          if [ "$tier" = pr ] || [ "$tier" = quick ]; then n=3; else n=8; fi
+          echo "shard_count=$n" >> "$GITHUB_OUTPUT"
+          echo "shards=[$(seq -s, 1 $n)]" >> "$GITHUB_OUTPUT"
           echo "tier=$tier" >> "$GITHUB_OUTPUT"; echo "Test tier: $tier" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: pick
-        # Three slots: two Mac slots (the M4 and the M1, both under the pool label impactlab-mac) and GitHub-hosted macOS. Each slot runs ONE PR's
-        # checks end to end, so up to 3 PRs check at once and none sits pending on a busy Mac. Scheduling only; no check is
-        # skipped or weakened. A PR run waits (oldest first) until a slot is free, then takes the first free one in the order
-        # M4, M1, cloud. A slot counts as taken by every older PR run that has not finished its shard-1 job. Older runs that have
-        # not picked yet take the first free slots before this run does. A Mac only counts as free if GitHub shows it online and
-        # not busy right now (so a post-merge or nightly job on it also blocks it). A newer push to the same PR still cancels
-        # this run (concurrency group above). Wait cap 60 min, then go to GitHub-hosted anyway. Fork PRs, docs-only, main,
-        # nightly and manual runs skip the queue. Repo variable IMPACTLAB_MAC=off forces GitHub-hosted.
+        # The macOS job is now only the full release build (app included, Swift 6 strict checks): a few minutes.
+        # It goes to Joseph's Macs (pool label impactlab-mac, carried by the M4 and the M1) when one is online and idle
+        # right now, else to GitHub-hosted macOS. No waiting queue any more: the physics checks run on Linux runners,
+        # which are plentiful, so a Mac job is short and a brief wait behind another one costs little.
+        # Fork PRs always go to GitHub (no secrets, never touch the Macs). Repo variable IMPACTLAB_MAC=off forces GitHub.
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.STATUS_TOKEN }}
-          RUNS_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          ME: ${{ github.run_id }}
-          EVENT: ${{ github.event_name }}
-          TIER: ${{ steps.tier.outputs.tier }}
-          MY_BRANCH: ${{ github.event.pull_request.head.ref }}
-          MY_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           FORCE_MAC: ${{ inputs.mac || false }}
           SWITCH: ${{ vars.IMPACTLAB_MAC }}
         run: |
           hosted='"macos-15"'
-          pool='["self-hosted","impactlab-mac"]'   # carried by BOTH Macs: GitHub gives the job to whichever is free first
-          pick=$hosted; why="default"; macshards=0   # macshards: for unqueued runs, how many shards go to the Mac pool
-          macs_free() {  # prints the Macs that are online and idle right now: m4 and/or m1
-            local st; st=$(GH_TOKEN="$GH_TOKEN" gh api "repos/$REPO/actions/runners" --paginate --jq '.runners[]|"\(.name) \(.status) \(.busy)"' 2>/dev/null) || return 0
-            echo "$st" | grep -qx 'impactlab-mac online false' && echo m4
-            echo "$st" | grep -qx 'impactlab-m1 online false' && echo m1
-            return 0
-          }
-          slot_json() { case "$1" in m4|m1) echo "$pool";; *) echo "$hosted";; esac; }
+          pool='["self-hosted","impactlab-mac"]'
+          pick=$hosted
           if [ "$FORK" = true ]; then why="fork PR"
           elif [ "$SWITCH" = off ]; then why="IMPACTLAB_MAC=off"
           elif [ -z "$GH_TOKEN" ]; then why="no STATUS_TOKEN secret"
-          elif [ "$FORCE_MAC" = true ]; then pick=$pool; macshards=3; why="manual run asked for the Macs"
-          elif [ "$EVENT" != pull_request ] || [ "$TIER" = docs ]; then
-            # Not queued: one shard per Mac that is idle right now goes to the Mac pool, the rest to GitHub.
-            macshards=$(macs_free | grep -c . || true)
-            [ "$macshards" -gt 0 ] && { pick=$pool; why="$macshards Mac(s) idle"; } || why="Macs busy or offline"
+          elif [ "$FORCE_MAC" = true ]; then pick=$pool; why="manual run asked for the Macs"
           else
-            start=$SECONDS; announced=""
-            while :; do
-              known=""; unknown=0; aheadids=""
-              for st in queued in_progress waiting pending; do
-                ids=$(GH_TOKEN="$RUNS_TOKEN" gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&status=$st&per_page=100" \
-                  --jq ".workflow_runs[] | select(.id < $ME) | select(.head_branch != \"$MY_BRANCH\" or .head_repository.full_name != \"$MY_REPO\") | .id" 2>/dev/null) || ids=""
-                aheadids="$aheadids $ids"
-              done
-              for id in $(echo $aheadids | tr ' ' '\n' | sort -un); do
-                j=$(GH_TOKEN="$RUNS_TOKEN" gh api "repos/$REPO/actions/runs/$id/jobs" --jq '[.jobs[]|select(.name|startswith("checks shard 1"))][0]|"\(.status) \(.runner_name)"' 2>/dev/null) || j=""
-                case "$j" in
-                  "completed "*) ;;                                  # finished: slot is free again
-                  "in_progress impactlab-m1"*) known="$known m1";;
-                  "in_progress impactlab-mac"*) known="$known m4";;
-                  "in_progress "*) known="$known cloud";;
-                  *) unknown=$((unknown+1));;                        # not placed yet: will take the first free slot
-                esac
-              done
-              free=""; for sl in m4 m1 cloud; do echo " $known " | grep -q " $sl " || free="$free $sl"; done
-              set -- $free; [ "$unknown" -gt 0 ] && shift "$((unknown>$#?$#:unknown))"
-              macs=" $(macs_free | tr '\n' ' ') "
-              mine=""
-              for sl in "$@"; do
-                [ "$sl" = cloud ] && { mine=cloud; break; }
-                echo "$macs" | grep -q " $sl " && { mine=$sl; break; }
-              done
-              if [ -n "$mine" ]; then pick=$(slot_json $mine); why="slot $mine, waited $((SECONDS-start))s (ahead: ${known:-none}, unplaced: $unknown)"; break; fi
-              if [ "$free" != "$announced" ]; then echo "Waiting for a free slot (taken:$known, unplaced: $unknown)"; announced="$free"; fi
-              if [ $((SECONDS-start)) -ge 3600 ]; then why="waited 60 min, going to GitHub-hosted"; break; fi
-              sleep 20
-            done
+            st=$(gh api "repos/$REPO/actions/runners" --paginate --jq '.runners[]|"\(.name) \(.status) \(.busy)"' 2>/dev/null || true)
+            if echo "$st" | grep -qE '^impactlab-(mac|m1) online false$'; then pick=$pool; why="a Mac is idle"; else why="Macs busy or offline"; fi
           fi
-          if [ "$EVENT" = pull_request ] || [ "$pick" = "$hosted" ]; then s1=$pick; s2=$hosted; s3=$hosted
-          else
-            s1=$hosted; s2=$hosted; s3=$hosted
-            [ "$macshards" -ge 1 ] && s1=$pool
-            [ "$macshards" -ge 2 ] && s2=$pool
-            [ "$macshards" -ge 3 ] && s3=$pool
-          fi
-          echo "runs_on={\"s1\":$s1,\"s2\":$s2,\"s3\":$s3}" >> "$GITHUB_OUTPUT"
-          echo "Runners: shard 1 $s1, shard 2 $s2, shard 3 $s3 ($why)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "mac_runs_on=$pick" >> "$GITHUB_OUTPUT"
+          echo "macOS build runs on $pick ($why); physics checks on Linux" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # The checks split into 3 shards that run side by side (balanced in scripts/ci-checks.sh).
-  # A shard goes to Joseph's Macs when one is idle at pick time (PR checks: one job; post-merge/nightly: one shard per idle Mac).
-  checks:
-    name: checks shard ${{ matrix.shard }}
+  # macOS: compile everything, including the SwiftUI app, with the macOS toolchain and Swift 6 strict checking.
+  # Nothing else needs macOS: every physics check runs on Linux below (see research/linux-ci/LINUX_CI.md for the
+  # digit-for-digit comparison that backs this).
+  mac:
+    name: macOS build + macOS-only checks
     needs: where
     if: needs.where.outputs.tier != 'docs'
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.where.outputs.shards) }}
-    runs-on: ${{ fromJSON(needs.where.outputs.runs_on)[format('s{0}', matrix.shard)] }}
-    timeout-minutes: 150
+    runs-on: ${{ fromJSON(needs.where.outputs.mac_runs_on) }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/cache@v4
         # The Mac has little disk; skip the build cache there.
         if: runner.environment == 'github-hosted'
@@ -179,27 +123,151 @@ jobs:
       - name: Toolchain
         run: swift --version
       - name: Build (release)
-        id: build
         # shell: bash turns on pipefail, so a failed compile fails this step instead of passing through tee.
         shell: bash
         run: swift build -c release 2>&1 | tee build.log
       - name: Prepare tools
-        id: prep
-        # ImpactRegression also goes where tests/regression/run.py looks for it, so --skip-build works.
         run: |
           mkdir -p ci-out .build-regression/release
           cp .build/release/ImpactRegression .build-regression/release/ImpactRegression
           echo "$PWD/.build/release" >> "$GITHUB_PATH"
-      - name: "All checks (scripts/ci-checks.sh; CI_PARALLEL at a time, logs in ci-out/)"
-        if: steps.prep.outcome == 'success'
-        timeout-minutes: 120
+      - name: "macOS-only checks (bit-exact baselines recorded on macOS; full tier only)"
+        timeout-minutes: 30
         shell: bash
         env:
-          # Joseph's M4 Mac (10 cores, passively cooled): 3 at a time. The M1 (8 cores, 8 GB): 2 at a time. GitHub-hosted: one at a time.
           CI_TIER: ${{ needs.where.outputs.tier }}
-          CI_SHARDS: ${{ needs.where.outputs.tier == 'pr' && 1 || needs.where.outputs.tier == 'quick' && 1 || 3 }}
+          CI_PLATFORM: mac-only
+          CI_PARALLEL: '2'
+        run: scripts/ci-checks.sh
+      - name: Timings
+        if: always()
+        run: '[ -f ci-out/timings-sorted.txt ] && { echo "Check time, slowest first:"; echo; echo "    seconds  share  check"; cat ci-out/timings-sorted.txt; } >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-logs
+          path: |
+            build.log
+            ci-out/
+          if-no-files-found: ignore
+
+  # Nightly cross-check: the WHOLE suite on macOS too (GitHub-hosted, 4 shards), so a check whose fracture pattern
+  # passes on Linux but would fail on the Mac (where the app runs) is caught within a day. Not run on PRs or merges.
+  mac-nightly:
+    name: nightly macOS full suite shard ${{ matrix.shard }}
+    needs: where
+    if: github.event_name == 'schedule' || inputs.mac_full == true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-build-${{ runner.os }}-${{ hashFiles('Package.swift', 'Sources/**') }}
+          restore-keys: spm-build-${{ runner.os }}-
+      - name: Build (release)
+        shell: bash
+        run: swift build -c release 2>&1 | tee build.log
+      - name: Prepare tools
+        run: |
+          mkdir -p ci-out .build-regression/release
+          cp .build/release/ImpactRegression .build-regression/release/ImpactRegression
+          echo "$PWD/.build/release" >> "$GITHUB_PATH"
+      - name: All checks on macOS
+        timeout-minutes: 140
+        shell: bash
+        env:
+          CI_TIER: full
+          CI_PLATFORM: all
+          CI_SHARDS: '4'
           CI_SHARD: ${{ matrix.shard }}
-          CI_PARALLEL: ${{ runner.environment == 'github-hosted' && '1' || runner.name == 'impactlab-m1' && '2' || '3' }}
+          CI_PARALLEL: '1'
+        run: scripts/ci-checks.sh
+      - name: Timings
+        if: always()
+        run: '[ -f ci-out/timings-sorted.txt ] && { echo "Check time, slowest first:"; echo; echo "    seconds  share  check"; cat ci-out/timings-sorted.txt; } >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-nightly-logs-shard-${{ matrix.shard }}
+          path: ci-out/
+          if-no-files-found: ignore
+
+  # Linux: build the headless tools once (pinned Swift image, static Swift runtime so plain runners can run them).
+  linux-build:
+    name: Linux build (headless tools)
+    needs: where
+    if: needs.where.outputs.tier != 'docs'
+    runs-on: ubuntu-24.04
+    container: swift:6.2.4-noble   # pinned: a compiler change could move last digits; bump on purpose
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
+          restore-keys: spm-linux-6.2.4-
+      - name: Toolchain
+        run: swift --version
+      - name: Build (release)
+        shell: bash
+        run: |
+          set -o pipefail
+          for p in ImpactCheck ImpactRegression; do
+            swift build -c release --static-swift-stdlib --product $p 2>&1 | tee -a build.log
+          done
+          mkdir -p bin && cp .build/release/ImpactCheck .build/release/ImpactRegression bin/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-tools
+          path: bin/
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-build-log
+          path: build.log
+          if-no-files-found: ignore
+
+  # Every physics check, split into shards that run side by side on GitHub-hosted Linux (balanced in scripts/ci-checks.sh).
+  physics:
+    name: physics shard ${{ matrix.shard }}
+    needs: [where, linux-build]
+    if: needs.where.outputs.tier != 'docs'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.where.outputs.shards) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-tools
+          path: .build/release
+      - name: Prepare tools
+        # ImpactRegression also goes where tests/regression/run.py looks for it, so --skip-build works.
+        run: |
+          chmod +x .build/release/*
+          mkdir -p ci-out .build-regression/release
+          cp .build/release/ImpactRegression .build-regression/release/ImpactRegression
+          echo "$PWD/.build/release" >> "$GITHUB_PATH"
+      - name: "Checks (scripts/ci-checks.sh; logs in ci-out/)"
+        timeout-minutes: 110
+        shell: bash
+        env:
+          CI_TIER: ${{ needs.where.outputs.tier }}
+          CI_SHARDS: ${{ needs.where.outputs.shard_count }}
+          CI_SHARD: ${{ matrix.shard }}
+          CI_PLATFORM: linux
+          CI_PARALLEL: '1'
         run: scripts/ci-checks.sh
       - name: Timings
         if: always()
@@ -209,7 +277,6 @@ jobs:
         with:
           name: logs-shard-${{ matrix.shard }}
           path: |
-            build.log
             ci-out/
             **/*.csv
             !.build/**
@@ -218,21 +285,23 @@ jobs:
   # One summary check with the old name, green when every shard passed (or docs-only skipped them).
   ci:
     name: build and checks
-    needs: [where, checks]
+    needs: [where, mac, linux-build, physics, mac-nightly]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - run: |
-          echo "Tier: ${{ needs.where.outputs.tier }}, shards: ${{ needs.checks.result }}"
+          echo "Tier: ${{ needs.where.outputs.tier }}, macOS: ${{ needs.mac.result }}, Linux build: ${{ needs.linux-build.result }}, physics: ${{ needs.physics.result }}, nightly macOS: ${{ needs.mac-nightly.result }}"
           [ "${{ needs.where.result }}" = success ] || exit 1
-          case "${{ needs.checks.result }}" in success|skipped) exit 0;; *) exit 1;; esac
+          for r in "${{ needs.mac.result }}" "${{ needs.linux-build.result }}" "${{ needs.physics.result }}" "${{ needs.mac-nightly.result }}"; do
+            case "$r" in success|skipped) ;; *) exit 1;; esac
+          done
 
   # Post-merge / nightly safety net: if the full suite fails on main, open an issue so we roll back via the pre-merge tag.
   report:
     name: report full-suite failure
-    needs: [where, checks]
-    if: always() && github.event_name != 'pull_request' && needs.where.outputs.tier == 'full' && needs.checks.result == 'failure'
+    needs: [where, mac, linux-build, physics, mac-nightly]
+    if: always() && github.event_name != 'pull_request' && needs.where.outputs.tier == 'full' && (needs.physics.result == 'failure' || needs.linux-build.result == 'failure' || needs.mac.result == 'failure' || needs.mac-nightly.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

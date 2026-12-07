@@ -530,9 +530,23 @@ public struct AssemblyScene: Codable, Equatable, Sendable {
     public var ductileTearing: Bool?
     public var ductileTearingOn: Bool { ductileTearing == true && heatSofteningOn }
     /// Experimental: reduces stiffness in tearing metal elements before they split (`DuctileDamage.softeningOff = false`).
-    /// nil (absent on disk) keeps it off, bit for bit as before.
+    /// ON by default since 2026-12-07 (Joseph: experimental features default on once they pass their checks;
+    /// research/mesh-regularization/SOFTENING_TRIAL.md, follow-up 2026-12-07): nil (absent on disk) means on, false
+    /// turns it off. It only acts where ductile tearing is on, so scenes without tearing are unchanged.
     public var damageSoftening: Bool?
-    public var damageSofteningOn: Bool { damageSoftening == true }
+    public var damageSofteningOn: Bool { damageSoftening ?? true }
+    /// Experimental, OFF by default (2026-12-07, research/shear-tearing/SHEAR_TEARING.md): torn metal also loses strength
+    /// and splits where it is sheared or mildly squeezed (triaxiality between the −1/3 cutoff and 0), not only where it
+    /// is pulled. A torn triangle's face may then open under compression when the shear on it beats friction × the
+    /// squeeze (a sliding crack). nil (absent on disk) keeps it off, bit for bit as before. Acts only where ductile
+    /// tearing is on.
+    public var shearTearing: Bool?
+    public var shearTearingOn: Bool { shearTearing == true }
+    /// Experimental: a crack face opens when the stress averaged over a fixed distance reaches the strength, instead of
+    /// the stress at that face alone (`AveragedCracking`, Giry, Dufour and Mazars 2011). nil (absent on disk) keeps the
+    /// default rule, bit for bit as before.
+    public var averagedCracking: Bool?
+    public var averagedCrackingOn: Bool { averagedCracking == true }
 
     /// Heat softening on by default for experiments built inside the app (Joseph, 2026-12-05). A scene that already
     /// states a setting, and every scene opened from a file, keeps it: only an unset value becomes on.

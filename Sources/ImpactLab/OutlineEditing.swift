@@ -72,13 +72,13 @@ enum OutlinePrimitive: String, CaseIterable {
 
     // MARK: Insert
 
-    @discardableResult func insertOutline(_ primitive: OutlinePrimitive) -> UUID? {
+    @discardableResult func insertOutline(_ primitive: OutlinePrimitive, at point: Point? = nil) -> UUID? {
         let region = primitive.region
         let (low, high) = region.bounds
         let placed = AssemblyPart(nextName(primitive.rawValue), shape: .outline, size: high - low)
             .reshaped(to: region)
         var part = placed
-        part.center = insertionPoint(for: part.size)
+        part.center = point.map(snapped) ?? (insertionPoint(for: part.size))
         return add(part, action: "Add Outline Body")
     }
 

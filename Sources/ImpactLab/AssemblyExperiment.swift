@@ -112,8 +112,22 @@ struct AssemblyComparison {
     var frame: AssemblyReplayFrame? {
         guard replay != nil else { return nil }
         let list = playbackFrames
-        return list.indices.contains(frameIndex) ? list[frameIndex] : nil
+        guard list.indices.contains(frameIndex) else { return nil }
+        // While playing, the picture may be a blended in-between (see PlaybackBlend.swift). It is drawn only;
+        // it carries the nearer real frame's gauges and energies, and is dropped the moment playback stops.
+        if running, let blend = blendedFrame { return blend }
+        return list[frameIndex]
     }
+    /// Always a real calculated frame, never a blend. Use this for anything that measures or exports.
+    var calculatedFrame: AssemblyReplayFrame? {
+        let list = playbackFrames
+        return replay != nil && list.indices.contains(frameIndex) ? list[frameIndex] : nil
+    }
+    /// The in-between picture drawn while playing, or nil when the nearest real frame is shown. Illustrative only.
+    private(set) var blendedFrame: AssemblyReplayFrame?
+    /// True while the picture on screen is a blend of two calculated frames rather than one calculated frame.
+    var showingBlend: Bool { running && blendedFrame != nil }
+    static let blendNote = "While playing, in-between pictures are blended from neighbouring calculated frames to look smooth. Pause to see an exact calculated frame; gauges and exports always use calculated frames."
     @ObservationIgnored private var heatPeakCache: (frames: Int, value: Double)?
     /// Largest warming above room (°C) of any triangle in any recorded frame, so the heat colours keep one scale
     /// from the first frame to the last. At least 1 °C so a barely-warmed run is not blown up into noise.
@@ -360,10 +374,10 @@ struct AssemblyComparison {
         return insert(geometry)
     }
 
-    @discardableResult func insert(_ geometry: WorkshopGeometry) -> UUID? {
+    @discardableResult func insert(_ geometry: WorkshopGeometry, at point: Point? = nil) -> UUID? {
         guard scene.parts.count < AssemblyScene.maximumParts else { return nil }
         var part = geometry.makePart(number: scene.parts.count + 1)
-        part.center = geometry == .bench ? benchPoint(for: part.size) : insertionPoint(for: part.size)
+        part.center = point.map(snapped) ?? (geometry == .bench ? benchPoint(for: part.size) : insertionPoint(for: part.size))
         edit("Add Body") { $0.parts.append(part) }
         guard scene.parts.contains(where: { $0.id == part.id }) else { return nil }
         select(part.id)
@@ -465,6 +479,7 @@ struct AssemblyComparison {
     func pause() {
         running = false
         lastTick = nil
+        blendedFrame = nil
     }
 
     func calculate() {
@@ -620,7 +635,22 @@ struct AssemblyComparison {
         // 1× plays the shown interval (the whole run, or the slowed-down clip) in five wall-clock seconds.
         playbackTime += max(0, now - lastTick) * (playbackDuration - playbackStart) * playbackSpeed / 5
         frameIndex = clip?.index(at: playbackTime) ?? replay.index(at: playbackTime)
+        updateBlend()
         if playbackTime >= playbackDuration { pause() }
+    }
+
+    /// Mixes the two calculated frames either side of the playback time when they have the same shape.
+    private func updateBlend() {
+        let list = playbackFrames
+        blendedFrame = nil
+        guard list.count > 1, playbackTime < playbackDuration, playbackTime > playbackStart else { return }
+        var lower = frameIndex
+        if list[lower].time > playbackTime { lower -= 1 }
+        guard lower >= 0, lower + 1 < list.count else { return }
+        let span = list[lower + 1].time - list[lower].time
+        guard span > 0 else { return }
+        let t = (playbackTime - list[lower].time) / span
+        blendedFrame = list[lower].blended(toward: list[lower + 1], fraction: t)
     }
 
     /// Recalculates `span` seconds of physical time around the shown moment from the nearest earlier checkpoint,

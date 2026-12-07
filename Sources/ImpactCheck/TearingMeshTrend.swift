@@ -2,7 +2,7 @@ import Foundation
 import ImpactPhysics
 import simd
 
-/// `--tearing-mesh-trend [copper|tank] [legacy] [gf=<J/m2>]`: does ductile tearing settle as the mesh
+/// `--tearing-mesh-trend [copper|tank|punch] [legacy] [gf=<J/m2>]`: does ductile tearing settle as the mesh
 /// is refined? Runs the copper plate (steel ball at 500 m/s) at x4, x5, x6 and x7 and the steel pressure tank at three,
 /// and prints per run: first tear, torn faces, pieces split by mass (large ≥ 5% of the body, fragments 1–5%, slivers
 /// < 1%), tearing energy, hottest element and hottest fragment, energy-ledger error. Then the x4→x5 and x5→x7 changes.
@@ -12,6 +12,9 @@ import simd
 ///   (none)        current app rule: fixed tearing energy G_f per metal on the crack face
 ///   soften[=w]    damage softening trial (off in the app): a one-element crack band softens to w (default 0.5), then
 ///                 the face opens and pays the rest of G_f
+///   shear         shear tearing (off in the app): the crack band also counts flow under shear and mild squeeze, and a
+///                 squeezed torn face slides open past friction (research/shear-tearing/SHEAR_TEARING.md)
+///   punch         run only the app's titanium plate punch, at sizes=a,b,… mm (default 1.1, 0.8, 0.55)
 ///   oneface       add the one-face-per-torn-triangle rule (report step 3.0) to whichever rules are chosen
 ///   nonlocal[=mm] average each element's damage increment over a fixed radius (report step 3.2, default 3 mm)
 ///   gate          with nonlocal: an element takes the average only when its own increment is positive
@@ -23,7 +26,7 @@ import simd
 /// A settled trend means the numbers stop depending on the mesh; it does not mean they match real copper or steel.
 func tearingMeshTrend(arguments: [String]) throws {
     let soften = arguments.first(where: { $0.hasPrefix("soften") })
-    var variant = arguments.contains("legacy") ? "legacy" : soften != nil ? "damage softening" : "current"
+    var variant = arguments.contains("legacy") ? "legacy" : soften != nil ? "damage softening" : "damage softening off (the rules before 2026-12-07)"
     DuctileDamage.legacyTearEnergy = variant == "legacy"
     // Since Dec 6 2026 each AssemblySimulation sets DuctileDamage.softeningOff from its scene's damageSoftening when it
     // starts, so the variant has to travel on the scene (see `tearingTrendScene`); setting the switch here alone is
@@ -44,7 +47,12 @@ func tearingMeshTrend(arguments: [String]) throws {
     if let gf = arguments.first(where: { $0.hasPrefix("gf=") }).flatMap({ Double($0.dropFirst(3)) }) {
         DuctileDamage.tearEnergyOverride = gf
     }
-    let wantCopper = !arguments.contains("tank"), wantTank = !arguments.contains("copper")
+    // Shear tearing (Dec 2026, check-only switch here; the scene flag `shearTearing`): torn metal also softens and
+    // splits under shear and mild squeeze, not only when pulled (research/shear-tearing/SHEAR_TEARING.md).
+    let shear = arguments.contains("shear")
+    if shear { variant += " + shear tearing" }
+    let wantPunch = arguments.contains("punch")
+    let wantCopper = !arguments.contains("tank") && !wantPunch, wantTank = !arguments.contains("copper") && !wantPunch
     print("Tearing mesh trend, rules: \(variant)\(DuctileDamage.tearEnergyOverride.map { String(format: ", G_f overridden to %.0f J/m²", $0) } ?? "")")
 
     struct Row { var label = ""; var firstTear: Double?; var torn = 0; var large = 0; var fragments = 0; var slivers = 0
@@ -53,49 +61,19 @@ func tearingMeshTrend(arguments: [String]) throws {
 
     func run(_ base: AssemblyScene, label: String, timeout: Double) throws -> Row {
         let clock = Date()
-        let scene = tearingTrendScene(base, softening: softening)
+        var scene = tearingTrendScene(base, softening: softening)
+        scene.shearTearing = shear
         var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
         var row = Row(label: label)
         func centre(_ b: Body) -> Point { b.position.reduce(Point.zero, +) / Double(b.position.count) }
         let ballStart = s.bodyCount > 1 ? centre(s.body(1)) : .zero
         let plateStart = s.body(0).position
-        var trace: [String] = []
-        var stepCount = 0
         while s.step() {
-            stepCount += 1
-            if s.time > 1.6e-4, stepCount % 1500 == 0 {
-                // Fastest node in any body, for the stop diagnosis below (last 12 samples kept).
-                var fastest = 0.0, at = Point.zero, kin = 0.0, fastBody = 0, over = 0
-                for b in 0..<s.bodyCount {
-                    let body = s.body(b)
-                    for n in body.velocity.indices {
-                        let v = simd_length(body.velocity[n])
-                        if v > 1000 { over += 1 }
-                        if v > fastest { fastest = v; at = body.position[n]; fastBody = b }
-                    }
-                }
-                kin = s.energies.kinetic
-                trace.append(String(format: "t %.3f µs dt %.4g µs K %.4g fastest node %.4g m/s (body %d) at (%.2f, %.2f) mm, %d nodes over 1000 m/s", 1e6 * s.time, 1e6 * s.dt, kin, fastest, fastBody, 1e3 * at.x, 1e3 * at.y, over))
-                if trace.count > 120 { trace.removeFirst() }
-            }
             let e = s.energies
             row.ledger = max(row.ledger, abs(e.total - s.initialEnergy) / (s.initialEnergy + e.pocketReleased))
             if Date().timeIntervalSince(clock) > timeout { row.stopped = String(format: "time limit at %.1f µs", 1e6 * s.time); break }
         }
         if let failure = s.failure { row.stopped = "STOPPED (a crash, not a quiet error): \(failure)" }
-        if s.failure != nil { for line in trace { print("    trace " + line) } }
-        if s.failure != nil, let rejected = s.rejectedEnergy {
-            // Which energy term jumped in the step that was refused (J/m, trial minus last accepted).
-            let before = s.energies
-            func d(_ a: Double, _ b: Double) -> Double { a - b }
-            print(String(format: "    refused step at %.3f µs: ΔK %+.4g, Δelastic %+.4g, Δcontact %+.4g, Δhardening %+.4g, Δplastic %+.4g, Δfracture %+.4g, Δcohesive %+.4g, Δviscous %+.4g, ΔpocketGas %+.4g, ΔpocketHeat %+.4g, ΔpocketReleased %+.4g, ΔpocketVented %+.4g, Δtotal %+.4g; starting energy %.4g",
-                         1e6 * (s.time + s.dt), d(rejected.kinetic, before.kinetic), d(rejected.elastic, before.elastic),
-                         d(rejected.contact, before.contact), d(rejected.hardening, before.hardening), d(rejected.plastic, before.plastic),
-                         d(rejected.fracture, before.fracture), d(rejected.cohesive, before.cohesive), d(rejected.viscous, before.viscous),
-                         d(rejected.pocketGas, before.pocketGas), d(rejected.pocketHeat, before.pocketHeat),
-                         d(rejected.pocketReleased, before.pocketReleased), d(rejected.pocketVented, before.pocketVented),
-                         d(rejected.total, before.total), s.initialEnergy))
-        }
         let reading = s.fractureReading(0)
         row.firstTear = reading?.firstTear
         row.torn = reading?.tornEdges ?? 0
@@ -121,7 +99,9 @@ func tearingMeshTrend(arguments: [String]) throws {
             // Stricter: is any triangle of the plate's largest piece still in front of the ball (ahead of its centre
             // along the travel direction, within one ball radius sideways)? If so, the plate has bulged, not been
             // punched through.
-            let body = s.body(0), ids = s.elementPieces(0)
+            let body = s.body(0), found = s.elementPieces(0)
+            // No piece list (nothing has torn yet): the whole plate is one piece.
+            let ids = found.count == body.mesh.elements.count ? found : [Int](repeating: 0, count: body.mesh.elements.count)
             var mass: [Int: Double] = [:]
             for (e, t) in body.mesh.elements.enumerated() { mass[ids[e], default: 0] += t.area }
             if let main = mass.max(by: { $0.value < $1.value })?.key {
@@ -181,8 +161,10 @@ func tearingMeshTrend(arguments: [String]) throws {
     if wantTank {
         print("Steel pressure tank (1045 steel, 60 mm pipe, 3.7 mm wall, gas ramp):")
         var rows: [Row] = []
-        let wanted = arguments.first(where: { $0.hasPrefix("sizes=") })?.dropFirst(6).split(separator: ",").compactMap { Double($0) }.map { $0 / 1000 }
-        for size in wanted ?? [0.0014, 0.001, 0.0007] {
+        // `sizes=1.4,1.0` (mm) runs only those meshes, so they can run side by side in separate processes.
+        let sizes = arguments.first(where: { $0.hasPrefix("sizes=") })
+            .map { $0.dropFirst(6).split(separator: ",").compactMap { Double($0) }.map { 1e-3 * $0 } } ?? [0.0014, 0.001, 0.0007]
+        for size in sizes {
             var doc = VesselExample.tankBurst.documentObject()
             var parts = doc["parts"] as! [[String: Any]]
             var outline = parts[0]["outline"] as! [String: Any]
@@ -195,14 +177,32 @@ func tearingMeshTrend(arguments: [String]) throws {
         }
         trend(rows)
     }
+    if wantPunch {
+        print("Titanium plate (4 x 60 mm) punched by a hard steel punch at 300 m/s (the app's plate punch example):")
+        var rows: [Row] = []
+        let sizes = arguments.first(where: { $0.hasPrefix("sizes=") })
+            .map { $0.dropFirst(6).split(separator: ",").compactMap { Double($0) }.map { 1e-3 * $0 } } ?? [0.0011, 0.0008, 0.00055]
+        for size in sizes {
+            var doc = VesselExample.platePunch.documentObject()
+            var parts = doc["parts"] as! [[String: Any]]
+            var outline = parts[0]["outline"] as! [String: Any]
+            outline["meshSize"] = size
+            parts[0]["outline"] = outline
+            doc["parts"] = parts
+            let scene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: doc))
+            let r = try run(scene, label: String(format: "%.2f mm", 1000 * size), timeout: 1200)
+            show(r); rows.append(r)
+        }
+        trend(rows)
+    }
     print("Trend only: one mesh per size, no jitter seeds. Settled means the numbers stop moving with the mesh, not that they match a real test.")
 }
 
 /// The scene a tearing trend runs: the damage softening trial goes on the scene itself, because AssemblySimulation sets
 /// `DuctileDamage.softeningOff` from `scene.damageSoftening` every time a run starts. Off leaves the scene as it was.
+/// Since 2026-12-07 softening is on by default, so the "off" rows set it off explicitly.
 func tearingTrendScene(_ scene: AssemblyScene, softening: Bool) -> AssemblyScene {
-    guard softening else { return scene }
     var copy = scene
-    copy.damageSoftening = true
+    copy.damageSoftening = softening ? true : false
     return copy
 }

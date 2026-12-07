@@ -1,14 +1,15 @@
 import Foundation
 import ImpactPhysics
 
-/// `--gas-flow [quick] [only=<name>]`: checks of the second gas model (gas flow on a grid), which is off by default.
+/// `--gas-flow [quick] [only=<name>] [channels]`: checks of the second gas model (gas flow on a grid), which is off by default.
 /// 1. Still gas: a rigid-ish block with a sealed air pocket and no load. The gas must stay still and the books close.
 /// 2. Each gas example run twice, once with the usual uniform gas and once with gas flow: energy books (within 2%),
 ///    breach time and pressure, pieces, and wall-clock time, side by side.
 /// 3. VC-08: the steel pipe ('Pressure tank bursts') breach pressure against the measured 66.5 MPa (Zhu 2025), at the
-///    example's 60 µs fill (in 2) and at a ten times slower fill.
+///    example's own slow fill (in 2; a separate ten times slower run was dropped when the example's fill became slow,
+///    research/validation-cases/PIPE_FILL.md).
 /// Numerical checks only. A closed ledger and a plausible burst pressure do not show the flow is right in detail.
-func gasFlowCheck(quick: Bool, only: String?) throws {
+func gasFlowCheck(quick: Bool, only: String?, channels: Bool = false) throws {
     setvbuf(stdout, nil, _IOLBF, 0)  // print each line as it comes, for long runs written to a file
     struct Result {
         var ledger = 0.0, breach: Double?, breachPressure = 0.0, vented = 0.0, released = 0.0, fracture = 0.0
@@ -81,9 +82,13 @@ func gasFlowCheck(quick: Bool, only: String?) throws {
     let examples: [VesselExample] = [.tankBurst, .canBurst, .blockSplit, .airBumper, .gasActuator]
     for example in examples where only == nil || only == "\(example)" {
         let timeout = quick ? 120.0 : 1800.0
-        let lumped = run(try example.scene(), timeout: timeout)
+        var uniform = try example.scene()
+        uniform.parts[0].gasPocket!.flow = nil   // the air bumper and gas actuator ship with flowing gas
+        let lumped = run(uniform, timeout: timeout)
         var scene = try example.scene()
-        scene.parts[0].gasPocket!.flow = GasFlow()
+        var flowSettings = GasFlow()
+        if channels { flowSettings.crackChannels = true }   // `channels`: gas in thin cracks on (CrackChannel)
+        scene.parts[0].gasPocket!.flow = flowSettings
         let flow = run(scene, timeout: timeout)
         print("\(example.rawValue):")
         print("  uniform gas: " + describe(lumped))
@@ -99,25 +104,6 @@ func gasFlowCheck(quick: Bool, only: String?) throws {
             }
         }
         if flow.failure == nil { require(flow.ledger < 0.02, "\(example.rawValue): gas-flow ledger off by \(100 * flow.ledger)%") }
-    }
-    // 3. The steel pipe with the gas added ten times more slowly (600 µs instead of the example's 60 µs), with gas flow.
-    //    `--vessel-gap` (research/validation-cases/PIPE_GAP.md) shows the fast ramp is the main reason the uniform-gas
-    //    pipe opens far above the measured 66.5 MPa; this asks the same of gas flow.
-    if only == "vc08" || (only == nil && !quick) {
-        var scene = try VesselExample.tankBurst.scene()
-        scene.parts[0].gasPocket!.release!.duration *= 10
-        scene.duration = 1.2e-3
-        scene.parts[0].gasPocket!.flow = GasFlow()
-        var peak = 0.0
-        let r = run(scene, timeout: 7200) { s in
-            if let p = s.gasPocketReading(0), p.breachTime == nil { peak = max(peak, p.pressure) }
-        }
-        print(String(format: "VC-08, gas flow, 600 µs fill: highest pressure while sealed %.1f MPa, opens at %@ (measured 66.5 MPa)",
-                     peak / 1e6, r.breach == nil ? "never" : String(format: "%.1f MPa", r.breachPressure / 1e6)))
-        print("  " + describe(r))
-        if !r.diagnostics.isEmpty { print("  " + r.diagnostics) }
-        if r.breach != nil { print(String(format: "RESULT VC-08-flow-slow %.2f", r.breachPressure / 1e6)) }
-        if r.failure == nil { require(r.ledger < 0.02, "VC-08 slow fill: gas-flow ledger off by \(100 * r.ledger)%") }
     }
     print("Gas flow checks finished (numerical bookkeeping only).")
 }

@@ -15,7 +15,11 @@ CHECKS=(
   "spall|ImpactCheck --spall"
   "supports-gravity|ImpactCheck --supports-gravity"
   "lab-examples|ImpactCheck --lab-examples"
-  "real-lab-examples|ImpactCheck --real-lab-examples"
+  "real-lab-bend|ImpactCheck --real-lab-examples bend"
+  "real-lab-bench|ImpactCheck --real-lab-examples bench"
+  "real-lab-hanging|ImpactCheck --real-lab-examples hanging"
+  "real-lab-ball|ImpactCheck --real-lab-examples ball"
+  "real-lab-strip|ImpactCheck --real-lab-examples strip"
   "scene-documents|ImpactCheck --scene-documents"
   "taylor-trend|ImpactCheck --taylor-trend"
   "plate-impact|ImpactCheck --plate-impact"
@@ -29,7 +33,10 @@ CHECKS=(
   "contact-speed|ImpactCheck --contact-speed copper-500"
   "friction-review|ImpactCheck --friction-review"
   "gas-pocket|ImpactCheck --gas-pocket"
-  "pocket-fills|ImpactCheck --pocket-fills"
+  "pocket-fills-split|ImpactCheck --pocket-fills only=split"
+  "pocket-fills-bumper|ImpactCheck --pocket-fills only=bumper"
+  "pocket-fills-bumper-flow|ImpactCheck --pocket-fills only=bumper-flow"
+  "pocket-fills-actuator|ImpactCheck --pocket-fills only=actuator"
   "vessel-burst|ImpactCheck --vessel-burst quick"
   "fracture-guard|ImpactCheck --fracture-guard"
   "metal-profiles|ImpactCheck --metal-profiles"
@@ -67,16 +74,33 @@ elif [ "${CI_TIER:-full}" = quick ]; then
     "linked-chain|ImpactCheck run docs/scene-examples/linked-chain.json --out ci-out/headless/linked-chain --timeout 600"
   )
 fi
+# Platform split (CI_PLATFORM). Every physics check runs on Linux runners except the two that compare against
+# baselines recorded bit for bit on macOS: on Linux their numbers differ in the last digits (different maths library
+# and simd), which those comparisons count as a failure even though every physical criterion still passes.
+# See research/linux-ci/LINUX_CI.md. linux: all but MAC_ONLY. mac-only: just MAC_ONLY. Unset or "all": everything.
+MAC_ONLY=" regression legacy-replay "
+if [ -n "${CI_PLATFORM:-}" ] && [ "${CI_PLATFORM}" != all ]; then
+  kept=()
+  for c in "${CHECKS[@]}"; do
+    case "$MAC_ONLY" in *" ${c%%|*} "*) [ "$CI_PLATFORM" = mac-only ] && kept+=("$c");; *) [ "$CI_PLATFORM" = linux ] && kept+=("$c");; esac
+  done
+  CHECKS=("${kept[@]+"${kept[@]}"}")
+  echo "Platform $CI_PLATFORM: ${#CHECKS[@]} checks"
+  [ ${#CHECKS[@]} -eq 0 ] && { echo "Nothing to run here for tier ${CI_TIER:-full}"; exit 0; }
+fi
 # Each check is "id|command"; the id names its log and status file. Refuse duplicate or missing ids.
 dups=$(printf '%s\n' "${CHECKS[@]}" | cut -d'|' -f1 | sort | uniq -d)
 [ -n "$dups" ] && { echo "Duplicate check ids: $dups"; exit 1; }
 for c in "${CHECKS[@]}"; do case "$c" in *"|"*) ;; *) echo "Check without id: $c"; exit 1;; esac; done
 # Sharding: CI_SHARD=k of CI_SHARDS=n runs only its share. Checks are dealt longest-first to the
 # least-loaded shard, using GitHub-hosted durations (seconds, median of 4 full runs on main, 2026-12-06; unknown = 5).
-# real-lab-examples alone is about half of the work, so it gets a shard nearly to itself.
+# real-lab-examples and pocket-fills used to be one check each (3188 s and 1110 s): they now run per example file / per slow run,
+# the same assertions, so shards can be balanced. Their estimates are the 2026-12-07 CI times scaled by the per-step speedup
+# measured on Linux for the friction table (re-measure from the Timings summary). 4 shards, not more: the account runs at most 5 GitHub-hosted Macs at once
+# and every shard pays its own build (~2.5 min), so extra shards mostly queue behind other runs. Split estimates come from the per-file times printed in that log.
 est() {
   case "$1" in
-    real-lab-examples) echo 3188;; pocket-fills) echo 1110;; outline-fracture) echo 373;; vessel-burst) echo 332;;
+    real-lab-bend) echo 490;; real-lab-bench) echo 370;; real-lab-hanging) echo 185;; real-lab-ball) echo 85;; pocket-fills-split|pocket-fills-bumper|pocket-fills-bumper-flow|pocket-fills-actuator) echo 370;; outline-fracture) echo 373;; vessel-burst) echo 332;;
     bend-rig) echo 300;; gas-pocket) echo 275;; locking) echo 237;; legacy-replay) echo 210;; test-machine) echo 154;;
     spall) echo 132;; regression) echo 129;; ductile-tearing) echo 102;; supports-gravity) echo 68;; contact-speed) echo 63;;
     lab-examples) echo 57;; taylor-trend) echo 38;; scene-documents) echo 24;; friction-review) echo 18;; metal-plate-vtk) echo 16;;

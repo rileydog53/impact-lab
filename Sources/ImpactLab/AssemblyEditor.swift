@@ -125,12 +125,17 @@ struct AssemblyEditor: View {
             HStack {
                 Text("Components").font(.headline)
                 Spacer()
-                ShapeModeToggle(experiment: experiment)
                 Menu("Add Body", systemImage: "plus") {
                     Button("Draw Outline…", systemImage: "pencil.and.outline") { experiment.beginOutlineDrawing() }
                     Section("Outline shapes (editable points, general mesh)") {
                         ForEach(OutlinePrimitive.allCases, id: \.self) { primitive in
                             Button(primitive.rawValue, systemImage: primitive.icon) { experiment.insertOutline(primitive) }
+                        }
+                    }
+                    Section("Ready-made (real material and size)") {
+                        ForEach(QuickPart.all) { quick in
+                            Button(quick.name, systemImage: quick.icon) { experiment.insertQuickPart(quick) }
+                                .help(quick.detail)
                         }
                     }
                     Section("Structured shapes") {
@@ -173,6 +178,8 @@ struct AssemblyEditor: View {
                 Label(advisory, systemImage: "info.circle").font(.caption).foregroundStyle(assemblyAmber)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // Shape mode gets its own line: in the Multi-select / Arrange row it made the panel too wide (Mac check, 2026-12-07).
+            if !experiment.scene.parts.isEmpty { ShapeModeToggle(experiment: experiment) }
             HStack {
                 if !experiment.scene.parts.isEmpty {
                     Toggle("Multi-select", isOn: $multiSelect).toggleStyle(.checkbox)
@@ -1291,6 +1298,22 @@ struct AssemblyEditor: View {
                         Text("Works out how the gas moves: pressure waves, a different push on each part of the wall, and jets out through tears. Slower; checked on only a few examples so far.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
+                        let flowIndices = gasIndices.filter { experiment.scene.parts[$0].gasPocket?.flow != nil }
+                        let channelBindings = flowIndices.map { idx in
+                            Binding(
+                                get: { experiment.scene.parts[idx].gasPocket?.flow?.crackChannels == true },
+                                set: { on in
+                                    experiment.edit(on ? "Turn On Gas in Thin Cracks" : "Turn Off Gas in Thin Cracks") { scene in
+                                        scene.parts[idx].gasPocket?.flow?.crackChannels = on ? true : nil
+                                    }
+                                }
+                            )
+                        }
+                        Toggle("Gas seeps into thin cracks", sources: channelBindings, isOn: \.self)
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || flowIndices.isEmpty).settingInfo("Gas seeps into thin cracks")
+                        Text("Experimental, off. Needs “Gas moves like real gas”. Lets gas creep into cracks too thin for the gas grid, slowed by the gas’s stickiness, and push them open. Checked against a hand sum on a straight slot only.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
                         Toggle("Gas pushing on cracks", sources: crackLoadingBindings, isOn: \.self)
                             .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas pushing on cracks")
                         Text("Applies gas pocket pressure onto newly opened crack faces; results may be unreliable.")
@@ -1299,10 +1322,28 @@ struct AssemblyEditor: View {
                         Toggle("Torn metal losing strength", isOn: Binding(
                             get: { experiment.scene.damageSofteningOn },
                             set: { on in
-                                experiment.edit(on ? "Turn On Torn Metal Losing Strength" : "Turn Off Torn Metal Losing Strength") { $0.damageSoftening = on ? true : nil }
+                                experiment.edit(on ? "Turn On Torn Metal Losing Strength" : "Turn Off Torn Metal Losing Strength") { $0.damageSoftening = on ? nil : false }
                             }
                         )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Torn metal losing strength")
-                        Text("Reduces stiffness in tearing metal elements before they split; results may be unreliable.")
+                        Text("On by default. Tearing metal weakens before it splits. Checked on the copper plate at four mesh sizes; the number of small pieces still changes with mesh size.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                        Toggle("Metal tears when sheared", isOn: Binding(
+                            get: { experiment.scene.shearTearingOn },
+                            set: { on in
+                                experiment.edit(on ? "Turn On Metal Tearing When Sheared" : "Turn Off Metal Tearing When Sheared") { $0.shearTearing = on ? true : nil }
+                            }
+                        )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Metal tears when sheared")
+                        Text("Experimental, off. Lets torn metal also split where it is sheared or squeezed, not only where it is pulled. On the copper plate and the titanium punch it changes results by a few percent, because both already tear through without it.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
+                        Toggle("Cracks spaced by grain size", isOn: Binding(
+                            get: { experiment.scene.averagedCrackingOn },
+                            set: { on in
+                                experiment.edit(on ? "Turn On Cracks Spaced by Grain Size" : "Turn Off Cracks Spaced by Grain Size") { $0.averagedCracking = on ? true : nil }
+                            }
+                        )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Cracks spaced by grain size")
+                        Text("Experimental. Brittle cracks decide from the pull averaged over a few millimetres: fewer crumbs on fine meshes, but results still depend on mesh size. 3 to 5 times slower.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.top, 4)
                 }.font(.callout)

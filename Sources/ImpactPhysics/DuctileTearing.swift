@@ -63,6 +63,13 @@ package struct DuctileDamage: Equatable, Sendable {
     /// Switch for checks only: true (the default, what the app runs) means no damage softening, faces open at D = 1
     /// with G_f on the face (the PR 95 rules).
     package nonisolated(unsafe) static var softeningOff = true
+    /// Shear tearing (Dec 2026, OFF by default; the scene's `shearTearing`, set by AssemblySimulation when a run starts).
+    /// With it on, the crack band's opening after onset also counts plastic flow under shear and mild squeeze
+    /// (triaxiality above `triaxialityCutoff`, not only above 0), as the Abaqus ductile damage evolution counts the
+    /// equivalent plastic displacement whatever the stress state. Off, only stretching under tension counts (as before).
+    package nonisolated(unsafe) static var shearTearing = false
+    /// Triaxiality above which plastic flow after onset opens the crack band.
+    package static var bandTriaxiality: Double { shearTearing ? triaxialityCutoff : 0 }
     /// Check-only: open one face per torn triangle (the face with the largest opening traction) instead of every
     /// face that is not squeezed (research/mesh-regularization REPORT.md step 3.0). Never set by the app.
     package nonisolated(unsafe) static var oneFacePerTear = false

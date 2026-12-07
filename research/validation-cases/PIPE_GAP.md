@@ -55,3 +55,7 @@ No crashes. The excess is a **quietly wrong answer**: the fast-ramp example comp
 - Changing the steel to the Zhu curve is not justified by this data (about +1.6 MPa, and it is a by-eye read of a figure).
 - Keep 1.2 mm for the default (the example must run fast); the 1.0 and 0.7 mm rows are the honest uncertainty band (about −3 to +8% at the slow ramp).
 - The example text should say that the result depends on the ramp length and the mesh.
+
+## Follow-up (2026-12-07)
+
+`PIPE_FILL.md` grounds the fill in the paper's test procedure (a steady three-minute fill), sweeps start pressure and fill rate until the answer stops moving, and moves the example to a 20 MPa start and a nominal 0.1 MPa/µs fill. The 600 µs default above tore the wall after the pressure had peaked.

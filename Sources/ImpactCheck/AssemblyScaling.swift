@@ -1,4 +1,8 @@
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 import ImpactPhysics
 
@@ -48,10 +52,10 @@ func assemblyScalingCheck(_ workload: String, sceneFile: String? = nil) throws {
     require(sim.initialIssue == nil, sim.initialIssue ?? "")
     var replay = AssemblyReplay(run)
     var usage = rusage()
-    getrusage(RUSAGE_SELF, &usage)
+    getrusage(rusageSelf, &usage)
     print(String(format: "%@: %d bodies, %d elements, dt %.8g s, setup %.4f s, setup peak RSS %.2f MiB",
                  workload, sim.bodyCount, (0..<sim.bodyCount).reduce(0) { $0 + sim.body($1).mesh.elements.count },
-                 sim.dt, ProcessInfo.processInfo.systemUptime - setup, Double(usage.ru_maxrss) / 1048576))
+                 sim.dt, ProcessInfo.processInfo.systemUptime - setup, Double(usage.ru_maxrss) * maxRSSUnitBytes / 1_048_576))
     let initialCPU = cpuSeconds(usage)
     let started = ProcessInfo.processInfo.systemUptime
     var steps = 0
@@ -71,7 +75,7 @@ func assemblyScalingCheck(_ workload: String, sceneFile: String? = nil) throws {
     require(!retry || checkpointed, "Resume check did not reach its checkpoint")
     replay.finish(run)
     let wall = ProcessInfo.processInfo.systemUptime - started
-    getrusage(RUSAGE_SELF, &usage)
+    getrusage(rusageSelf, &usage)
     let final = run.simulation
     require(final.failure == nil && run.finished, final.failure ?? "Run ended early")
     require(!replay.events.isEmpty, "Expected physical contact")
@@ -81,7 +85,7 @@ func assemblyScalingCheck(_ workload: String, sceneFile: String? = nil) throws {
     require(momentum < 1e-8 * max(1, hypot(sim.momentum.x, sim.momentum.y)), "Momentum regression")
     print(String(format: "%d steps, %d frames, %.4f s wall, %.3f µs/step, %.3f CPU-s, %.2f MiB peak RSS, drift %.6g, momentum %.6g, penetration %.6g",
                  steps, replay.frames.count, wall, wall * 1e6 / Double(steps), cpuSeconds(usage) - initialCPU,
-                 Double(usage.ru_maxrss) / 1048576,
+                 Double(usage.ru_maxrss) * maxRSSUnitBytes / 1_048_576,
                  imbalance, momentum, final.peakRelativePenetration))
 
     if let work = run.work {

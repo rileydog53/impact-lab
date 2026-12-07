@@ -256,7 +256,7 @@ package struct J2Model: Sendable {
                     // With nonlocal damage the averaged damage is written after every element has been updated, so
                     // onset is read from the start of the step (the local sum here is replaced by the average).
                     let onset = DuctileDamage.nonlocalRadius > 0 ? before >= 1 : point.damage >= 1
-                    if onset && size > 0 && !DuctileDamage.softeningOff && triaxiality > 0 {
+                    if onset && size > 0 && !DuctileDamage.softeningOff && triaxiality > DuctileDamage.bandTriaxiality {
                         // Past onset: the share of this increment after D crossed 1 opens the crack band.
                         let share = before >= 1 ? 1 : (point.damage - 1) / (point.damage - before)
                         if before < 1 { point.onsetStress = equivalent }

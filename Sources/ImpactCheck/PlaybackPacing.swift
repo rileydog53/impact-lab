@@ -1,3 +1,4 @@
+#if canImport(CoreGraphics)
 import Foundation
 import ImpactPhysics
 import simd
@@ -57,3 +58,9 @@ func playbackPacingCheck(extra: [String] = []) throws {
                      name, replay.frames.count, (replay.frames.last?.time ?? 0) * 1000, solve, q(0.5), q(0.95), costs.last ?? 0))
     }
 }
+#else
+import Foundation
+
+// The pacing check times the viewer's CoreGraphics drawing, so it runs on macOS only.
+func playbackPacingCheck(extra: [String] = []) throws { throw MacOnlyCheck(name: "--playback-pacing") }
+#endif

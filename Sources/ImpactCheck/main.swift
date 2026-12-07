@@ -410,16 +410,21 @@ if CommandLine.arguments.dropFirst().contains("--gas-pocket") {
 }
 if CommandLine.arguments.dropFirst().contains("--gas-flow") {
     let only = CommandLine.arguments.first { $0.hasPrefix("only=") }.map { String($0.dropFirst(5)) }
-    try gasFlowCheck(quick: CommandLine.arguments.contains("quick"), only: only)
+    try gasFlowCheck(quick: CommandLine.arguments.contains("quick"), only: only, channels: CommandLine.arguments.contains("channels"))
     exit(EXIT_SUCCESS)
 }
 if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
-    try pocketFillCheck(quick: CommandLine.arguments.contains("quick"))
+    let only = CommandLine.arguments.first { $0.hasPrefix("only=") }.map { String($0.dropFirst(5)) }
+    try pocketFillCheck(quick: CommandLine.arguments.contains("quick"), only: only)
     exit(0)
 }
 
 if CommandLine.arguments.dropFirst().contains("--vessel-variants") {
     try vesselVariantsDiag()
+    exit(EXIT_SUCCESS)
+}
+if CommandLine.arguments.dropFirst().contains("--pipe-fill") {
+    try pipeFillDiag()
     exit(EXIT_SUCCESS)
 }
 if CommandLine.arguments.dropFirst().contains("--vessel-gap") {
@@ -475,6 +480,16 @@ if CommandLine.arguments.dropFirst().contains("--spall") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--crack-gas") {
+    try crackGasCheck(arguments: Array(CommandLine.arguments.dropFirst()))
+    exit(EXIT_SUCCESS)
+}
+
+if CommandLine.arguments.dropFirst().contains("--averaged-cracking") {
+    try averagedCrackingCheck(arguments: Array(CommandLine.arguments.dropFirst()))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--tearing-mesh-trend") {
     try tearingMeshTrend(arguments: Array(CommandLine.arguments.dropFirst()))
     exit(EXIT_SUCCESS)
@@ -483,6 +498,12 @@ if CommandLine.arguments.dropFirst().contains("--tearing-mesh-trend") {
 if CommandLine.arguments.dropFirst().contains("--ductile-tearing") {
     try ductileTearingCheck(quick: CommandLine.arguments.contains("quick"))
     print("Ductile tearing checks passed.")
+    exit(EXIT_SUCCESS)
+}
+
+if CommandLine.arguments.dropFirst().contains("--playback-blend") {
+    try playbackBlendCheck()
+    print("Playback blend checks passed.")
     exit(EXIT_SUCCESS)
 }
 
