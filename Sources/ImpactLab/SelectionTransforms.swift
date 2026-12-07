@@ -56,7 +56,7 @@ extension FocusedValues {
         }
     }
 
-    /// Mirrors outline bodies (keeping holes valid) and mirrors structured-shape positions about the selection centre.
+    /// Mirrors outline bodies (keeping holes valid) and mirrors structured-shape positions and angles about the selection centre.
     func flipSelection(horizontal: Bool) {
         let selected = selectedBodyList
         guard canEdit, !selected.isEmpty else { return }
@@ -74,6 +74,7 @@ extension FocusedValues {
                 scene.replace(old, with: new)
             }
             for index in scene.parts.indices where ids.contains(scene.parts[index].id) && scene.parts[index].shape != .outline {
+                scene.parts[index].angle = -scene.parts[index].angle
                 scene.parts[index].center = mirrored(scene.parts[index].center, across: centre, horizontal: horizontal)
             }
         }
