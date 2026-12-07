@@ -1,0 +1,111 @@
+import Foundation
+import ImpactPhysics
+
+/// `ImpactCheck --validate-scene FILE... [--json]` and `ImpactCheck --list-materials`.
+///
+/// Opens each scene file exactly the way the app does (AssemblyScene.document, then AssemblyRun for the start-up
+/// checks such as bodies overlapping at time zero) but does NOT run the solver. It answers "will this file open, and
+/// will Calculate be enabled?" in plain words, so an outside AI can fix a file in one round trip.
+/// It reports what the file says (bodies, materials, speeds) and the app's own advisory notes; it says nothing about
+/// whether the physics will come out right. Exit status: 0 every file is good, 2 at least one file is rejected,
+/// 64 usage error. Nothing here changes the solver.
+func validateSceneCommand(_ arguments: [String]) -> Never {
+    var paths: [String] = []
+    var asJSON = false
+    for argument in arguments {
+        if argument == "--json" { asJSON = true }
+        else if argument.hasPrefix("--") && argument != "--validate-scene" {
+            FileHandle.standardError.write(Data("Unknown option \(argument)\nUsage: ImpactCheck --validate-scene SCENE.json... [--json]\n".utf8))
+            exit(64)
+        } else if argument != "--validate-scene" { paths.append(argument) }
+    }
+    if paths.isEmpty {
+        FileHandle.standardError.write(Data("Usage: ImpactCheck --validate-scene SCENE.json... [--json]\n".utf8))
+        exit(64)
+    }
+    var allGood = true
+    var reports: [[String: Any]] = []
+    for path in paths {
+        let report = validateOneScene(path)
+        if report["ok"] as? Bool != true { allGood = false }
+        reports.append(report)
+        if !asJSON { printSceneReport(report) }
+    }
+    if asJSON {
+        if let data = try? JSONSerialization.data(withJSONObject: reports, options: [.prettyPrinted, .sortedKeys]),
+           let text = String(data: data, encoding: .utf8) { print(text) }
+    } else if paths.count > 1 {
+        print(allGood ? "All \(paths.count) files are good." : "At least one file needs fixing.")
+    }
+    exit(allGood ? 0 : 2)
+}
+
+private func validateOneScene(_ path: String) -> [String: Any] {
+    var report: [String: Any] = ["file": path, "ok": false]
+    let data: Data
+    do { data = try Data(contentsOf: URL(fileURLWithPath: path)) }
+    catch { report["errors"] = ["The file could not be read: \(error.localizedDescription)"]; return report }
+
+    let scene: AssemblyScene
+    do { scene = try AssemblyScene.document(data) }
+    catch let error as SceneDocumentError { report["errors"] = error.issues; return report }
+    catch { report["errors"] = [error.localizedDescription]; return report }
+
+    // The same start-up checks the app makes before it enables Calculate. The solver is built but never stepped.
+    let run: AssemblyRun
+    do { run = try AssemblyRun(scene) }
+    catch { report["errors"] = ["The scene opens but the solver would not start: \(error.localizedDescription)"]; return report }
+    if let issue = run.simulation.initialIssue { report["errors"] = [issue]; return report }
+
+    var notes: [String] = scene.sceneAdvisories
+    for part in scene.parts {
+        for note in scene.advisories(for: part) { notes.append("\(part.name): \(note)") }
+    }
+    var bodies: [[String: Any]] = []
+    var fastest = 0.0
+    for part in scene.parts {
+        let speed = (part.velocity.x * part.velocity.x + part.velocity.y * part.velocity.y).squareRoot()
+        fastest = max(fastest, speed)
+        var body: [String: Any] = ["name": part.name, "width_m": part.size.x, "height_m": part.size.y,
+                                   "speed_m_per_s": speed]
+        body["material"] = part.material.provenance?.name ?? "custom values"
+        body["fixed_support"] = part.support == .fixed
+        bodies.append(body)
+    }
+    let cost = RunCostEstimate(run.simulation)
+    report["ok"] = true
+    report["bodies"] = bodies
+    report["body_count"] = scene.parts.count
+    report["duration_s"] = scene.duration
+    report["fastest_body_m_per_s"] = fastest
+    report["estimated_steps"] = cost.steps
+    report["estimated_run_time"] = RunCostEstimate.range(cost.seconds)
+    report["estimate_is_a_rough_guess"] = true
+    report["notes"] = notes
+    return report
+}
+
+private func printSceneReport(_ report: [String: Any]) {
+    let file = report["file"] as? String ?? "?"
+    if report["ok"] as? Bool == true {
+        let count = report["body_count"] as? Int ?? 0
+        print("GOOD: \(file)")
+        print("  \(count) bodies, run length \(String(format: "%g", (report["duration_s"] as? Double ?? 0) * 1000)) ms, fastest body \(String(format: "%.0f", report["fastest_body_m_per_s"] as? Double ?? 0)) m/s.")
+        print("  Rough run time: \(report["estimated_run_time"] as? String ?? "unknown") (a guess, good to a factor of about 2, on a default-speed Mac).")
+        for note in report["notes"] as? [String] ?? [] { print("  \(note)") }
+        print("  The file opens and Calculate would be enabled. That says nothing about whether the physics is realistic.")
+    } else {
+        print("REJECTED: \(file)")
+        for error in report["errors"] as? [String] ?? [] { print("  - \(error)") }
+    }
+}
+
+/// `ImpactCheck --list-materials`: every material name a scene file may use, with its basic numbers.
+func listMaterialsCommand() -> Never {
+    print("Use the id in a scene file: \"material\": \"<id>\". Values are Young's modulus (GPa) and density (kg/m3).")
+    for profile in MaterialProfile.library {
+        let m = profile.material
+        print(String(format: "%@  |  %@  |  E %.3g GPa  |  %.0f kg/m3  |  nu %.2f", profile.id, profile.name, m.young / 1e9, m.density, m.poisson))
+    }
+    exit(0)
+}
