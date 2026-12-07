@@ -18,8 +18,8 @@ One PR. Nothing here was run on a Mac or opened in the app; CI is the only check
 
 ## Materials
 All 22 rows of the 2026-12-05 sheet were already loaded (16 materials, 6 energetics; the sheet has not changed since). What was missing:
-cited heat-softening constants. Five sheet metals now use the cited Johnson-Cook fits from `research/jc-constants/JC_CONSTANTS.csv`
+cited heat-softening constants. Six sheet metals now use the cited Johnson-Cook fits from `research/jc-constants/JC_CONSTANTS.csv`
 instead of the class-typical placeholder (`MaterialSheetSoftening.swift`): 4340 (sourced), tungsten heavy alloy (sourced, m assumed),
-5083 aluminium, wear plate 500, Inconel 718 (typical value, one paper each). Lead and AZ31B keep the placeholder (no readable lead
-fit; the AZ31B fit is warm and slow only, its C and m unchecked). These materials are in no saved baseline, so no baseline moved.
+5083 aluminium, wear plate 500, Inconel 718 (typical value, one paper each). Lead keeps the placeholder (Joseph and GPT found no verified Johnson-Cook fit for pure lead near 1000 per second).
+AZ31B (H24) now uses Hasenpouth 2010 (rolling direction, 0.003 to 1500 per second); its reference rate is not verified in the thesis, so 1 per second is an assumed value. These materials are in no saved baseline, so no baseline moved.
 Numerically they only change how fast a heated body softens; real-world validity is not claimed.
