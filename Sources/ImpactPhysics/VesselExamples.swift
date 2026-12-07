@@ -51,8 +51,8 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public func scene() throws -> AssemblyScene {
-        try AssemblyScene.document(try JSONSerialization.data(withJSONObject: documentObject()))
+    public func scene(uniformGas: Bool = false) throws -> AssemblyScene {
+        try AssemblyScene.document(try JSONSerialization.data(withJSONObject: documentObject(uniformGas: uniformGas)))
     }
 
     /// A circle polygon, counter-clockwise, as document points.
