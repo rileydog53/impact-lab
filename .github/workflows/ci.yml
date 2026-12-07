@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 80   # includes the queue wait below (capped at 60 min)
     outputs:
-      runs_on: ${{ steps.pick.outputs.runs_on }}
+      runs_on: ${{ steps.pick.outputs.runs_on }}   # one entry per shard: {"s1":..,"s2":..,"s3":..}
       tier: ${{ steps.tier.outputs.tier }}
       shards: ${{ steps.tier.outputs.shards }}
     steps:
@@ -65,7 +65,7 @@ jobs:
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
           echo "tier=$tier" >> "$GITHUB_OUTPUT"; echo "Test tier: $tier" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: pick
-        # Three slots: the M4 Mac (impactlab-mac), the M1 Mac (impactlab-m1) and GitHub-hosted macOS. Each slot runs ONE PR's
+        # Three slots: two Mac slots (the M4 and the M1, both under the pool label impactlab-mac) and GitHub-hosted macOS. Each slot runs ONE PR's
         # checks end to end, so up to 3 PRs check at once and none sits pending on a busy Mac. Scheduling only; no check is
         # skipped or weakened. A PR run waits (oldest first) until a slot is free, then takes the first free one in the order
         # M4, M1, cloud. A slot counts as taken by every older PR run that has not finished its shard-1 job. Older runs that have
@@ -88,22 +88,23 @@ jobs:
           SWITCH: ${{ vars.IMPACTLAB_MAC }}
         run: |
           hosted='"macos-15"'
-          m4='["self-hosted","impactlab-m4"]'; m1='["self-hosted","impactlab-m1"]'
-          pick=$hosted; why="default"
+          pool='["self-hosted","impactlab-mac"]'   # carried by BOTH Macs: GitHub gives the job to whichever is free first
+          pick=$hosted; why="default"; macshards=0   # macshards: for unqueued runs, how many shards go to the Mac pool
           macs_free() {  # prints the Macs that are online and idle right now: m4 and/or m1
             local st; st=$(GH_TOKEN="$GH_TOKEN" gh api "repos/$REPO/actions/runners" --paginate --jq '.runners[]|"\(.name) \(.status) \(.busy)"' 2>/dev/null) || return 0
             echo "$st" | grep -qx 'impactlab-mac online false' && echo m4
             echo "$st" | grep -qx 'impactlab-m1 online false' && echo m1
             return 0
           }
-          slot_json() { case "$1" in m4) echo "$m4";; m1) echo "$m1";; *) echo "$hosted";; esac; }
+          slot_json() { case "$1" in m4|m1) echo "$pool";; *) echo "$hosted";; esac; }
           if [ "$FORK" = true ]; then why="fork PR"
           elif [ "$SWITCH" = off ]; then why="IMPACTLAB_MAC=off"
           elif [ -z "$GH_TOKEN" ]; then why="no STATUS_TOKEN secret"
-          elif [ "$FORCE_MAC" = true ]; then pick=$m4; why="manual run asked for the M4"
+          elif [ "$FORCE_MAC" = true ]; then pick=$pool; macshards=3; why="manual run asked for the Macs"
           elif [ "$EVENT" != pull_request ] || [ "$TIER" = docs ]; then
-            # Not queued: take a free Mac if there is one, else GitHub.
-            f=$(macs_free | head -1); [ -n "$f" ] && { pick=$(slot_json $f); why="$f free"; } || why="Macs busy or offline"
+            # Not queued: one shard per Mac that is idle right now goes to the Mac pool, the rest to GitHub.
+            macshards=$(macs_free | grep -c . || true)
+            [ "$macshards" -gt 0 ] && { pick=$pool; why="$macshards Mac(s) idle"; } || why="Macs busy or offline"
           else
             start=$SECONDS; announced=""
             while :; do
@@ -137,11 +138,18 @@ jobs:
               sleep 20
             done
           fi
-          echo "runs_on=$pick" >> "$GITHUB_OUTPUT"
-          echo "Runner: $pick ($why)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = pull_request ] || [ "$pick" = "$hosted" ]; then s1=$pick; s2=$hosted; s3=$hosted
+          else
+            s1=$hosted; s2=$hosted; s3=$hosted
+            [ "$macshards" -ge 1 ] && s1=$pool
+            [ "$macshards" -ge 2 ] && s2=$pool
+            [ "$macshards" -ge 3 ] && s3=$pool
+          fi
+          echo "runs_on={\"s1\":$s1,\"s2\":$s2,\"s3\":$s3}" >> "$GITHUB_OUTPUT"
+          echo "Runners: shard 1 $s1, shard 2 $s2, shard 3 $s3 ($why)" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The checks split into 3 shards that run side by side (balanced in scripts/ci-checks.sh).
-  # Shard 1 goes to Joseph's Mac when it is free; the others always use GitHub-hosted macOS.
+  # A shard goes to Joseph's Macs when one is idle at pick time (PR checks: one job; post-merge/nightly: one shard per idle Mac).
   checks:
     name: checks shard ${{ matrix.shard }}
     needs: where
@@ -150,7 +158,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.where.outputs.shards) }}
-    runs-on: ${{ matrix.shard == 1 && fromJSON(needs.where.outputs.runs_on) || 'macos-15' }}
+    runs-on: ${{ fromJSON(needs.where.outputs.runs_on)[format('s{0}', matrix.shard)] }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
