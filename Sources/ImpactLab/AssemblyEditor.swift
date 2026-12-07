@@ -1274,6 +1274,21 @@ struct AssemblyEditor: View {
                                 }
                             )
                         }
+                        let flowBindings = gasIndices.map { idx in
+                            Binding(
+                                get: { experiment.scene.parts[idx].gasPocket?.flow != nil },
+                                set: { on in
+                                    experiment.edit(on ? "Turn On Flowing Gas" : "Turn Off Flowing Gas") { scene in
+                                        scene.parts[idx].gasPocket?.flow = on ? GasFlow() : nil
+                                    }
+                                }
+                            )
+                        }
+                        Toggle("Gas moves like real gas", sources: flowBindings, isOn: \.self)
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas moves like real gas")
+                        Text("Works out how the gas moves: pressure waves, a different push on each part of the wall, and jets out through tears. Slower; checked on only a few examples so far.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
                         Toggle("Gas pushing on cracks", sources: crackLoadingBindings, isOn: \.self)
                             .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas pushing on cracks")
                         Text("Applies gas pocket pressure onto newly opened crack faces; results may be unreliable.")

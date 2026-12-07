@@ -313,6 +313,8 @@ public struct AssemblySimulation: Sendable {
     private var normalLoads: [SIMD2<Int>: Double] = [:]
     private var energy: AssemblyEnergy
     private var pockets: [GasPocketState] = []
+    /// Gas pockets solved with the experimental 2D gas flow model (`GasPocket.flow`); empty unless a scene asks for it.
+    private var flows: [GasFlowState] = []
     public let initialEnergy: Double
     /// Downward acceleration (m/s²) applied to every free body, or 0.
     public let gravity: Double
@@ -335,20 +337,26 @@ public struct AssemblySimulation: Sendable {
 
     /// The gas pocket in body `part`, or nil if it has none.
     public func gasPocketReading(_ part: Int) -> GasPocketReading? {
-        pockets.first { $0.part == part }?.reading(time: time)
+        pockets.first { $0.part == part }?.reading(time: time) ?? flows.first { $0.part == part }?.reading(time: time)
     }
+    /// Gas flow model diagnostics for body `part` (grid, steps, bridged cracks, clamps), or nil.
+    package func gasFlowDiagnostics(_ part: Int) -> String? { flows.first { $0.part == part }?.diagnostics }
     /// Pocket heat per reference volume for each element of body `index` (empty without a pocket).
     public func pocketHeatDensity(_ index: Int) -> [Double] {
-        guard let pocket = pockets.first(where: { $0.part == index }) else { return [] }
+        let found: (wall: [Int], heat: Double)? = pockets.first(where: { $0.part == index }).map { ($0.wallElements, $0.released - $0.releasedToGas) }
+            ?? flows.first(where: { $0.part == index }).map { ($0.wallElements, $0.released - $0.releasedToGas) }
+        guard let pocket = found else { return [] }
         let elements = steps[index].body.mesh.elements
-        let area = pocket.wallElements.reduce(0) { $0 + elements[$1].area }
+        let area = pocket.wall.reduce(0) { $0 + elements[$1].area }
         var density = [Double](repeating: 0, count: elements.count)
-        let heat = pocket.released - pocket.releasedToGas
+        let heat = pocket.heat
         guard area > 0, heat > 0 else { return density }
-        for e in pocket.wallElements { density[e] = heat / area }
+        for e in pocket.wall { density[e] = heat / area }
         return density
     }
-    public var gasPocketReadings: [GasPocketReading] { pockets.map { $0.reading(time: time) } }
+    public var gasPocketReadings: [GasPocketReading] {
+        flows.isEmpty ? pockets.map { $0.reading(time: time) } : pockets.map { $0.reading(time: time) } + flows.map { $0.reading(time: time) }
+    }
 
     /// Start any release whose trigger has been reached, using the state just accepted.
     private mutating func checkPocketTriggers() {
@@ -361,6 +369,18 @@ public struct AssemblySimulation: Sendable {
                 let step = steps[pockets[k].part]
                 if pockets[k].wallElements.contains(where: { step.cauchyFields($0, includePressure: false).equivalent >= release.triggerValue }) {
                     pockets[k].releaseStart = time
+                }
+            }
+        }
+        for k in flows.indices {
+            guard let release = flows[k].settings.release, flows[k].base.releaseStart == nil else { continue }
+            switch release.trigger {
+            case .time:
+                if time + dt > release.triggerValue || release.triggerValue <= 0 { flows[k].base.releaseStart = max(time, release.triggerValue) }
+            case .wallStress:
+                let step = steps[flows[k].part]
+                if flows[k].wallElements.contains(where: { step.cauchyFields($0, includePressure: false).equivalent >= release.triggerValue }) {
+                    flows[k].base.releaseStart = time
                 }
             }
         }
@@ -705,23 +725,30 @@ public struct AssemblySimulation: Sendable {
         for (i, part) in scene.parts.enumerated() {
             guard let pocket = part.gasPocket, pocket.enabled, let outline = part.outline else { continue }
             let hole = outline.fitted(to: part.size).holes[pocket.hole]
+            if pocket.flow != nil {
+                flows.append(try GasFlowState(part: i, settings: pocket, mesh: bodies[i].mesh, hole: hole, position: bodies[i].position,
+                                              velocity: bodies[i].velocity, seams: fractures[i]?.crackSeams ?? [], meshVersion: 0))
+                continue
+            }
             pockets.append(try GasPocketState(part: i, settings: pocket, mesh: bodies[i].mesh, reference: hole,
                                               position: bodies[i].position))
         }
-        let pocketStored = pockets.reduce(0) { $0 + $1.storedEnergy }
-        initialEnergy = pockets.isEmpty ? kinetic + stored : kinetic + stored + pocketStored
+        let pocketStored = flows.isEmpty ? pockets.reduce(0) { $0 + $1.storedEnergy }
+            : pockets.reduce(0) { $0 + $1.storedEnergy } + flows.reduce(0) { $0 + $1.storedEnergy }
+        initialEnergy = pockets.isEmpty && flows.isEmpty ? kinetic + stored : kinetic + stored + pocketStored
         energy = AssemblyEnergy(kinetic: kinetic, elastic: 0, contact: 0, connection: stored, hardening: 0, plastic: 0, fracture: 0)
         energy.pocketGas = pocketStored
-        if !pockets.isEmpty { checkPocketTriggers() }
+        if !pockets.isEmpty || !flows.isEmpty { checkPocketTriggers() }
         // Start the velocity-Verlet sequence with the loads already present at t = 0
         // (gravity and spring preload), so the first half kick is not missing them.
-        if gravity > 0 || stored > 0 || !pockets.isEmpty {
+        if gravity > 0 || stored > 0 || !pockets.isEmpty || !flows.isEmpty {
             for i in steps.indices where !steps[i].fixture {
                 steps[i].appliedForce = gravityForces(i)
             }
             for pocket in pockets {
                 pocket.applyForces(position: bodies[pocket.part].position, to: &steps[pocket.part].appliedForce)
             }
+            for flow in flows { flow.applyForces(to: &steps[flow.part].appliedForce) }
             for link in links {
                 let a = link.firstBody, b = link.secondBody
                 let start = link.first.point(in: bodies[a].position, mesh: bodies[a].mesh)
@@ -1240,6 +1267,7 @@ public struct AssemblySimulation: Sendable {
         var nextMaxima = maxima
         var beforeSplit: [(Int, BodyStep)] = []
         var remappedFriction: [Int: [Point]] = [:]
+        var splitSources: [Int: [Int]] = [:]
         var accepted = false
         defer {
             if !accepted {
@@ -1262,6 +1290,7 @@ public struct AssemblySimulation: Sendable {
                     beforeSplit.append((i, steps[i]))
                     contactWorkspaces[i].origin.removeAll()
                     let balance = steps[i].splitNodes(mesh: split.mesh, sources: split.sources, dt: dt)
+                    if !flows.isEmpty { splitSources[i] = split.sources }
                     nextFractures[i]!.record(balance)
                     if frictionForce.indices.contains(i), !frictionForce[i].isEmpty {
                         // Same move as the integrator's applied force, so the friction work stays booked.
@@ -1402,6 +1431,24 @@ public struct AssemblySimulation: Sendable {
                 trial.pocketVented += nextPockets[k].vented
             }
         }
+        var nextFlows = flows
+        if !flows.isEmpty {
+            if pockets.isEmpty { trial.pocketReleased = energy.pocketReleased }
+            for k in nextFlows.indices {
+                let i = nextFlows[k].part
+                let before = nextFlows[k].released
+                guard nextFlows[k].advance(position: steps[i].nextPosition, mesh: steps[i].body.mesh, meshVersion: meshVersion[i],
+                                           seams: nextFractures[i]?.crackSeams ?? [], sources: splitSources[i],
+                                           time: time, dt: dt, force: &steps[i].nextApplied) else {
+                    failure = "The gas flow around \(scene.parts[i].name) became non-finite or needed too many gas steps."
+                    return false
+                }
+                trial.pocketGas += nextFlows[k].storedEnergy
+                trial.pocketHeat += nextFlows[k].released - nextFlows[k].releasedToGas
+                trial.pocketReleased += nextFlows[k].released - before
+                trial.pocketVented += nextFlows[k].vented
+            }
+        }
 
         var readings: [AssemblyLinkReading] = []
         for (i, link) in links.enumerated() {
@@ -1463,6 +1510,7 @@ public struct AssemblySimulation: Sendable {
         contactHeatOwed = nextHeatOwed
         if !stepHeat.isEmpty { lastStepHeat = stepHeat }
         if !pockets.isEmpty { pockets = nextPockets }
+        if !flows.isEmpty { flows = nextFlows }
         fractures = nextFractures
         maxima = nextMaxima
         peakGravitationalRelease = max(peakGravitationalRelease, -trial.gravitational)
@@ -1483,7 +1531,7 @@ public struct AssemblySimulation: Sendable {
         }
         peakPenetrationDepth = max(peakPenetrationDepth, penetrationDepth)
         accepted = true
-        if !pockets.isEmpty { checkPocketTriggers() }
+        if !pockets.isEmpty || !flows.isEmpty { checkPocketTriggers() }
         work?.end(\.integration)
         work?.steps += 1
         return true

@@ -636,6 +636,8 @@ enum AssemblyError: LocalizedError {
     case bodyTooSmall(String, minimum: Double, mesh: String)
     case outline(String, String)
     case clampTooFew(String)
+    /// The gas flow model (experimental second gas model) cannot start.
+    case gasFlow(String, String)
 
     var errorDescription: String? {
         switch self {
@@ -648,6 +650,7 @@ enum AssemblyError: LocalizedError {
         case .gaugeOutsideMaterial(let name): "\(name) must be inside its body's reference material."
         case .bodyTooSmall(let name, let minimum, let mesh): "\(name) is smaller than \(String(format: "%g", minimum)) mm, the smallest body the \(mesh) mesh can resolve. Make it larger or choose a finer mesh."
         case .outline(let name, let reason): "\(name): the outline cannot be meshed, because \(reason)"
+        case .gasFlow(let name, let reason): "\(name): the gas flow model cannot start, because \(reason)"
         case .clampTooFew(let name): "\(name): the clamped edge touches fewer than two mesh nodes. An outline is clamped along the side of its bounding box; give it a straight edge there, or use a fixed support."
         case .preloadTooLarge(let index): "Connection \(index + 1): the preload compression is longer than the spring itself. The rest length must stay above 0.5 mm."
         }
