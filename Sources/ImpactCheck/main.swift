@@ -383,6 +383,27 @@ if CommandLine.arguments.dropFirst().contains("--bend-rig") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.contains("--gas-owner-tank") {
+    var scene = try VesselExample.tankBurst.scene()
+    scene.parts[0].gasPocket?.ventModel = .opening
+    var s = try AssemblySimulation(scene)
+    var worst = 0.0
+    while s.step() {
+        let e = s.energies
+        worst = max(worst, abs(e.total - s.initialEnergy) / (s.initialEnergy + e.pocketReleased))
+    }
+    let r = s.gasPocketReading(0)
+    print("Tank: accepted time \(s.time) / \(scene.duration) s; worst accepted ledger \(worst); breach \(String(describing: r?.breachTime)); vented \(r?.vented ?? 0) J/m; \(s.failure ?? s.initialIssue ?? "finished")")
+    require(s.failure == nil && s.time >= scene.duration && r?.breachTime != nil && (r?.vented ?? 0) > 0 && worst < 0.02,
+            "torn tank must finish, breach, vent, and stay within 2%")
+    exit(EXIT_SUCCESS)
+}
+
+if CommandLine.arguments.contains("--gas-default-trace") {
+    try gasDefaultTrace()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--gas-pocket") {
     try gasPocketCheck(quick: CommandLine.arguments.contains("quick"))
     exit(EXIT_SUCCESS)

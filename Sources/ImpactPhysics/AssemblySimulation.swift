@@ -1379,9 +1379,21 @@ public struct AssemblySimulation: Sendable {
                 if nextPockets[k].breachTime == nil, !open.isEmpty {
                     _ = nextPockets[k].checkBreach(failedFaces: open.map(\.corners), time: time + dt)
                 }
+                if nextPockets[k].settings.ventModel == .opening {
+                    let pocket = nextPockets[k]
+                    do {
+                        try nextPockets[k].boundary?.resolve(mesh: steps[i].body.mesh, pieces: nextFractures[i]?.elementPieces,
+                            count: nextFractures[i]?.reading.pieces ?? 1, previous: steps[i].body.position,
+                            position: steps[i].nextPosition, breached: pocket.breachTime != nil,
+                            permitsPort: pocket.settings.release == nil && !pocket.settings.crackLoading)
+                    } catch {
+                        failure = "Experimental gas boundary in \(scene.parts[i].name): \(error)."
+                        return false
+                    }
+                }
                 guard nextPockets[k].advance(position: steps[i].nextPosition, openFaces: open, time: time, dt: dt,
                                              force: &steps[i].nextApplied) else {
-                    failure = "The gas pocket in \(scene.parts[i].name) collapsed or became non-finite."
+                    failure = nextPockets[k].boundaryFailure ?? "The gas pocket in \(scene.parts[i].name) collapsed or became non-finite."
                     return false
                 }
                 trial.pocketGas += nextPockets[k].storedEnergy

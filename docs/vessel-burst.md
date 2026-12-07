@@ -9,8 +9,28 @@
 ## Energy books
 Ledger total = kinetic + stored + plastic + fracture + ... + gas (U + p_out V) + released-as-heat − released + **vented**. Venting moves energy from "gas" to "vented" exactly, so the books close through the breach. The run's 2% safety check now counts energy released into a pocket as an energy source, the same as grip work (it is 0 in every scene without a pocket, so no other scene changes).
 
+## Experimental boundary ownership in this PR
+
+This section replaces the opening-mode description above for this PR only. The timed-mode changes documented above still apply.
+
+- **Experimental crack-width venting** (`"ventModel": "opening"`) binds each original wetted side to its material triangle corners. After each split, it resolves those corners and checks component ownership, orientation, connectivity, and self-intersections before accepting pressure or work. The owner must retain more than half of the original part's reference area. When the mesh supplies no unique owner or supported outlet, the solver reports the first unsupported step and retains the last accepted state.
+- One open geometry is supported when the pocket has no configured release and crack loading is off. A single straight panel clears a stationary outlet. Both ends must stay fixed, its former endpoints must match the wall at the instant of detachment, the removed material must clear the mouth on the exterior side, and the fracture must connect to the outside. The section closes the control volume for area and carries zero solid traction. The orifice update discharges gas through its measured width and retains the gas still present at ambient pressure. Moving lips, multiple missing sides, and connected pressure-loaded crack slots require a different control volume. A stop on any of these conditions censors the trajectory.
+- **Limits:** gas remains spatially uniform. The model omits resolved gas jets and heat flow from gas to wall.
+
 ## Check
 `ImpactCheck --vessel-burst quick` runs the four examples (ledger must close within 2%). Without `quick` it also reports a mesh refinement trend for the tank; that trend is reported, not asserted, because the tearing rule is local and mesh dependent.
+
+### Experimental boundary proofs
+
+The rigid-vessel test rotates and translates the cavity, gives a dry duplicate the old node ID, and checks area, gas pressure, force and torque. A second test splits two initially coincident corners and checks which daughter receives each material side's traction. The geometry test rejects a folded ring whose signed area passes the historical quarter-area threshold.
+
+The moving-wall test integrates the nodal pressure work independently on each leg of a compression and expansion. The largest normalized residual fell from 0.00016237 with 16 increments per leg to 0.00004061 with 32. In the fixed-outlet test the panel is prescribed to clear the opening and subsequently rotate. Its vertices receive zero gas force. The amount remaining reached 0.889102 of its initial value. Independently integrated outgoing enthalpy closed the energy balance to 8.75e−10 of initial stored energy. This fixture supplies the split connectivity and motion.
+
+Run `scripts/build.sh test -c release --filter PocketBoundaryTests` with Xcode. For the coupled steel example, `ImpactCheck --gas-owner-tank` returns success only after reaching the requested duration, recording a through-breach and positive discharge, and keeping the worst accepted ledger error below 2%. A rejected step leaves that test red even if the last accepted ledger is within tolerance.
+
+On the steel example based on `a50072b`, the last accepted time was 59.396 µs of 250 µs. The next trial stopped because wetted sides no longer met at corner 21. No through-breach or discharge had been recorded. The worst accepted ledger error was 0.000150%. **The full torn-tank criterion failed.** The split opens the original ring before there is a verified passage to the exterior. Resolving the boundary of that blind crack is a separate requirement from selecting the surviving body after detachment.
+
+To compare defaults across revisions, compile the identical `GasDefaultTrace.swift` probe and its `--gas-default-trace` entry point against both solvers. Use the same toolchain, release settings and `SWIFT_DETERMINISTIC_HASHING=1`. Compare the complete output, including each terminal status. Each digest covers all ledger and pocket readings at every accepted step, plus final position, velocity and triangle connectivity for every body.
 
 ## Data
 Values from `research/vessel-data/VESSEL_DATA.csv` where it has them (see comments in `Sources/ImpactPhysics/VesselExamples.swift`); stand-in Library metals (1045 for A106 pipe, 5083 for 3104 can stock) and gas ramps are labelled typical/guess.
