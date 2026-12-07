@@ -7,13 +7,14 @@ import ImpactPhysics
 ///    kilogram and density; an explicit value in the scene still wins; the document round-trips unchanged.
 /// 2. Release with a named fill: total released = sheet energy x density x fill share x starting pocket area, the gas/heat
 ///    split matches the fill's share, and the ledger closes.
-/// 3. Air bumper (no release): the gas follows its adiabat p0 (V0/V)^γ, warms while squeezed, the weight is pushed back up,
+/// 3. Air bumper (no release), with the uniform gas and as shipped (flowing gas): the uniform gas follows its adiabat p0 (V0/V)^γ;
+///    both warm while squeezed, the weight is pushed back up,
 ///    and the ledger closes.
-/// 4. Gas actuator: the ram is driven upward, the gas cools as it expands once the burn has ended, and the ledger closes.
+/// 4. Gas actuator (as shipped, flowing gas): the ram is driven upward, the gas cools as it expands once the burn has ended, and the ledger closes.
 /// Numerical correctness only: none of this says a real cartridge or bumper behaves this way.
 ///
-/// Optional `only=split`, `only=bumper` or `only=actuator` runs just that one of the three slow runs (the fast checks in 1 always run),
-/// so CI can run them side by side. With no `only=`, all three run, as before. Every assertion is the same either way.
+/// Optional `only=split`, `only=bumper` (uniform gas), `only=bumper-flow` (as shipped) or `only=actuator` runs just that one of the slow runs (the fast checks in 1 always run),
+/// so CI can run them side by side. With no `only=`, all of them run, as before. Every assertion is the same either way.
 func pocketFillCheck(quick: Bool = false, only: String? = nil) throws {
     func wanted(_ name: String) -> Bool { only == nil || only == name }
     // 1. Fills resolve from the sheet.
@@ -82,14 +83,24 @@ func pocketFillCheck(quick: Bool = false, only: String? = nil) throws {
         return document
     }
 
-    // 3. Air bumper: adiabatic gas spring.
-    if wanted("bumper") {
+    // 3. Air bumper: adiabatic gas spring. Run twice: with the uniform gas, which must follow its adiabat exactly, and as
+    //    shipped (flowing gas since 2026-12-07), where pressure differs across the chamber, so only the rest is checked.
+    for flowing in [false, true] where wanted(flowing ? "bumper-flow" : "bumper") {
         let clock = Date()
         var worstAdiabat = 0.0, worst = 0.0, peakT = 0.0, minV = Double.infinity, lowestWeightV = 0.0
-        // Quick mode (PR check) meshes the bumper and weight coarser (x1.8; was x1.6 = 148 s on a GitHub Mac, 283 s as shipped):
+        // Quick mode (PR check) meshes the bumper and weight x3.6 coarser (x1.8 took 71 s on an M4, x3.6 12.8 s, same 5 ms window;
+        // was x1.6 = 148 s on a GitHub Mac, 283 s as shipped):
         // the invariants checked below (ideal-gas adiabat, warming, rebound, closed ledger) do not depend on mesh size.
         // The full suite runs the example as shipped.
-        let bumperDocument = coarsened(VesselExample.airBumper.documentObject(), by: quick ? 1.8 : 1)
+        var bumperDocument = VesselExample.airBumper.documentObject()
+        if !flowing {
+            var parts = bumperDocument["parts"] as! [[String: Any]]
+            var pocket = parts[0]["gasPocket"] as! [String: Any]
+            pocket["flow"] = nil
+            parts[0]["gasPocket"] = pocket
+            bumperDocument["parts"] = parts
+        }
+        bumperDocument = coarsened(bumperDocument, by: quick ? 3.6 : 1)
         let bumperScene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: bumperDocument))
         let s = try run(bumperScene) { s in
             let r = s.gasPocketReading(0)!
@@ -98,17 +109,18 @@ func pocketFillCheck(quick: Bool = false, only: String? = nil) throws {
             peakT = max(peakT, r.temperature); minV = min(minV, r.volume / r.startVolume)
             lowestWeightV = min(lowestWeightV, meanVelocityY(s, 1))
         }
-        let r = s.gasPocketReading(0)!
+        let name = flowing ? "air bumper (flowing gas, as shipped)" : "air bumper (uniform gas)"
         let finalV = meanVelocityY(s, 1)
-        require(worstAdiabat < 1e-9, "air bumper: gas left its adiabat (\(worstAdiabat))")
-        require(peakT > 294.15, "air bumper: the air did not warm when squeezed (peak \(peakT) K)")
-        require(finalV > 0, "air bumper: the weight was not pushed back up (final mean velocity \(finalV) m/s)")
-        require(worst < 0.02, "air bumper: ledger off by \(100 * worst)%")
-        print(String(format: "Air bumper: smallest chamber %.3f of start, air peaks at %.1f K (+%.1f K), weight %.2f m/s down -> %.2f m/s up at the end; worst adiabat error %.1e, worst ledger error %.1e (%.0f s).",
-                     minV, peakT, peakT - 293.15, -lowestWeightV, finalV, worstAdiabat, worst, Date().timeIntervalSince(clock)))
+        if !flowing { require(worstAdiabat < 1e-9, "\(name): gas left its adiabat (\(worstAdiabat))") }
+        require(peakT > 294.15, "\(name): the air did not warm when squeezed (peak \(peakT) K)")
+        require(finalV > 0, "\(name): the weight was not pushed back up (final mean velocity \(finalV) m/s)")
+        require(worst < 0.02, "\(name): ledger off by \(100 * worst)%")
+        print(String(format: "Air bumper, %@: smallest chamber %.3f of start, air peaks at %.1f K (+%.1f K), weight %.2f m/s down -> %.2f m/s up at the end; worst %@ error %.1e, worst ledger error %.1e (%.0f s).",
+                     flowing ? "flowing gas (as shipped)" : "uniform gas", minV, peakT, peakT - 293.15, -lowestWeightV, finalV,
+                     flowing ? "distance from the uniform adiabat (not required)" : "adiabat", worstAdiabat, worst, Date().timeIntervalSince(clock)))
     }
 
-    // 4. Gas actuator: diaphragm drives the ram; gas cools as it expands after the burn.
+    // 4. Gas actuator, as shipped (flowing gas since 2026-12-07): diaphragm drives the ram; gas cools as it expands after the burn.
     if wanted("actuator") {
         let clock = Date()
         // Quick mode meshes the housing and ram x1.5 coarser (109 s as shipped on a GitHub Mac, about 3x less): the checks below

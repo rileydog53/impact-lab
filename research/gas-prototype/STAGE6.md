@@ -132,6 +132,9 @@ loose panel only through its outline, with no gap leakage modelled around it bey
 
 - **Air bumper, gas actuator:** could switch. Same answer as uniform gas, about the same or twice the time, and the
   readout shows how uneven the pressure is. Little to gain except that.
+  **Done (2026-12-07, Joseph's call "Switch both"):** both examples now ship with flowing gas. `--pocket-fills`
+  checks the air bumper twice, with the uniform gas (which must still follow its adiabat exactly) and as shipped;
+  `--gas-flow` pins its uniform-gas side to the uniform gas.
 - **Aluminium can:** could switch, with care. It runs about 3x slower and changes how the energy splits (more
   goes into wall motion). Worth it for the jets; the slowdown is the cost.
 - **Steel pipe:** keep the uniform gas for now. The bigger problem is the 60 µs ramp; fix the ramp first (PR 143's

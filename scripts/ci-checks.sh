@@ -35,6 +35,7 @@ CHECKS=(
   "gas-pocket|ImpactCheck --gas-pocket"
   "pocket-fills-split|ImpactCheck --pocket-fills only=split"
   "pocket-fills-bumper|ImpactCheck --pocket-fills only=bumper"
+  "pocket-fills-bumper-flow|ImpactCheck --pocket-fills only=bumper-flow"
   "pocket-fills-actuator|ImpactCheck --pocket-fills only=actuator"
   "vessel-burst|ImpactCheck --vessel-burst quick"
   "fracture-guard|ImpactCheck --fracture-guard"
@@ -85,7 +86,7 @@ for c in "${CHECKS[@]}"; do case "$c" in *"|"*) ;; *) echo "Check without id: $c
 # and every shard pays its own build (~2.5 min), so extra shards mostly queue behind other runs. Split estimates come from the per-file times printed in that log.
 est() {
   case "$1" in
-    real-lab-bend) echo 490;; real-lab-bench) echo 370;; real-lab-hanging) echo 185;; real-lab-ball) echo 85;; pocket-fills-split|pocket-fills-bumper|pocket-fills-actuator) echo 370;; outline-fracture) echo 373;; vessel-burst) echo 332;;
+    real-lab-bend) echo 490;; real-lab-bench) echo 370;; real-lab-hanging) echo 185;; real-lab-ball) echo 85;; pocket-fills-split|pocket-fills-bumper|pocket-fills-bumper-flow|pocket-fills-actuator) echo 370;; outline-fracture) echo 373;; vessel-burst) echo 332;;
     bend-rig) echo 300;; gas-pocket) echo 275;; locking) echo 237;; legacy-replay) echo 210;; test-machine) echo 154;;
     spall) echo 132;; regression) echo 129;; ductile-tearing) echo 102;; supports-gravity) echo 68;; contact-speed) echo 63;;
     lab-examples) echo 57;; taylor-trend) echo 38;; scene-documents) echo 24;; friction-review) echo 18;; metal-plate-vtk) echo 16;;
