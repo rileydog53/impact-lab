@@ -82,10 +82,8 @@ func pocketFillCheck(quick: Bool = false) throws {
     do {
         let clock = Date()
         var worstAdiabat = 0.0, worst = 0.0, peakT = 0.0, minV = Double.infinity, lowestWeightV = 0.0
-        // Quick mode (PR check) meshes the bumper and weight coarser (x1.8; was x1.6 = 148 s on a GitHub Mac, 283 s as shipped):
-        // the invariants checked below (ideal-gas adiabat, warming, rebound, closed ledger) do not depend on mesh size.
-        // The full suite runs the example as shipped.
-        let bumperDocument = coarsened(VesselExample.airBumper.documentObject(), by: quick ? 1.8 : 1)
+        // The coarser quick mesh allows a larger stable step and still covers the full 5 ms compression and rebound.
+        let bumperDocument = coarsened(VesselExample.airBumper.documentObject(), by: quick ? 3.6 : 1)
         let bumperScene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: bumperDocument))
         let s = try run(bumperScene) { s in
             let r = s.gasPocketReading(0)!
