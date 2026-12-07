@@ -538,6 +538,12 @@ public struct AssemblySimulation: Sendable {
         // damage reaches 1. Off, this is exactly the old construction.
         let tearing = scene.ductileTearingOn
         DuctileDamage.softeningOff = !scene.damageSofteningOn
+        DuctileDamage.shearTearing = scene.shearTearingOn
+        // Shear tearing: friction between the faces of a sliding crack in a torn metal (the app's typical sliding
+        // coefficient for the material against itself, ContactFriction); nil keeps compressed faces shut, as before.
+        func slidingFriction(_ part: AssemblyPart) -> Double? {
+            scene.shearTearingOn ? ContactFriction.coefficient(part.material, part.material) : nil
+        }
         AveragedCracking.on = scene.averagedCrackingOn
         func tears(_ part: AssemblyPart) -> Bool {
             tearing && part.plasticity.response == .elastoplastic && part.bondedLayer == nil && part.shape != .round
@@ -546,9 +552,11 @@ public struct AssemblySimulation: Sendable {
         let fractures = zip(made, scene.parts).map { made, part -> MaterialFracture? in
             if let settings = part.fracture {
                 return MaterialFracture(body: made.body, settings: settings, layers: part.fractureLayers(layers: made.layers),
-                                        tears: tears(part), tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy)
+                                        tears: tears(part), tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy,
+                                        slidingFriction: slidingFriction(part))
             }
-            return tears(part) ? MaterialFracture(tearingBody: made.body, tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy) : nil
+            return tears(part) ? MaterialFracture(tearingBody: made.body, tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy,
+                                                              slidingFriction: slidingFriction(part)) : nil
         }
         self.fractures = fractures
         contactWorkspaces = Array(repeating: TriangleContact.Workspace(), count: bodies.count)
