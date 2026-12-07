@@ -1,4 +1,8 @@
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import Foundation
 import ImpactPhysics
 import simd
@@ -500,10 +504,10 @@ func fractureStabilityProbe() throws {
     for scale in [1.0, 2, 4, 8] {
         let run = try simulateAssembly(test, stepScale: scale, recordClearance: false)
         var usage = rusage()
-        getrusage(RUSAGE_SELF, &usage)
+        getrusage(rusageSelf, &usage)
         print(String(format: "Step ×%.0f, %.3f µs, %d steps in %.3f s, %.3f%% energy, %.3f%% penetration, peak RSS %.2f MiB%@",
                      scale, run.dt * 1e6, run.steps, run.elapsed, 100 * run.imbalance, 100 * run.penetration,
-                     Double(usage.ru_maxrss) / 1_048_576, run.error.map { " STOPPED: " + $0 } ?? ""))
+                     Double(usage.ru_maxrss) * maxRSSUnitBytes / 1_048_576, run.error.map { " STOPPED: " + $0 } ?? ""))
     }
 }
 

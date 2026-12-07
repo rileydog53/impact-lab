@@ -1,6 +1,10 @@
 import Foundation
 import ImpactPhysics
+#if canImport(Darwin)
 import Darwin
+#else
+import Glibc
+#endif
 import simd
 
 private func moment(_ a: Point, _ b: Point) -> Double { a.x * b.y - a.y * b.x }
