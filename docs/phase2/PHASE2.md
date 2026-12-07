@@ -23,3 +23,18 @@ instead of the class-typical placeholder (`MaterialSheetSoftening.swift`): 4340 
 5083 aluminium, wear plate 500, Inconel 718 (typical value, one paper each). Lead and AZ31B keep the placeholder (no readable lead
 fit; the AZ31B fit is warm and slow only, its C and m unchecked). These materials are in no saved baseline, so no baseline moved.
 Numerically they only change how fast a heated body softens; real-world validity is not claimed.
+
+## Scene pack (2026-12-07, same PR)
+Four new start-screen examples in `Sources/ImpactPhysics/JobExamples.swift`, each named for the job it does. Nothing was run
+on a Mac or opened in the app; the CI check `ImpactCheck --job-examples` (runs each to its end, books within 2%) is the only check.
+- **Spaced plates shield a back wall from debris**: tungsten-alloy fragment (700 m/s) into a 1.5 mm 5083 bumper, 25 mm gap, 3 mm 4340 back wall.
+  Uses the new cited softening for all three metals. Real debris shields see km/s; the tool's cap is 1000 m/s.
+- **Check a wear-plate liner under a falling rock**: concrete lump (15 m/s) on a 4 mm wear-plate liner over a 5083 chute wall.
+  Concrete crack energy 100 J/m² is a typical value, not from the sheet.
+- **Break up an ice sheet with a buried charge**: propellant cartridge in an ice sheet model. Ice is NOT in the sheet; all five values
+  (E 9 GPa, density 917, tensile strength 1 MPa, crack energy 1 J/m², nu 0.33) are typical numbers, labelled in the scene. Uniform gas
+  (flowing gas stays off for the same crumb-count reason as granite).
+- **Soft lead pad absorbs a dropped weight**: 4340 steel weight at 20 m/s on lead. Lead softening is still the placeholder.
+- Not built: an Inconel 718 or AZ31B scene (nothing in them needs it yet), a concrete-block variant of the buried charge (granite already shows it).
+- **Gas pocket showcase** ("Let a gas pocket swell inside a block") is now on the flowing gas. The same check runs it both ways and
+  requires both to finish, books within 2%, and the peak pocket size within 15% of each other. Numerical agreement only.

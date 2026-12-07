@@ -63,7 +63,7 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
 
     public var limitations: String {
         if self == .gasPocket {
-            return "Simplified release: the fill's energy per kilogram (4.0 MJ/kg) is from the materials sheet; it is added at a steady rate, 60% into the gas and 40% booked as heat in the wall (typical split, not from the sheet). Real energy accounting, illustrative cause: no chemistry, no shock fronts, no gas flow. 2D plane strain."
+            return "Simplified release: the fill's energy per kilogram (4.0 MJ/kg) is from the materials sheet; it is added at a steady rate, 60% into the gas and 40% booked as heat in the wall (typical split, not from the sheet). Real energy accounting, illustrative cause: no chemistry. The gas uses the experimental flowing-gas model (worked out on a grid, so pressure can differ across the pocket; numerical agreement with the uniform gas checked, waves inside not checked against experiments). 2D plane strain."
         }
         return "2D plane strain, so each round striker is really a long rod seen end on. Cracks follow element edges of the generated mesh, and toughness values are experimental. Numerical results, not physical validation."
     }
@@ -199,7 +199,9 @@ public enum ShowcasePreset: String, CaseIterable, Identifiable, Sendable {
                      // Smokeless powder from the materials sheet (4.0 MJ/kg, 1600 kg/m³) filling 62.5% of the pocket: the same fill energy
                      // as the earlier placeholder (4 MJ/kg at 1000 kg/m³). Gas share 0.6 is the fill's typical value, as before.
                      "gasPocket": ["release": ["trigger": "wallStress", "triggerValue": 1.5e8, "duration": 2e-5,
-                                               "fill": "nitrocellulose-propellant", "fillFraction": 0.625]]],
+                                               "fill": "nitrocellulose-propellant", "fillFraction": 0.625],
+                                   // Flowing gas since phase 2 (2026-12-07), after the --job-examples check compared it with the uniform gas.
+                                   "flow": [String: Any]()]],
                     Self.steelBall(diameter: 0.012, center: [0, 0.0262], velocity: [0, -30])
                 ]
             ]

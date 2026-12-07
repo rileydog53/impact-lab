@@ -368,6 +368,11 @@ if let index = CommandLine.arguments.firstIndex(of: "--locking") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--job-examples") {
+    try jobExamplesCheck()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--showcases") {
     try showcaseCheck()
     exit(EXIT_SUCCESS)
