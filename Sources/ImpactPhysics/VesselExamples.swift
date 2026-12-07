@@ -43,9 +43,9 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         case .blockSplit:
             return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes and the share that goes into the gas are typical values, not from the sheet. The burn is a steady 20 µs release (no chemistry). Cracks follow mesh edges; gas does not push inside a crack (that option is experimental and off); after breakthrough the pressure falls over a guessed 20 µs." + common
         case .airBumper:
-            return "Air is a uniform ideal gas that warms when squeezed and cools when it expands (no heat flow into the rubber, no gas flow). The rubber stiffness is a low-confidence Library value." + common
+            return "Air uses the experimental flowing-gas model (Joseph's call, 2026-12-07): it is worked out on a grid, so pressure can differ across the chamber; it warms when squeezed and cools when it expands, with no heat flow into the rubber. The rebound matches the uniform gas within 1%; the waves inside are not checked against experiments. The rubber stiffness is a low-confidence Library value." + common
         case .gasActuator:
-            return "Gas is a uniform ideal gas. The fill's energy per kilogram is from the materials sheet; the gas it makes, the share that goes into the gas, and the 100 µs steady burn are typical values. No heat flow from gas to wall, no chemistry. The diaphragm wall is not allowed to tear here." + common
+            return "Gas uses the experimental flowing-gas model (Joseph's call, 2026-12-07): it is worked out on a grid, so pressure can differ across the chamber. The ram's motion matches the uniform gas within 1%; the waves inside are not checked against experiments. The fill's energy per kilogram is from the materials sheet; the gas it makes, the share that goes into the gas, and the 100 µs steady burn are typical values. No heat flow from gas to wall, no chemistry. The diaphragm wall is not allowed to tear here." + common
         case .platePunch:
             return "Tearing uses the local damage rule, so where and when the plate tears depends on the mesh (each tear costs a fixed, placeholder tearing energy); the titanium constants are a published fit the authors call poor." + common
         }
@@ -144,7 +144,7 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
             // Gas spring: 60 × 30 mm natural-rubber bumper, 44 × 16 mm sealed air chamber at room pressure, clamped at
             // the bottom. (A 2.5 atm charge was tried first: with nothing holding it the charge itself inflated the rubber
             // and threw the weight back faster than it arrived, ledger still closed. Room pressure starts at rest.) A 50 × 10 mm steel weight (about 3.9 kg per metre of depth) starts 1 mm above it at 4 m/s down
-            // (about 31 J/m). No release: only the adiabatic squeeze and rebound.
+            // (about 31 J/m). No release: only the adiabatic squeeze and rebound. Flowing gas since 2026-12-07 (Joseph's call).
             let bumper: [[Double]] = [[-0.03, -0.015], [0.03, -0.015], [0.03, 0.015], [-0.03, 0.015]]
             let chamber: [[Double]] = [[-0.022, -0.008], [0.022, -0.008], [0.022, 0.008], [-0.022, 0.008]]
             let weight: [[Double]] = [[-0.025, -0.005], [0.025, -0.005], [0.025, 0.005], [-0.025, 0.005]]
@@ -155,7 +155,7 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                     ["name": "Rubber air bumper", "shape": "outline", "center": [0, 0], "support": "clampBottom",
                      "outline": ["outer": bumper, "holes": [chamber], "meshSize": 0.002],
                      "material": ["profile": "natural-rubber"],
-                     "gasPocket": ["pressure": 101_325.0, "temperature": 293.15]],
+                     "gasPocket": ["pressure": 101_325.0, "temperature": 293.15, "flow": [String: Any]()]],
                     ["name": "Steel weight", "shape": "outline", "center": [0, 0.021], "velocity": [0, -4],
                      "outline": ["outer": weight, "meshSize": 0.003],
                      "material": ["profile": "structural-steel-a36", "elasticOnly": true]]
@@ -164,7 +164,8 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
         case .gasActuator:
             // Cartridge-actuated device: 40 × 28 mm 1045 steel cylinder (seen end on), sealed 30 × 22.5 mm chamber, 1.5 mm top
             // wall acting as a diaphragm. 0.8% of the chamber is packed with smokeless powder from the materials sheet, burnt at a
-            // steady rate over 100 µs (typical, not measured). A 16 × 8 mm hard steel ram rests 0.2 mm above the wall.
+            // steady rate over 100 µs (typical, not measured). A 16 × 8 mm hard steel ram rests 0.2 mm above the wall. Flowing gas
+            // since 2026-12-07 (Joseph's call).
             let housing: [[Double]] = [[-0.02, -0.014], [0.02, -0.014], [0.02, 0.014], [-0.02, 0.014]]
             let chamber: [[Double]] = [[-0.015, -0.010], [0.015, -0.010], [0.015, 0.0125], [-0.015, 0.0125]]
             let ram: [[Double]] = [[-0.008, -0.004], [0.008, -0.004], [0.008, 0.004], [-0.008, 0.004]]
@@ -176,7 +177,8 @@ public enum VesselExample: String, CaseIterable, Identifiable, Sendable {
                      "outline": ["outer": housing, "holes": [chamber], "meshSize": 0.0006],
                      "material": ["profile": "steel-1045-hot-rolled", "elasticOnly": false],
                      "gasPocket": ["release": ["trigger": "time", "triggerValue": 0, "duration": 1e-4,
-                                               "fill": "nitrocellulose-propellant", "fillFraction": 0.008]]],
+                                               "fill": "nitrocellulose-propellant", "fillFraction": 0.008],
+                                   "flow": [String: Any]()]],
                     ["name": "Steel ram", "shape": "outline", "center": [0, 0.0182],
                      "outline": ["outer": ram, "meshSize": 0.002],
                      "material": ["profile": "steel-very-hard-500", "elasticOnly": true]]

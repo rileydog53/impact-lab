@@ -414,7 +414,8 @@ if CommandLine.arguments.dropFirst().contains("--gas-flow") {
     exit(EXIT_SUCCESS)
 }
 if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
-    try pocketFillCheck(quick: CommandLine.arguments.contains("quick"))
+    let only = CommandLine.arguments.first { $0.hasPrefix("only=") }.map { String($0.dropFirst(5)) }
+    try pocketFillCheck(quick: CommandLine.arguments.contains("quick"), only: only)
     exit(0)
 }
 
