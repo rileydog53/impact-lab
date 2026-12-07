@@ -71,7 +71,7 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
                 ]
             ]
         case .wearLiner:
-            // Chute wall: 60 × 10 mm 5083 aluminium, clamped underneath. Liner: 60 × 4 mm wear plate sitting on it. Concrete lump 20 × 20 mm,
+            // Chute wall: 60 × 10 mm 5083 aluminium, clamped underneath. Liner: 60 × 4 mm wear plate resting 0.2 mm above it (the scene needs a small clearance). Concrete lump 20 × 20 mm,
             // 0.5 mm above the liner, 15 m/s down. Concrete crack energy 100 J/m² is a typical value (not in the sheet).
             return [
                 "duration": 0.0002, "meshResolution": "x4", "heatSoftening": true,
@@ -80,10 +80,10 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
                     ["name": "Chute wall", "shape": "outline", "center": [0, -0.005], "support": "clampBottom",
                      "outline": ["outer": Self.box(0.03, 0.005), "meshSize": 0.002],
                      "material": ["profile": "aluminum-5083-h131", "elasticOnly": false]],
-                    ["name": "Wear-plate liner", "shape": "outline", "center": [0, 0.002],
+                    ["name": "Wear-plate liner", "shape": "outline", "center": [0, 0.0022],
                      "outline": ["outer": Self.box(0.03, 0.002), "meshSize": 0.001],
                      "material": ["profile": "steel-very-hard-500", "elasticOnly": false]],
-                    ["name": "Concrete lump", "shape": "outline", "center": [0, 0.0145], "velocity": [0, -15],
+                    ["name": "Concrete lump", "shape": "outline", "center": [0, 0.0147], "velocity": [0, -15],
                      "outline": ["outer": Self.box(0.01, 0.01), "meshSize": 0.001],
                      "material": ["profile": "concrete-normal"],
                      "fracture": ["strength": 3.5e6, "energy": 100,
