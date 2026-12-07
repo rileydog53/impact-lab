@@ -182,7 +182,7 @@ enum OutlinePrimitive: String, CaseIterable {
     }
 
     /// The region of `part`, expressed in the frame of `frame`.
-    private func region(of part: AssemblyPart, inFrameOf frame: AssemblyPart) -> PolygonRegion {
+    func region(of part: AssemblyPart, inFrameOf frame: AssemblyPart) -> PolygonRegion {
         let source = part.region()
         let map = { (p: Point) in self.local(self.world(p, in: part), in: frame) }
         return PolygonRegion(outer: source.outer.map(map), holes: source.holes.map { $0.map(map) })
@@ -219,7 +219,9 @@ enum OutlinePrimitive: String, CaseIterable {
     func join(target id: UUID, with otherID: UUID) {
         guard let target = scene.parts.first(where: { $0.id == id }),
               let other = scene.parts.first(where: { $0.id == otherID }) else { return }
-        if let conflict = booleanConflict(target, other) { error = conflict; return }
+        // Same rules as Shape mode: one material, one starting speed, held the same way (Joseph, 2026-12-07).
+        // Before this, a join across materials silently kept the first body's material.
+        if let problem = mergeProblem([target, other]) { error = problem; return }
         let pieces = PolygonBoolean.join(target.region(), region(of: other, inFrameOf: target))
         if pieces.count > 1 {
             error = "\(target.name) and \(other.name) do not overlap or touch, so they cannot be joined into one body. Move one so they overlap, or connect them with a spring or breakable link."

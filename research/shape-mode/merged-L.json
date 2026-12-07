@@ -1,0 +1,19 @@
+{
+  "description": "Shape mode check: one steel L made by merging an upright and an arm, standing on a fixed bench. A steel ball drops onto the arm tip.",
+  "duration": 0.003,
+  "gravity": true,
+  "parts": [
+    { "name": "Merged L", "shape": "outline", "center": [0, 0],
+      "outline": { "outer": [[-0.04, -0.04], [-0.02, -0.04], [-0.02, 0.02], [0.04, 0.02], [0.04, 0.04], [-0.04, 0.04]] },
+      "material": "structural-steel-a36" },
+    { "name": "Ball", "shape": "round", "size": [0.01, 0.01], "center": [0.03, 0.06], "velocity": [0, -30],
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } },
+    { "name": "Bench", "size": [0.2, 0.02], "center": [0, -0.0505], "support": "fixed",
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } }
+  ],
+  "monitor": "Merged L",
+  "gauges": [
+    { "name": "Arm tip", "body": "Merged L", "location": [0.9, 0.75], "usesBodyFractions": true },
+    { "name": "Inside corner", "body": "Merged L", "location": [-0.45, 0.45], "usesBodyFractions": true }
+  ]
+}

@@ -72,14 +72,16 @@ dups=$(printf '%s\n' "${CHECKS[@]}" | cut -d'|' -f1 | sort | uniq -d)
 [ -n "$dups" ] && { echo "Duplicate check ids: $dups"; exit 1; }
 for c in "${CHECKS[@]}"; do case "$c" in *"|"*) ;; *) echo "Check without id: $c"; exit 1;; esac; done
 # Sharding: CI_SHARD=k of CI_SHARDS=n runs only its share. Checks are dealt longest-first to the
-# least-loaded shard, using GitHub-hosted durations measured 2026-11-26 (seconds; unknown = 5).
+# least-loaded shard, using GitHub-hosted durations (seconds, median of 4 full runs on main, 2026-12-06; unknown = 5).
+# real-lab-examples alone is about half of the work, so it gets a shard nearly to itself.
 est() {
   case "$1" in
-    outline-fracture) echo 437;; bend-rig) echo 301;; locking) echo 179;; spall) echo 125;;
-    test-machine) echo 112;; legacy-replay) echo 110;; regression) echo 96;;
-    real-lab-examples) echo 240;; pocket-fills) echo 520;; supports-gravity) echo 74;; ductile-tearing) echo 60;;
-    scene-documents) echo 30;; gas-pocket) echo 20;; lab-examples) echo 45;; taylor-trend) echo 28;; plasticity|plate-impact|metal-plate-vtk) echo 10;;
-    layered-bodies) echo 8;; heat-softening) echo 60;; contact-speed) echo 70;; assembly-replay) echo 6;; materials) echo 4;; bulk-viscosity) echo 2;; *) echo 5;;
+    real-lab-examples) echo 3188;; pocket-fills) echo 1110;; outline-fracture) echo 373;; vessel-burst) echo 332;;
+    bend-rig) echo 300;; gas-pocket) echo 275;; locking) echo 237;; legacy-replay) echo 210;; test-machine) echo 154;;
+    spall) echo 132;; regression) echo 129;; ductile-tearing) echo 102;; supports-gravity) echo 68;; contact-speed) echo 63;;
+    lab-examples) echo 57;; taylor-trend) echo 38;; scene-documents) echo 24;; friction-review) echo 18;; metal-plate-vtk) echo 16;;
+    plasticity) echo 13;; plate-impact) echo 11;; layered-bodies) echo 9;; assembly-replay) echo 7;; heat-softening|materials) echo 5;;
+    *) echo 5;;
   esac
 }
 SHARDS="${CI_SHARDS:-1}"; SHARD="${CI_SHARD:-1}"
