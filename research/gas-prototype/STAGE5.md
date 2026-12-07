@@ -12,8 +12,14 @@ gets through a closed crack). The orifice uses the papers' sharp-slit coefficien
 across, then the grid. The wide crack's own number is recorded, not settled: on the grid it comes down
 with finer cells toward about 0.83 ± 0.01 (the side thread's estimate, inferred), and `resolved-slit`
 still reports FAIL on its guessed 0.75 to 0.95 band; neither the test nor the band was changed. Left open:
-the ring test reading about 7% above steady flow, and the grid passing too much gas between 6 and about
-48 cells. The draft PR stays unmerged until you say.
+the ring test reading about 7% above steady flow. The draft PR stays unmerged until you say.
+
+**The fix (later on Dec 6, your word "Build the fix").** The gap now opens on the grid at 6 cells as
+before, so the gas pushes on the real crack faces, but the flow through it is held to the papers' value
+until the crack is 24 cells across and blended to the grid's own flow by 48. In the tear-and-vent run
+this removes the break at the switch (it was a 94% drop for a few steps, then the grid passing 9 to 21%
+too much; now +0.6%), and the solid is unchanged (seam strain 0.050, crack 36.2 mm at 0.275 ms). A new
+test, `resolved-held`, passes after one disclosed fix. Details under "The fix" below.
 
 Most of the stage 5 gate from `COUPLING.md` passes on Linux. The one miss is the flow through a wide crack,
 which reads above a band I had to guess. A thin-slit check against published theory, added to test the
@@ -38,7 +44,7 @@ solver itself, passes within 0.9%.
   on the crack wrongly: the seam strains 7 to 15 times more and the crack ends 2 to 5 mm wider. The cost is
   flow accuracy: just above 6 cells the grid passes about 8% more gas than the side thread's best estimate
   in steady flow (more in the ring test), falling to about 3% at 48 cells and 1.5% at 96. Details under
-  "Choosing the cutoff" below.
+  "Choosing the cutoff" below. That cost is now mostly removed by the fix (next section but one).
 - **Gate part 3 passes. No gas gets through a closed crack:** with the seam tied shut, the gas inside the
   ring changes by 1.8e-14 of its mass (band 1e-12).
 - **The wide crack still misses its band.** A crack 3 mm across at the bore (as deep as it is wide, faces
@@ -244,7 +250,83 @@ gap cells are opened at once (no floor clamps or blow-ups in any run).
 
 The fix that would get both right is the side thread's idea: open the gap on the grid early, so the gas
 pushes on the real crack faces, and hold the flow rate to the papers' value until the grid can be
-trusted. Not built.
+trusted. Built next, at your word; see the next section.
+
+## The fix: gap on the grid early, flow held to the papers' value (later on Dec 6)
+
+You said "Build the fix". What it does, in `Crack2D.swift` (`holdBegin`, `holdFinish`) and
+`Deform2D.swift` (two calls in the coupled step):
+- The switch from the orifice model to the open gap stays at 6 cells, so the solid sees the real crack
+  faces as before.
+- After the switch, each step works out the papers' flow for the crack as it stands (the same orifice
+  formula and sharp-slit coefficient as below 6 cells), measures what the grid actually moved out of the
+  vessel in that step, and moves the difference back (or forward) between gas at the inner and outer ends
+  of the crack. Mass and energy are moved exactly, so the books still close.
+- Fully held up to 24 cells across; from 24 to 48 the correction fades out evenly; from 48 the grid's own
+  flow is used.
+- `TEAR_VENT_HOLD=0` runs the code as it was before the fix, for comparison.
+
+Measured, and what is judgment:
+- **Measured:** the grid alone passes too much gas through this crack: 0.970, 0.941, 0.922 at 6, 12, 24
+  cells in the ring test, and 0.898, 0.885, 0.875, 0.854 at 6, 12, 24, 48 in steady flow (side thread,
+  PR 137), against about 0.83 to 0.85 from the papers. That is why the hold exists and why it ends near 48
+  cells, where steady flow is within about 3%.
+- **Judgment:** the exact numbers 24 and 48 and the straight-line fade between them. They are
+  `blendFromCells` and `holdCells` in `CrackSeam`.
+- **Judgment, changed after the first run (disclosed):** the hold takes the upstream state from the whole
+  vessel, not from the gas at the crack's inner end. See the `resolved-held` result.
+- **Not modelled:** where inside the crack the corrected gas would really be; it is added at the two ends.
+
+Tolerances, written before the first run (also in the task's working notes):
+- `resolved-held` (new): the `resolved-slit` case (crack 3 mm, 6 cells, ring held) with the hold on.
+  (a) What left the vessel over 0.15 to 0.35 ms equals the hold's target to 1e-9; (b) the vessel's
+  coefficient (as `resolved-slit` measures it) within 3% of the mean papers' coefficient the hold applied;
+  (c) gas mass and energy to 1e-12; (d) no bad cells, no limit hits.
+- `tear-vent`: the same five checks, plus the flow reported step by step around the switch and around 48
+  cells.
+- `resolved-slit` keeps measuring the grid on its own (hold off), so its result and its FAIL are unchanged.
+
+Results (Linux):
+- **`resolved-held`, first run: FAIL on (b).** The vessel's coefficient read 0.769 against 0.833 applied
+  (-7.7%). Cause: the hold took the upstream state from gas at the crack's inner end, which on the grid is
+  already speeding up into the crack, so its "ideal" flow was 7.7% below the vessel's. The papers define
+  their coefficient against the reservoir's state, so I changed the hold to use the whole vessel. The
+  tolerance was not changed. (a), (c) and (d) passed.
+- **`resolved-held`, second run: all pass.** (a) 3e-15; (b) 0.8335 against 0.8330 applied (+0.05%);
+  (c) mass 4.5e-14, energy 3.7e-15; (d) none. With the change, (b) compares the same vessel state on both
+  sides, so it now mainly checks that the hold delivers what it aims for. Over the run the grid alone would
+  have moved 12% more gas than the hold let through.
+- **`tear-vent` (cutoff 6), before and after the fix.** All five checks pass both ways.
+  - Solid, unchanged: seam strain 0.0502 both; crack at 0.275 ms 36.23 mm after, 36.26 mm before.
+  - Gas left inside at 0.275 ms: 0.2485 after, 0.2398 before.
+  - Orifice share before the switch: 4.23% both (nothing changed below 6 cells).
+  - Books: mass 4.3e-13, energy 9e-16; 806 held steps, no limit hits, no bad cells.
+- **The break at the switch** (effective coefficient: what left the vessel each step over the ideal choked
+  flow at the vessel's state, through the narrowest gap). It was not the expected 6 to 14% rise. Before
+  the fix, for a few steps after the gap opens the grid moves almost nothing (0.842 over the last 5
+  orifice steps, 0.052 over the first 5 on the grid), because the gas in the new gap starts at rest; then
+  it passes too much. After the fix: 0.842, then 0.848 (+0.6%).
+- **The same measure over bands of crack width**, after / before:
+  - 6 to 12 cells: 0.846 / 0.716 (the slow start above)
+  - 12 to 24: 0.848 / 0.920
+  - 24 to 36: 0.877 / 0.966 (fading out)
+  - 36 to 48: 0.937 / 1.019 (fading out)
+  - 48 to 72: 1.014 / 1.020 (grid in both)
+- **At 48 cells** both are smooth (+0.2%). The grid's own value there reads about 1.0 by this measure, not
+  the steady 0.854: by then the gap (24 mm) is wider than the bore (16 mm), so the ring has opened into a
+  C and the narrowest gap is no longer a slit. So the effective coefficient climbs from 0.85 to about 1.0
+  across the fade, smoothly rather than in one step. Above 72 cells the measure stops meaning anything
+  (it reads 2 to 2.7).
+
+The other cutoffs, after / before (crack at 0.275 ms, seam strain, gas left, change over 5 steps at the
+switch):
+- **2 cells:** 36.00 / 36.07 mm, 0.050 both, 0.2487 / 0.2396, +0.6% / -98%.
+- **6 cells:** 36.23 / 36.26 mm, 0.050 both, 0.2485 / 0.2398, +0.6% / -94%.
+- **12 cells:** 38.66 / 38.43 mm, 0.37 both, 0.2379 / 0.2200, +0.5% / -63%.
+- **24 cells:** 40.16 / 40.15 mm, 0.77 both, 0.2243 / 0.2230, +1.3% / -22%.
+- **48 cells:** identical (no held stretch), 41.4 mm, 0.77, 0.2319, -15%.
+The seam-strain problem at 12 cells and up comes from the stand-in wall before the switch, which the fix
+doesn't touch, so the cutoff stays at 6.
 
 ## What the papers say about the crack (read 2026-12-06)
 
@@ -321,6 +403,15 @@ What this adds up to (my reading, not tested):
    `results/run-linux-stage5.txt`. The 2- and 48-cell comparison runs used a build whose default cutoff was
    48 (the 2-cell one set by `TEAR_VENT_CUTOFF`); the code was otherwise the same.
 
+10. **The flow hold** (later on Dec 6, at your word "Build the fix"). New `holdCells` (48) and
+   `blendFromCells` (24) in `CrackSeam`; the orifice formula was moved into its own function, used by both
+   the orifice step and the hold (the orifice step's numbers are unchanged). One new test,
+   `resolved-held`, with tolerances written before its first run; its first run failed and the hold's
+   upstream state was changed from the crack's inner end to the whole vessel (see "The fix"). `resolved-slit`
+   turns the hold off so it keeps measuring the grid alone. `tear-vent` keeps its checks and gained a step
+   log, band averages and a `TEAR_VENT_HOLD=0` setting. Run without the hold, `tear-vent` gives exactly the
+   numbers of section 9. Section 10 of `results/run-linux-stage5.txt`.
+
 ## Limits (what this does not show)
 
 - The crack path is chosen in advance (one radial seam). Cracks that pick their own path, branch or start
@@ -335,8 +426,11 @@ What this adds up to (my reading, not tested):
   they are free.
 - While the crack is under the cutoff, the gas sees a closed stand-in wall across the gap, so the gas in
   the gap and its push on the crack faces are missing; that is why the cutoff stays at 6 cells.
-- Between 6 and about 48 cells the grid passes too much gas through the crack (about 8% falling to 3% in
-  steady flow, per the side thread).
+- Between 6 and about 48 cells the grid alone passes too much gas through the crack (about 8% falling to
+  3% in steady flow, per the side thread). The hold corrects the total each step, but the corrected gas is
+  moved between the two ends of the crack, not along it, and the gas inside the crack is still the grid's.
+- The fade from 24 to 48 cells is judgment. Across it the effective coefficient in the tearing ring rises
+  from 0.85 to about 1.0, because by then the ring has opened wider than its bore.
 - Open: the ring blowdown (`resolved-slit`) reads about 7% above the steady crack at the same cell size;
   only part of that is explained (side thread, PR 137).
 - The wide-crack coefficient is not grid-converged, and no paper gives its true value.
@@ -349,8 +443,8 @@ What this adds up to (my reading, not tested):
 - Options carried forward, none started:
   - Done later on Dec 6: the orifice model's coefficient from the papers (see above).
   - Done later on Dec 6: the papers' numbers up to a cutoff (6 cells), the grid above it.
-  - Open the gap on the grid early and hold the flow rate to the papers' value until the grid is trusted
-    (the side thread's idea). Gets both the solid and the flow right. Not started.
+  - Done later on Dec 6: open the gap on the grid early and hold the flow rate to the papers' value until
+    the grid is trusted (the side thread's idea). See "The fix".
   - Torn walls in the app: start from draft PR 136 (`PocketBoundary.swift`, its wall-side tracking and its
     proof tests), as you said on Dec 6, so there are not two versions of the same fix. Its open problem is a
     blind crack, with the ring opened but no checked outlet. This prototype's seam (closed, then orifice,

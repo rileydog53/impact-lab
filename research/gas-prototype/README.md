@@ -29,8 +29,9 @@ exact Riemann solver used as the reference answer.
     EB_UNSPLIT=1 swift run -c release GasProto eb-wedge  # stage 2 tests with the stage 3 unsplit update (diagnostic)
     swift run -c release GasProto <tri-ring | tri-limit>   # stage 4: triangle solid alone
     swift run -c release GasProto <def-still | def-ring | burst-solid | burst-gas>   # stage 4: deforming solid in the gas
-    swift run -c release GasProto <crack-sealed | orifice-cd | orifice-blow | orifice-blow-slit | orifice-wide | resolved-slit | tear-vent>   # stage 5: crack and venting
+    swift run -c release GasProto <crack-sealed | orifice-cd | orifice-blow | orifice-blow-slit | orifice-wide | resolved-slit | resolved-held | tear-vent>   # stage 5: crack and venting
     TEAR_VENT_CUTOFF=48 swift run -c release GasProto tear-vent   # stage 5: tear-vent with another orifice-to-grid cutoff (diagnostic)
+    TEAR_VENT_HOLD=0 swift run -c release GasProto tear-vent      # stage 5: tear-vent without the flow hold (the code before the fix)
     swift run -c release GasProto thin-slit   # stage 5: gas-only thin slit against published theory
     THIN_SLIT_HELD=1 swift run -c release GasProto thin-slit   # the first run's inlet (diagnostic)
     THIN_SLIT_B=24 THIN_SLIT_RATIO=0.3 swift run -c release GasProto thin-slit-one   # one slit case (diagnostic)
@@ -76,9 +77,9 @@ session); the code uses nothing Linux-specific except reading `/proc/cpuinfo` fo
   `burst-gas`).
 - `Sources/GasProto/Crack2D.swift`: stage 5 crack seam (tied, then released at a strain limit) and the gas
   through it: closed, orifice formula while narrow (papers' sharp-slit coefficient by default), then flow
-  on the grid.
+  on the grid, with that flow held to the papers' value until the crack is 24 to 48 cells across.
 - `Sources/GasProto/CrackTests.swift`: the stage 5 tests (`crack-sealed`, `orifice-cd`, `orifice-blow`,
-  `orifice-blow-slit`, `orifice-wide`, `resolved-slit`, `tear-vent`).
+  `orifice-blow-slit`, `orifice-wide`, `resolved-slit`, `resolved-held`, `tear-vent`).
 - `Sources/GasProto/SlitTests.swift`: gas-only thin slit against Kosolapov and Sivoborod (1984)
   (`thin-slit`, `thin-slit-one`).
 

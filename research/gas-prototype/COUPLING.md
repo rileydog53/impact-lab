@@ -294,7 +294,9 @@ Each stage stays in this prototype folder until its gate passes. Nothing goes in
    call; the width was judgment, chosen because a wider cutoff bends the crack wrongly). The wide crack on
    the grid reads high and comes down with finer cells toward about 0.83 (side thread, draft PR 137);
    recorded, with the ring test's extra 7% left open. Torn walls in the app (stage 6) start from draft
-   PR 136, not a second copy.
+   PR 136, not a second copy. Later on Dec 6, at your word ("Build the fix"): once the gap opens on the
+   grid, the flow through it is held to the papers' value until 24 cells across and blended to the grid's
+   own flow by 48, which removes the step at the switch (see `STAGE5.md`, "The fix").
    - A crack opens, first by the orifice model, then by resolved flow.
    - Gate: the outflow through the crack matches the choked-flow formula, and no gas gets through closed
      walls (mass check).

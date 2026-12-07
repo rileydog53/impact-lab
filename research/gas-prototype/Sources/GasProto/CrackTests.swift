@@ -269,12 +269,18 @@ func testOrificeCd() {
     verdict("orifice-cd", rises == 0 && lo >= 0.61 && hi <= 0.85, "never rises with r, stays within 0.61 to 0.85")
 }
 
-func resolvedSlit(h: Double, verbose: Bool) -> (cd: Double, dm: Double, broken: Bool) {
+struct SlitRun { let cd: Double; let dm: Double; let de: Double; let broken: Bool; let seam: CrackSeam
+    let lost: Double; let target: Double; let cdApplied: Double }
+
+func resolvedSlit(h: Double, verbose: Bool, hold: Bool = false) -> SlitRun {
     let cc = CrackCase()
     let (solid, seam) = cc.build(CrackCase.steel)
     let gap = 2 * asin(3e-3 / (2 * cc.ri))
     cc.openHeld(solid, seam, gap: gap)
     seam.mode = .resolved
+    // The grid's own flow unless the hold is asked for (resolved-held).
+    seam.holdCells = hold ? 48 : 0
+    if hold { seam.flowLog = [] }
     solid.loops = [seam.openLoop]
     let g = cc.box(h: h)
     let cp = DeformCoupler(gas: g, solid: solid)
@@ -297,28 +303,57 @@ func resolvedSlit(h: Double, verbose: Bool) -> (cd: Double, dm: Double, broken: 
     while g.time < ta && !cp.broken { cp.step(maxDt: ta - g.time) }
     mA = cp.regionMass(seam).inside
     prev = (g.time, idealRate())
+    let targetA = seam.holdTarget
+    var cdTime = 0.0, tSum = 0.0
     while g.time < tb && !cp.broken {
-        cp.step(maxDt: tb - g.time)
+        let dt = cp.step(maxDt: tb - g.time)
+        if hold, let rec = seam.flowLog?.last, rec.ideal != 0 { cdTime += dt * (rec.net / rec.ideal); tSum += dt }
         let r = idealRate()
         ideal += 0.5 * (prev!.mdot + r) * (g.time - prev!.t)
         prev = (g.time, r)
     }
     let mB = cp.regionMass(seam).inside
     let cd = (mA - mB) / ideal
-    let dm = abs(g.totals().mass - t0.mass) / t0.mass
+    let t1 = g.totals()
+    let dm = abs(t1.mass - t0.mass) / t0.mass
+    let de = abs(t1.energy - t0.energy) / t0.energy
+    let target = seam.holdTarget - targetA
     if verbose {
         let s = cp.insideState(seam)
         print("  cell \(fmt(h * 1e3, 3)) mm: grid \(g.nx) x \(g.ny), crack \(fmt(w * 1e3, 4)) mm at the bore (\(fmt(w / h, 3)) cells), \(g.steps) gas steps")
         print("    vessel pressure at 0.35 ms \(fmtE(s.p)) Pa; mass left the vessel \(fmtE(mA - mB)) kg/m against ideal \(fmtE(ideal)); discharge coefficient \(fmt(cd, 4))")
         print("    total mass change \(fmtE(dm)); slope fallbacks \(g.slopeFallbacks), floor clamps \(g.floorClamps), cells uncovered \(cp.uncovered)")
     }
-    return (cd, dm, cp.broken)
+    return SlitRun(cd: cd, dm: dm, de: de, broken: cp.broken, seam: seam, lost: mA - mB, target: target,
+                   cdApplied: tSum > 0 ? cdTime / tSum : .nan)
+}
+
+// resolved-held (tolerances written before the first run): the resolved-slit case (3 mm crack, 0.5 mm
+// cells, so 6 cells across) with the hold on. (a) What left the vessel over 0.15 to 0.35 ms equals the
+// hold's target summed over those steps to 1e-9 relative; (b) the resolved-slit coefficient (vessel's
+// loss against the ideal choked formula at the vessel's mean state) within 3% of the time-weighted mean
+// papers' coefficient the hold applied; (c) gas mass and energy kept to 1e-12; (d) no bad cells and no
+// limit hits.
+func testResolvedHeld() {
+    print("== resolved-held: crack open on the grid, flow held to the papers' coefficient ==")
+    let r = resolvedSlit(h: 0.5e-3, verbose: true, hold: true)
+    let s = r.seam
+    let rel = abs(r.lost - r.target) / abs(r.target)
+    print("    hold steps \(s.holdSteps), limit hits \(s.holdLimitHits), bad cells \(s.holdBad); grid alone moved \(fmtE(s.holdGrid)) kg/m in all, target \(fmtE(s.holdTarget)), net \(fmtE(s.holdNet))")
+    print("    0.15 to 0.35 ms: vessel lost \(fmtE(r.lost)) kg/m, target \(fmtE(r.target)) (difference \(fmtE(rel))); coefficient \(fmt(r.cd, 4)) against papers' mean applied \(fmt(r.cdApplied, 4)) (\(fmt(100 * (r.cd / r.cdApplied - 1), 3))%)")
+    print("    gas mass change \(fmtE(r.dm)), energy change \(fmtE(r.de))")
+    verdict("resolved-held", !r.broken, "ran without blowing up")
+    verdict("resolved-held", rel < 1e-9, "vessel loss equals the held target to 1e-9")
+    verdict("resolved-held", abs(r.cd / r.cdApplied - 1) < 0.03, "coefficient within 3% of the papers' value applied")
+    verdict("resolved-held", r.dm < 1e-12 && r.de < 1e-12, "gas mass and energy kept to 1e-12")
+    verdict("resolved-held", s.holdBad == 0 && s.holdLimitHits == 0, "no bad cells and no limit hits")
 }
 
 func testResolvedSlit() {
     print("== resolved-slit: gas through a crack wide enough for the grid ==")
     let a = resolvedSlit(h: 0.5e-3, verbose: true)
     let b = resolvedSlit(h: 0.25e-3, verbose: true)
+    _ = a.seam
     print("  finer grid changes the discharge coefficient by \(fmt(100 * (b.cd / a.cd - 1), 3))% (reported, not gated)")
     verdict("resolved-slit", !a.broken, "ran without blowing up")
     verdict("resolved-slit", a.cd >= 0.75 && a.cd <= 0.95, "discharge coefficient within 0.75 to 0.95")
@@ -333,7 +368,10 @@ func testTearVent() {
     seam.releaseStrain = 0.05
     // Diagnostic (added while choosing the cutoff): TEAR_VENT_CUTOFF sets the cutoff in cells for a comparison run.
     if let c = Double(ProcessInfo.processInfo.environment["TEAR_VENT_CUTOFF"] ?? "") { seam.openCells = c }
-    print("  orifice-to-grid cutoff \(fmt(seam.openCells, 3)) cells")
+    // TEAR_VENT_HOLD=0 turns the hold off (the code before the fix), for the before-and-after comparison.
+    if ProcessInfo.processInfo.environment["TEAR_VENT_HOLD"] == "0" { seam.holdCells = 0 }
+    seam.flowLog = []
+    print("  orifice-to-grid cutoff \(fmt(seam.openCells, 3)) cells; flow held to the papers' coefficient below \(fmt(seam.holdCells, 3)) cells (blend from \(fmt(seam.blendFromCells, 3)))")
     let g = cc.box(h: 0.5e-3)
     let cp = DeformCoupler(gas: g, solid: solid)
     cp.seam = seam
@@ -360,6 +398,8 @@ func testTearVent() {
     let books = (t1.energy - t0.energy + cp.workOnSolid) / t0.energy
     print("  released at \(seam.releaseTime.map { fmtE($0) } ?? "never") s, resolved at \(seam.resolveTime.map { fmtE($0) } ?? "never") s; orifice carried \(fmtE(orificeAtSwitch)) kg/m (\(fmt(100 * orificeAtSwitch / m0, 3))% of the gas) before the switch")
     print("  orifice steps: choked \(seam.chokedSteps), subsonic \(seam.subsonicSteps), limit hits \(seam.limitHits), bad cells \(seam.badCells)")
+    print("  hold steps \(seam.holdSteps), limit hits \(seam.holdLimitHits), bad cells \(seam.holdBad); on the grid the grid alone moved \(fmtE(seam.holdGrid)) kg/m, net after the hold \(fmtE(seam.holdNet))")
+    reportJump(seam.flowLog ?? [])
     print("  \(g.steps) gas steps, \(cp.solidSubsteps) solid steps; cells swallowed \(cp.vanished), uncovered \(cp.uncovered); largest node move \(fmt(cp.maxMove, 3)) cell")
     print("  gas mass change \(fmtE(dm)); books \(fmtE(books)) of the gas energy; work on solid \(fmtE(cp.workOnSolid)) J/m (solid side \(fmtE(solid.externalWork)))")
     print("  guards: slope fallbacks \(g.slopeFallbacks), floor clamps \(g.floorClamps), node-mark mismatches \(cp.geomMismatch)")
@@ -377,4 +417,34 @@ func testResolvedSlitOne() {
     print("== resolved-slit-one: the wide crack at cell \(fmt(h * 1e3, 4)) mm (diagnostic, reported only) ==")
     let r = resolvedSlit(h: h, verbose: true)
     print("  discharge coefficient \(fmt(r.cd, 4)); gas mass change \(fmtE(r.dm)); blew up \(r.broken)")
+}
+
+/// Flow through the crack per step as an effective coefficient (what left / coefficient-1 formula), around
+/// the switch to the grid and around 48 cells across. Mean of 5 steps each side.
+func reportJump(_ log: [FlowRecord]) {
+    func eff(_ r: FlowRecord) -> Double { r.ideal != 0 ? r.net / r.ideal : .nan }
+    func gridEff(_ r: FlowRecord) -> Double { r.ideal != 0 && r.resolved ? r.grid / r.ideal : .nan }
+    func mean(_ xs: [Double]) -> Double { xs.isEmpty ? .nan : xs.reduce(0, +) / Double(xs.count) }
+    func show(_ name: String, at i: Int) {
+        let lo = max(0, i - 5), hi = min(log.count, i + 5)
+        let before = (lo..<i).map { eff(log[$0]) }, after = (i..<hi).map { eff(log[$0]) }
+        let line = (lo..<hi).map { j in "\(fmt(log[j].cells, 3))c \(log[j].resolved ? "grid" : "orif") \(fmt(eff(log[j]), 4))" + (log[j].resolved ? " (grid alone \(fmt(gridEff(log[j]), 4)))" : "") }
+        print("  \(name): 5 steps before \(fmt(mean(before), 4)), 5 after \(fmt(mean(after), 4)), jump \(fmt(100 * (mean(after) / mean(before) - 1), 3))%")
+        for l in line { print("    \(l)") }
+    }
+    // Whole-band averages (mass-weighted: sum of what left / sum of the coefficient-1 formula).
+    let edges: [Double] = [0, 6, 12, 24, 36, 48, 72, 1e9]
+    for i in 0..<(edges.count - 1) {
+        let band = log.filter { $0.cells >= edges[i] && $0.cells < edges[i + 1] }
+        if band.isEmpty { continue }
+        let id = band.reduce(0.0) { $0 + $1.ideal }, net = band.reduce(0.0) { $0 + $1.net }
+        let gr = band.filter { $0.resolved }
+        let gid = gr.reduce(0.0) { $0 + $1.ideal }, gg = gr.reduce(0.0) { $0 + $1.grid }
+        let hi = edges[i + 1] > 1e8 ? "up" : fmt(edges[i + 1], 3)
+        print("  \(fmt(edges[i], 3)) to \(hi) cells: \(band.count) steps, effective coefficient \(fmt(net / id, 4))" + (gr.isEmpty ? "" : ", grid alone \(fmt(gg / gid, 4))"))
+    }
+    guard let sw = log.firstIndex(where: { $0.resolved }) else { print("  no switch to the grid"); return }
+    show("switch to the grid", at: sw)
+    if let i48 = log.firstIndex(where: { $0.resolved && $0.cells >= 48 }) { show("48 cells across", at: i48) }
+    else { print("  crack never reached 48 cells") }
 }

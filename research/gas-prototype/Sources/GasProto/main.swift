@@ -1,7 +1,7 @@
 import Foundation
 
 // GasProto: standalone 2D compressible gas solver prototype (research only).
-// Usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | eb-box | eb-wedge | eb-slide | eb-piston | eb-lid | eb-push | tri-ring | tri-limit | def-still | def-ring | burst-solid | burst-gas | crack-sealed | orifice-cd | orifice-blow | orifice-blow-slit | orifice-wide | resolved-slit | thin-slit | tear-vent | all>
+// Usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | eb-box | eb-wedge | eb-slide | eb-piston | eb-lid | eb-push | tri-ring | tri-limit | def-still | def-ring | burst-solid | burst-gas | crack-sealed | orifice-cd | orifice-blow | orifice-blow-slit | orifice-wide | resolved-slit | resolved-held | thin-slit | tear-vent | all>
 // All tests are dimensionless (gamma = 1.4) except the cavity estimate in `timing`, which is SI.
 // Every test prints mass, momentum and energy totals at start and end, the positivity-guard
 // counters, its numbers, and PASS or FAIL against a tolerance stated before the run.
@@ -402,14 +402,14 @@ let tests: [String: () -> Void] = [
     "eb-box": testEBBox, "eb-wedge": testEBWedge, "eb-piston": testEBPiston, "eb-lid": testEBLid, "eb-slide": testEBSlide, "eb-push": testEBPush,
     "tri-ring": testTriRing, "tri-limit": testTriLimit, "def-still": testDefStill, "def-ring": testDefRing,
     "burst-solid": testBurstSolid, "burst-gas": testBurstGas,
-    "crack-sealed": testCrackSealed, "orifice-blow": testOrificeBlow, "orifice-blow-slit": testOrificeBlowSlit, "orifice-wide": testOrificeWide, "orifice-cd": testOrificeCd, "resolved-slit": testResolvedSlit, "tear-vent": testTearVent, "thin-slit": testThinSlit, "thin-slit-one": testThinSlitOne, "resolved-slit-one": testResolvedSlitOne,
+    "crack-sealed": testCrackSealed, "orifice-blow": testOrificeBlow, "orifice-blow-slit": testOrificeBlowSlit, "orifice-wide": testOrificeWide, "orifice-cd": testOrificeCd, "resolved-slit": testResolvedSlit, "resolved-held": testResolvedHeld, "tear-vent": testTearVent, "thin-slit": testThinSlit, "thin-slit-one": testThinSlitOne, "resolved-slit-one": testResolvedSlitOne,
 ]
 if which == "all" {
-    for name in ["sod1d", "sod2d", "box", "reflect", "stress", "timing", "couple-spring", "couple-light", "couple-bar", "eb-box", "eb-wedge", "eb-slide", "eb-piston", "eb-lid", "eb-push", "tri-ring", "tri-limit", "def-still", "def-ring", "burst-solid", "burst-gas", "crack-sealed", "orifice-cd", "orifice-blow", "orifice-blow-slit", "orifice-wide", "resolved-slit", "thin-slit", "tear-vent"] { tests[name]!() }
+    for name in ["sod1d", "sod2d", "box", "reflect", "stress", "timing", "couple-spring", "couple-light", "couple-bar", "eb-box", "eb-wedge", "eb-slide", "eb-piston", "eb-lid", "eb-push", "tri-ring", "tri-limit", "def-still", "def-ring", "burst-solid", "burst-gas", "crack-sealed", "orifice-cd", "orifice-blow", "orifice-blow-slit", "orifice-wide", "resolved-slit", "resolved-held", "thin-slit", "tear-vent"] { tests[name]!() }
 } else if let t = tests[which] {
     t()
 } else {
-    print("usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | eb-box | eb-wedge | eb-slide | eb-piston | eb-lid | eb-push | tri-ring | tri-limit | def-still | def-ring | burst-solid | burst-gas | crack-sealed | orifice-cd | orifice-blow | orifice-blow-slit | orifice-wide | resolved-slit | thin-slit | tear-vent | all>")
+    print("usage: GasProto <sod1d | sod2d | box | reflect | timing | stress | couple-spring | couple-light | couple-bar | eb-box | eb-wedge | eb-slide | eb-piston | eb-lid | eb-push | tri-ring | tri-limit | def-still | def-ring | burst-solid | burst-gas | crack-sealed | orifice-cd | orifice-blow | orifice-blow-slit | orifice-wide | resolved-slit | resolved-held | thin-slit | tear-vent | all>")
     exit(2)
 }
 print("")

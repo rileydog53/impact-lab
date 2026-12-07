@@ -307,9 +307,12 @@ final class DeformCoupler {
                 maxMove = max(maxMove, hypot(x1[i] - x0[i], y1[i] - y0[i]) / h)
             } }
         }
+        var hold: HoldStart?
+        if let s = seam, s.mode == .resolved { hold = holdBegin(s, dt) }
         gas.step(dt)
         gas.beforeFinish = nil
         if solid.broken { broken = true; return dt }
+        if let s = seam, let hs = hold { holdFinish(s, hs) }
         remap()
         if let s = seam, s.mode == .orifice { orificeStep(s, dt) }
         if gas.hasNaN() { broken = true }
