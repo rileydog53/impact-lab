@@ -60,6 +60,20 @@ struct CreditsView: View {
 /// Help menu and About item.
 struct ImpactLabCommands: Commands {
     @Environment(\.openWindow) private var openWindow
+    @FocusedValue(\.assemblyExperiment) private var experiment
+    @FocusedValue(\.showAddByNumbers) private var showAddByNumbers
+
+    private var canEdit: Bool { experiment?.canEdit == true }
+    private var canTransform: Bool { canEdit && !(experiment?.selectedParts.isEmpty ?? true) }
+    private var nudgeStep: Double {
+        let step = experiment?.gridStep ?? 0
+        return step > 0 ? step : 0.001
+    }
+
+    private func nudge(_ dx: Double, _ dy: Double) {
+        let step = nudgeStep
+        experiment?.nudgeSelection(by: SIMD2<Double>(dx * step, dy * step))
+    }
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -67,6 +81,45 @@ struct ImpactLabCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("Credits and Licences") { openWindow(id: "credits") }
+        }
+        CommandMenu("Build") {
+            Button("Nudge Left") { nudge(-1, 0) }
+                .keyboardShortcut(.leftArrow, modifiers: .option)
+                .disabled(!canTransform)
+            Button("Nudge Right") { nudge(1, 0) }
+                .keyboardShortcut(.rightArrow, modifiers: .option)
+                .disabled(!canTransform)
+            Button("Nudge Up") { nudge(0, 1) }
+                .keyboardShortcut(.upArrow, modifiers: .option)
+                .disabled(!canTransform)
+            Button("Nudge Down") { nudge(0, -1) }
+                .keyboardShortcut(.downArrow, modifiers: .option)
+                .disabled(!canTransform)
+            Divider()
+            Button("Nudge Left 10×") { nudge(-10, 0) }
+                .keyboardShortcut(.leftArrow, modifiers: [.option, .shift])
+                .disabled(!canTransform)
+            Button("Nudge Right 10×") { nudge(10, 0) }
+                .keyboardShortcut(.rightArrow, modifiers: [.option, .shift])
+                .disabled(!canTransform)
+            Button("Nudge Up 10×") { nudge(0, 10) }
+                .keyboardShortcut(.upArrow, modifiers: [.option, .shift])
+                .disabled(!canTransform)
+            Button("Nudge Down 10×") { nudge(0, -10) }
+                .keyboardShortcut(.downArrow, modifiers: [.option, .shift])
+                .disabled(!canTransform)
+            Divider()
+            Button("Rotate 90°") { experiment?.rotateSelection(degrees: 90) }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(!canTransform)
+            Button("Flip Left-Right") { experiment?.flipSelection(horizontal: true) }
+                .disabled(!canTransform)
+            Button("Flip Up-Down") { experiment?.flipSelection(horizontal: false) }
+                .disabled(!canTransform)
+            Divider()
+            Button("Add Body by Numbers…") { showAddByNumbers?.wrappedValue = true }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!canEdit)
         }
     }
 }
