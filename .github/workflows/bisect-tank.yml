@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rev: ['e44ff7b', 'f95ad67', 'f1f7346', 'fa38f11', 'a50072b', '706e6c0', '4fbc8d1', 'f4d3003', '0fea141', 'f6cf98c', 'caa5710', '16273e9', '15fb22b']
+        rev: ['d13d999', 'ffa1d6c', 'b9efbc3']
     steps:
       - name: Install git and perl
         run: apt-get update -qq && apt-get install -y -qq git perl coreutils
@@ -25,5 +25,5 @@ jobs:
           cd /tmp/tree
           [ -f Sources/ImpactCheck/GasDefaultTrace.swift ] && printf 'func gasDefaultTrace() throws { fatalError("needs CryptoKit") }\n' > Sources/ImpactCheck/GasDefaultTrace.swift
           swift build -c release --product ImpactCheck > /tmp/build.txt 2>&1 || { grep -E 'error' /tmp/build.txt | head -20; exit 1; }
-          timeout 3000 stdbuf -oL .build/release/ImpactCheck --tearing-mesh-trend tank sizes=1.0 2>&1 | tee /tmp/out.txt || true
+          timeout 3000 stdbuf -oL .build/release/ImpactCheck --tearing-mesh-trend tank 2>&1 | tee /tmp/out.txt || true
           echo "== rev ${{ matrix.rev }} =="; tail -30 /tmp/out.txt
