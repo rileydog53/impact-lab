@@ -961,10 +961,11 @@ struct AssemblyLab: View {
                         }
                     }
                     if let pocket = s.gasPocketReadings.first, pocket.isFlowModel {
+                        let channelsOn = experiment.scene.parts[pocket.part].gasPocket?.flow?.crackChannels == true
                         GridRow {
                             metric("Gas model", "Flowing gas (experimental)")
                                 .help(GasFlow.limitations)
-                            metric("Note", ([GasFlow.limitations] + pocket.flowNotes).joined(separator: " "))
+                            metric("Note", ([GasFlow.limitations] + (channelsOn ? [GasFlow.crackChannelLimitations] : []) + pocket.flowNotes).joined(separator: " "))
                         }
                     }
                     if let pocket = s.gasPocketReadings.first(where: { $0.breachTime != nil }), let breach = pocket.breachTime {

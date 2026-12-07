@@ -2,7 +2,7 @@ import Foundation
 import ImpactPhysics
 import simd
 
-/// `--averaged-cracking [example=block|can|tank|plate] [mesh=2.8,2,1.4] [gas=uniform,flow] [rule=face,averaged] [until=80] [lc=1] [spacing=1] [every=10] [timeout=s]`:
+/// `--averaged-cracking [example=block|can|tank|plate] [mesh=2.8,2,1.4] [gas=uniform,flow,channels] [mu=µPa s] [rule=face,averaged] [until=80] [lc=1] [spacing=1] [every=10] [timeout=s]`:
 /// does the piece count stop following the mesh when cracks open on stress averaged over a fixed distance
 /// (`AveragedCracking`, Giry, Dufour and Mazars 2011) instead of the stress at each face alone?
 ///
@@ -28,13 +28,19 @@ func averagedCrackingCheck(arguments: [String]) throws {
     let timeout = value("timeout", 7200)
     AveragedCracking.lengthFactor = value("lc", 1)
     AveragedCracking.spacing = value("spacing", 1)
+    setvbuf(stdout, nil, _IOLBF, 0)
     print("Averaged-stress cracking check: \(example.rawValue), meshes \(meshes) mm, gas \(gases), rules \(rules), to \(1e6 * until) µs")
     for mesh in meshes {
         for gas in gases {
             for rule in rules {
                 var scene = try example.scene()
                 scene.parts[0].outline!.meshSize = 1e-3 * mesh
-                if gas == "flow", scene.parts[0].gasPocket != nil { scene.parts[0].gasPocket!.flow = GasFlow() }
+                if gas == "flow" || gas == "channels", scene.parts[0].gasPocket != nil {
+                    var flow = GasFlow()
+                    // "channels": flowing gas with gas in thin cracks (CrackChannel); `mu` fixes its viscosity (bracket runs).
+                    if gas == "channels" { flow.crackChannels = true; flow.crackViscosity = list("mu", []).first.flatMap(Double.init).map { 1e-6 * $0 } }
+                    scene.parts[0].gasPocket!.flow = flow
+                }
                 scene.averagedCracking = rule == "averaged" ? true : nil
                 scene.duration = max(scene.duration, until)
                 let clock = Date()
@@ -71,6 +77,7 @@ func averagedCrackingCheck(arguments: [String]) throws {
                 if s.time < next - every + 1e-12 { line() }
                 if let breach = s.gasPocketReadings.first?.breachTime { print(String(format: "  wall torn at %.1f µs", 1e6 * breach)) }
                 if let stopped { print("  " + stopped) }
+                if gas != "uniform", let d = s.gasFlowDiagnostics(0) { print("  " + d) }
                 print(String(format: "RESULT %@ pieces %d time %.1f s", label, s.materialPieces(0).count, Date().timeIntervalSince(clock)))
             }
         }

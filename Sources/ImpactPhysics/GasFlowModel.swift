@@ -14,22 +14,33 @@ public struct GasFlow: Codable, Equatable, Sendable {
     public var maxCells = 160_000
     /// Space of outside air around the body, as a share of the body's size (each side).
     public var margin = 0.5
+    /// EXPERIMENTAL, off by default (nil): gas seeps into cracks too thin for the grid and pushes their faces apart
+    /// (`CrackChannel`). Off, thin cracks pass gas only from mouth to mouth by the orifice formula, as before.
+    public var crackChannels: Bool?
+    /// Gas viscosity inside thin cracks (Pa s), for bracket runs. nil: nitrogen's, by temperature (`CrackChannel.viscosity`).
+    public var crackViscosity: Double?
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case cellSize, maxCells, margin }
+    private enum CodingKeys: String, CodingKey { case cellSize, maxCells, margin, crackChannels, crackViscosity }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         cellSize = try c.decodeIfPresent(Double.self, forKey: .cellSize)
         maxCells = try c.decodeIfPresent(Int.self, forKey: .maxCells) ?? maxCells
         margin = try c.decodeIfPresent(Double.self, forKey: .margin) ?? margin
+        crackChannels = try c.decodeIfPresent(Bool.self, forKey: .crackChannels)
+        crackViscosity = try c.decodeIfPresent(Double.self, forKey: .crackViscosity)
     }
+
+    /// Plain-words note shown with the gas-in-thin-cracks switch when it is on.
+    public static let crackChannelLimitations = "Gas in thin cracks is experimental. Cracks too thin for the gas grid get their own one-line gas: it seeps in by a published thin-gap flow rule, held back by the gas's stickiness (nitrogen's, a stand-in for the burnt gas, whose mix is not sourced), its front never outruns the gas's own expansion speed, and it pushes the crack faces apart. Its books are checked and a straight slot matches the rule by hand; nothing is checked against experiments. Gas enters only fully broken faces, and none below 0.1 µm (a guess). The dry part of a crack ahead of the gas feels no pressure at all, where real gas would leave near-vacuum."
 
     /// Plain-words limits, shown in the app whenever the model is on.
     public static let limitations = "Flowing gas is experimental. Its energy books are checked, and the steel pipe and aluminium can run through bursting; the waves and jets look plausible but are not checked against experiments. Pocket gas and outside air are treated as one kind of gas, no heat passes between gas and wall, and the gas sees only its own body. Cracks pass gas by a published thin-slit rule until they are six grid cells wide; after that the grid carries the gas, held to the same rule up to 24 cells and fading to the grid's own flow by 48. Gas that leaves the grid around the body counts as vented. The crack-width escape and gas-on-cracks settings do nothing while this is on."
 
     var isValid: Bool {
         (cellSize.map { (1e-6...1).contains($0) } ?? true) && (1_000...2_000_000).contains(maxCells) && (0.05...5).contains(margin)
+            && (crackViscosity.map { (1e-6...1e-3).contains($0) } ?? true)
     }
 
     /// Discharge coefficient of a crack gap as a function of outside / upstream stagnation pressure, for a plane slot.
@@ -111,6 +122,33 @@ struct GasFlowState: Sendable {
     private var unbridged: Set<SIMD2<Int>> = []
     private var orifices: [Orifice] = []
     private var held: [HeldCrack] = []
+
+    // Gas in thin cracks (`GasFlow.crackChannels`, off by default): the gas in each fully broken bridged face, kept by
+    // the face's element-corner key, and this outline's cracks as lines of faces.
+    private let channelsOn: Bool
+    private var channelGas: [SIMD2<Int>: CrackChannel.Face] = [:]
+    private var channelMid: [SIMD2<Int>: Point] = [:]
+    private var channelLines: [ChannelLine] = []
+    private var channelHeld: [ChannelHold] = []
+    struct ChannelLine: Sendable {
+        var keys: [SIMD2<Int>]
+        var links: [CrackChannel.Link]
+        var mouths: [(mid: Point, normal: Point, face: Int, width: Double)]
+        /// Each face's nodes: left side a, b and right side a, b (current mesh).
+        var nodes: [(Int, Int, Int, Int)]
+    }
+    private var channelLive: Set<SIMD2<Int>> = []
+    /// A crack face's gas force held over a gas step: its nodes, the opening direction (left side to right side), the
+    /// full pressure and the wetted length.
+    struct ChannelHold: Sendable {
+        let key: SIMD2<Int>
+        let left: (Int, Int), right: (Int, Int)
+        let dir: Point
+        let pressure: Double
+        let length: Double
+    }
+    var channelSubsteps = 0, channelHalvings = 0
+    var channelMassIn = 0.0, channelMassOut = 0.0, channelClamp = 0.0, channelHandedBack = 0.0, channelLost = 0.0
 
     // Gas step in progress ("macro" step over several solid steps).
     private var x0: [Point] = []
@@ -206,6 +244,7 @@ struct GasFlowState: Sendable {
             throw AssemblyError.gasFlow("Gas pocket", "its wall is not a simple closed outline (\(error))")
         }
         self.flow = flow
+        channelsOn = flow.crackChannels == true
         outside = settings.outsidePressure
         gamma = settings.gamma
         gasR = GasPocket.gasConstant / settings.molarMass
@@ -405,6 +444,7 @@ struct GasFlowState: Sendable {
                                         mouths: m.map { ($0.mid, $0.normal, local[$0.face]!) }))
             }
         }
+        if channelsOn { buildChannels(position: position, faces: bridgeSeams, openings: openings, intact: intact, edges: edges, bridgeEdges: bridgeEdges) }
         // Cracks the grid carries, by chain (faces sharing nodes), at their narrowest face, for the flow hold.
         held = []
         if !open.isEmpty {
@@ -484,6 +524,7 @@ struct GasFlowState: Sendable {
             grid.rho[k] = airRho; grid.mx[k] = 0; grid.my[k] = 0; grid.en[k] = e; grid.tr[k] = 0
             vacuumCells += 1
         }
+        if channelsOn { handBackChannelGas() }
     }
 
     /// Connected gas regions (cells joined by open faces). Region id per cell, -1 for covered cells.
@@ -556,6 +597,8 @@ struct GasFlowState: Sendable {
             force[p.a, default: .zero] += (1 - p.tMid) * f
             force[p.b, default: .zero] += p.tMid * f
         }
+        channelHeld = []
+        if channelsOn { holdChannelForces(position: position, force: &force) }
         heldNodes = force.keys.sorted()
         heldForce = heldNodes.map { force[$0]! }
         x0 = position
@@ -632,7 +675,24 @@ struct GasFlowState: Sendable {
         substeps += count
         gasSteps += 1
         for (q, p) in pieces.enumerated() where !pieceSealed[q] { swept += p.len * simd_dot(p.normal, disp[q]) }
-        flowThroughCracks(T)
+        if channelsOn {
+            // Crack gas loses the work its held force did on the faces (full pressure; the outside air's share goes to
+            // `swept`, as for the grid's wall pieces).
+            for c in channelHeld {
+                let ra: Point = at(c.right.0) - x0[c.right.0], rb: Point = at(c.right.1) - x0[c.right.1]
+                let la: Point = at(c.left.0) - x0[c.left.0], lb: Point = at(c.left.1) - x0[c.left.1]
+                let d: Point = 0.5 * (ra + rb) - 0.5 * (la + lb)
+                let dv = c.length * simd_dot(c.dir, d)
+                guard var gas = channelGas[c.key] else { continue }
+                gas.energy -= c.pressure * dv
+                if gas.energy < 0 { channelClamp -= gas.energy; lostEnergy += gas.energy; gas.energy = 0 }
+                channelGas[c.key] = gas
+                swept += dv
+            }
+            flowThroughChannels(T)
+        } else {
+            flowThroughCracks(T)
+        }
         addRelease(time: startTime, dt: T)
         // New outline (a crack split changes the mesh and its numbering).
         if meshVersion != boundaryVersion {
@@ -644,7 +704,7 @@ struct GasFlowState: Sendable {
         if breachTime == nil { checkBreach(time: time + dt) }
         if wallTornTime == nil, !PocketBoundary.ringCloses(walls.currentSides(mesh), position: position) { wallTornTime = time + dt }
         // Lost cells and what left the grid are already out of the grid's energy; they are booked as vented.
-        storedEnergy = grid.totals().energy + outside * swept - ledgerOffset
+        storedEnergy = grid.totals().energy + outside * swept - ledgerOffset + channelEnergy
         // Wall speed over the step just finished.
         var velocity = [Point](repeating: .zero, count: position.count)
         if let sources {
@@ -924,6 +984,196 @@ struct GasFlowState: Sendable {
         }
     }
 
+    // MARK: Gas in thin cracks (`GasFlow.crackChannels`, off by default)
+
+    /// Crack gas energy (J/m), part of the stored energy.
+    var channelEnergy: Double { channelGas.values.reduce(0) { $0 + $1.energy } }
+
+    /// Lines of fully broken bridged faces (faces sharing a node are neighbours), their mouths, and the gas kept for each
+    /// face. A face that is no longer one of them hands its gas back to the grid after the rebuild.
+    private mutating func buildChannels(position: [Point], faces: [OpenCrackFace], openings: [Double], intact: Set<Int>,
+                                        edges: [Edge], bridgeEdges: [SIMD2<Int>: Int]) {
+        channelLines = []
+        channelLive = []
+        let leaking = faces.indices.filter { !intact.contains($0) }
+        guard !leaking.isEmpty else { return }
+        var parent: [Int: Int] = [:]
+        func root(_ x: Int) -> Int {
+            if parent[x] == nil { parent[x] = x }
+            var r = x
+            while let p = parent[r], p != r { r = p }
+            return r
+        }
+        var byNode: [Int: [Int]] = [:]
+        for k in leaking {
+            let f = faces[k]
+            let r = root(f.left.a)
+            for v in [f.left.b, f.right.a, f.right.b] { let s = root(v); if s != r { parent[s] = r } }
+            for v in Set([f.left.a, f.left.b, f.right.a, f.right.b]) { byNode[v, default: []].append(k) }
+        }
+        var groups: [Int: [Int]] = [:]
+        for k in leaking { groups[root(faces[k].left.a), default: []].append(k) }
+        var mouths: [Int: [(mid: Point, normal: Point, face: Int)]] = [:]
+        for e in edges {
+            guard let k = bridgeEdges[SIMD2(e.a, e.b)], !intact.contains(k) else { continue }
+            let pa = position[e.a], pb = position[e.b]
+            let d = pb - pa
+            let l = simd_length(d)
+            guard l > 0 else { continue }
+            mouths[root(faces[k].left.a), default: []].append((0.5 * (pa + pb), Point(d.y, -d.x) / l, k))
+        }
+        for (r, list) in groups.sorted(by: { $0.key < $1.key }) {
+            var local: [Int: Int] = [:]
+            for (i, k) in list.enumerated() { local[k] = i }
+            var keys: [SIMD2<Int>] = [], mids: [Point] = [], nodes: [(Int, Int, Int, Int)] = []
+            for k in list {
+                let f = faces[k]
+                let key = SIMD2(f.corners.a, f.corners.b)
+                let length = 0.5 * (simd_distance(position[f.left.a], position[f.left.b]) + simd_distance(position[f.right.a], position[f.right.b]))
+                var gas = channelGas[key] ?? CrackChannel.Face(length: length, width: openings[k])
+                gas.length = length
+                gas.width = openings[k]
+                channelGas[key] = gas
+                let mid = 0.25 * (position[f.left.a] + position[f.left.b] + position[f.right.a] + position[f.right.b])
+                channelMid[key] = mid
+                channelLive.insert(key)
+                keys.append(key); mids.append(mid); nodes.append((f.left.a, f.left.b, f.right.a, f.right.b))
+            }
+            var links: [CrackChannel.Link] = []
+            var seen = Set<SIMD2<Int>>()
+            for (i, k) in list.enumerated() {
+                let f = faces[k]
+                for v in Set([f.left.a, f.left.b, f.right.a, f.right.b]) {
+                    for m in byNode[v] ?? [] {
+                        guard let j = local[m], j > i, seen.insert(SIMD2(i, j)).inserted else { continue }
+                        links.append(CrackChannel.Link(a: i, b: j, distance: max(simd_distance(mids[i], mids[j]), 1e-12)))
+                    }
+                }
+            }
+            let ms = (mouths[r] ?? []).map { (mid: $0.mid, normal: $0.normal, face: local[$0.face]!, width: openings[$0.face]) }
+            channelLines.append(ChannelLine(keys: keys, links: links, mouths: ms, nodes: nodes))
+        }
+    }
+
+    /// Gas kept for faces that are no longer thin broken faces (opened wide enough for the grid, bonded again, or gone)
+    /// goes to the open cells round where the face was; with none there it counts as vented.
+    private mutating func handBackChannelGas() {
+        for key in channelGas.keys.sorted(by: { ($0.x, $0.y) < ($1.x, $1.y) }) where !channelLive.contains(key) {
+            let gas = channelGas.removeValue(forKey: key)!
+            let mid = channelMid.removeValue(forKey: key)
+            guard gas.mass > 0 || gas.energy > 0 else { continue }
+            let cells = mid.map { mouthCells($0, normal: nil, radius: max(2 * grid.h, gas.width)) } ?? []
+            if giveGas(gas.mass, gas.energy, gas.tracer, to: cells) {
+                channelHandedBack += gas.mass
+            } else {
+                lostEnergy += gas.energy
+                channelLost += gas.mass
+            }
+        }
+    }
+
+    /// Hold each wet crack face's gas force (gauge, on its wetted length) on its four nodes for this gas step.
+    private mutating func holdChannelForces(position: [Point], force: inout [Int: Point]) {
+        for line in channelLines {
+            for (i, key) in line.keys.enumerated() {
+                guard let gas = channelGas[key], !gas.shut, gas.wet > 0, gas.mass > 0, gas.volume > 0 else { continue }
+                let p = (gamma - 1) * gas.energy / gas.volume
+                let (la, lb, ra, rb) = line.nodes[i]
+                let chord = position[lb] - position[la]
+                let l = simd_length(chord)
+                guard l > 0, p.isFinite else { continue }
+                var n = Point(chord.y, -chord.x) / l
+                let gap = 0.5 * (position[ra] + position[rb]) - 0.5 * (position[la] + position[lb])
+                if simd_dot(gap, n) < 0 { n = -n }
+                let len = gas.wet * gas.length
+                let f = 0.5 * (p - outside) * len * n
+                force[ra, default: .zero] += f; force[rb, default: .zero] += f
+                force[la, default: .zero] -= f; force[lb, default: .zero] -= f
+                channelHeld.append(ChannelHold(key: key, left: (la, lb), right: (ra, rb), dir: n, pressure: p, length: len))
+            }
+        }
+    }
+
+    /// Open cells within `radius` of a point (on the gas side of `normal`, if given).
+    private func mouthCells(_ mid: Point, normal: Point?, radius r: Double) -> [Int] {
+        var cells: [Int] = []
+        let fx = (mid.x - grid.origin.x) / grid.h, fy = (mid.y - grid.origin.y) / grid.h, fr = r / grid.h
+        guard fx.isFinite, fy.isFinite, fx + fr >= 0, fy + fr >= 0, fx - fr < Double(grid.nx), fy - fr < Double(grid.ny) else { return [] }
+        let i0 = max(0, Int(floor(fx - fr))), i1 = min(grid.nx - 1, Int(floor(fx + fr)))
+        let j0 = max(0, Int(floor(fy - fr))), j1 = min(grid.ny - 1, Int(floor(fy + fr)))
+        for j in j0...j1 { for i in i0...i1 {
+            let k = i + grid.nx * j
+            guard grid.kappa[k] > 0 else { continue }
+            let c = grid.centre(k) - mid
+            if simd_length(c) <= r, normal.map({ simd_dot(c, $0) > 0 }) ?? true { cells.append(k) }
+        } }
+        return cells
+    }
+
+    /// Take up to `dm` of gas from some cells (each gives the same share, with its own total enthalpy). Returns what was
+    /// taken: mass, energy and tracer.
+    private mutating func takeGas(_ dm: Double, from donors: [Int]) -> (mass: Double, energy: Double, tracer: Double) {
+        let area = grid.h * grid.h
+        let donorMass = donors.reduce(0.0) { $0 + grid.kappa[$1] * area * grid.rho[$1] }
+        guard dm > 0, donorMass > 0 else { return (0, 0, 0) }
+        let moved = min(dm, 0.9 * donorMass)
+        let frac = moved / donorMass
+        var outE = 0.0, outT = 0.0
+        for k in donors {
+            let w = grid.kappa[k] * area
+            let p = grid.pressure(k)
+            outE += frac * (grid.en[k] + p) * w
+            outT += frac * grid.tr[k] * w
+            grid.en[k] -= frac * (grid.en[k] + p)
+            grid.rho[k] *= 1 - frac; grid.mx[k] *= 1 - frac; grid.my[k] *= 1 - frac; grid.tr[k] *= 1 - frac
+        }
+        return (moved, outE, outT)
+    }
+
+    /// Add gas to some cells by volume. False if there is no open cell.
+    @discardableResult
+    private mutating func giveGas(_ dm: Double, _ de: Double, _ dtr: Double, to receivers: [Int]) -> Bool {
+        let area = grid.h * grid.h
+        let rvol = receivers.reduce(0.0) { $0 + grid.kappa[$1] * area }
+        guard rvol > 0 else { return false }
+        for k in receivers { grid.rho[k] += dm / rvol; grid.en[k] += de / rvol; grid.tr[k] += dtr / rvol }
+        return true
+    }
+
+    /// Gas along each thin crack and through its mouths (`CrackChannel.advance`), over one gas step.
+    private mutating func flowThroughChannels(_ T: Double) {
+        peakThroat = nil
+        let fixed = flow.crackViscosity
+        for line in channelLines {
+            var faces = line.keys.map { channelGas[$0]! }
+            let r = max(2 * grid.h, line.mouths.map { $0.width }.max() ?? 0)
+            let stencils = line.mouths.map { mouthCells($0.mid, normal: $0.normal, radius: r) }
+            let g = gamma
+            let stats = CrackChannel.advance(&faces, links: line.links, mouths: line.mouths.map { $0.face }, time: T, gamma: g, gasR: gasR,
+                                             viscosity: { fixed ?? CrackChannel.viscosity($0) },
+                                             gas: { k in
+                                                 let s = meanState(stencils[k])
+                                                 guard s.m > 0 else { return nil }
+                                                 return CrackChannel.MouthGas(pressure: s.p, density: s.rho, speed: simd_length(s.u),
+                                                                              enthalpy: g / (g - 1) * s.p / s.rho + 0.5 * simd_length_squared(s.u), mass: s.m)
+                                             },
+                                             take: { k, m in takeGas(m, from: stencils[k]) },
+                                             give: { k, m, e, tr in if !giveGas(m, e, tr, to: stencils[k]) { lostEnergy += e; channelLost += m } })
+            for (i, key) in line.keys.enumerated() { channelGas[key] = faces[i] }
+            channelSubsteps += stats.substeps
+            channelHalvings += stats.halvings
+            channelMassIn += stats.massIn
+            channelMassOut += stats.massOut
+            channelClamp += stats.clampEnergy
+            lostEnergy -= stats.clampEnergy
+            if stats.massOut > 0 || stats.massIn > 0 {
+                for m in line.mouths { peakThroat = max(peakThroat ?? 0, m.width) }
+            }
+        }
+        grid.repairPositivity()
+        grid.equalizeGroups()
+    }
+
     // MARK: readings
 
     /// Volume-weighted pressure over the pocket gas (cells where most of the gas started in the pocket). Sealed crumbs
@@ -968,5 +1218,14 @@ struct GasFlowState: Sendable {
                lostEnergy, grid.slopeFallbacks, grid.floorClamps, grid.floorEnergy, grid.geomMismatch,
                wallTornTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "never",
                holdSteps, holdTarget, holdGrid, holdNet, holdLimitHits)
+            + (channelsOn ? channelDiagnostics : "")
+    }
+
+    private var channelDiagnostics: String {
+        let wet = channelGas.values.filter { $0.mass > 0 }
+        let widest = wet.map(\.width).max() ?? 0
+        return String(format: "; gas in thin cracks: %d faces in %d cracks now, %d holding gas (widest %.1f µm, %.3g J/m), %d sub-steps (%d halvings), %.3g kg/m in and %.3g out at mouths, %.3g kg/m handed back to the grid, %.3g lost, energy floor %.3g J/m",
+                      channelGas.count, channelLines.count, wet.count, 1e6 * widest, channelEnergy, channelSubsteps, channelHalvings,
+                      channelMassIn, channelMassOut, channelHandedBack, channelLost, channelClamp)
     }
 }
