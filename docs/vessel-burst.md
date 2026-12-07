@@ -43,3 +43,7 @@ Values from `research/vessel-data/VESSEL_DATA.csv` where it has them (see commen
 | 0.7 mm | 95.8 µs | 86.9 MPa | 1.03 MJ/m | 26 | 8.0e-7 |
 
 Breach time and pressure settle between 1.0 and 0.7 mm (about 1% and 2% change); the coarse mesh is clearly off. The example uses 1.2 mm (breach about 84 µs at 112 MPa) to keep it near 90 s. The measured burst of this pipe was 66.5 MPa; the stand-in 1045 steel is stronger than the pipe's A106 steel, and 2D plane strain has no end caps, so the gap is expected and is not a validation.
+
+## Steel pipe ramp (2026-12-07)
+
+The tank example's gas-energy ramp is now 600 µs (was 60 µs): the real test was a slow fill, and the ramp is the biggest lever on the breach pressure (108 → 70 MPa at 1.2 mm; measured 66.5). Still a guess; see research/validation-cases/PIPE_GAP.md. The mesh refinement trend above was recorded with the old ramp.
