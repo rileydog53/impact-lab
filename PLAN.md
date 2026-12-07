@@ -10,7 +10,7 @@ Updated 2026-12-07. One line per item; PR numbers are on GitHub. Older recovery 
 
 ## Next
 - Per example, decide whether the new gas becomes the default (Joseph decides each).
-- Gas "actuator" quick mode so checks run in about 150 s.
+- Gas "actuator" quick mode: in the PR (needs CI timing to confirm the pocket-fills quick check is near 150 s).
 
 ## Broken experimental features (kept OFF until fixed)
 - Crack-width venting: energy drifts and the crack is "blind" (PR 126 diagnosis; PR 136 merged, with its gas-boundary and rupture checks as reference for Duet).
