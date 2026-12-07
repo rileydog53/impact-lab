@@ -1318,7 +1318,7 @@ struct AssemblyEditor: View {
                                 experiment.edit(on ? "Turn On Cracks Spaced by Grain Size" : "Turn Off Cracks Spaced by Grain Size") { $0.averagedCracking = on ? true : nil }
                             }
                         )).toggleStyle(.checkbox).disabled(!experiment.canEdit).settingInfo("Cracks spaced by grain size")
-                        Text("Experimental. Brittle cracks decide from the pull averaged over a few millimetres, so piece counts depend less on mesh size; about 10 times slower.")
+                        Text("Experimental. Brittle cracks decide from the pull averaged over a few millimetres: fewer crumbs on fine meshes, but results still depend on mesh size. 3 to 5 times slower.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }.padding(.top, 4)
                 }.font(.callout)
