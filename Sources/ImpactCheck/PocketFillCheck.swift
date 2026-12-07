@@ -11,7 +11,11 @@ import ImpactPhysics
 ///    and the ledger closes.
 /// 4. Gas actuator: the ram is driven upward, the gas cools as it expands once the burn has ended, and the ledger closes.
 /// Numerical correctness only: none of this says a real cartridge or bumper behaves this way.
-func pocketFillCheck(quick: Bool = false) throws {
+///
+/// Optional `only=split`, `only=bumper` or `only=actuator` runs just that one of the three slow runs (the fast checks in 1 always run),
+/// so CI can run them side by side. With no `only=`, all three run, as before. Every assertion is the same either way.
+func pocketFillCheck(quick: Bool = false, only: String? = nil) throws {
+    func wanted(_ name: String) -> Bool { only == nil || only == name }
     // 1. Fills resolve from the sheet.
     require(PocketFill.all.count == MaterialProfile.energeticData.count, "pocket fills: not every energetic sheet row resolves")
     for fill in PocketFill.all {
@@ -48,7 +52,7 @@ func pocketFillCheck(quick: Bool = false) throws {
 
     // 2. Release with a named fill: the granite block split uses smokeless powder at 4.7% of the pocket (full suite only:
     //    the fine granite mesh makes it the slowest run here).
-    if !quick {
+    if !quick && wanted("split") {
         let clock = Date()
         let scene = try VesselExample.blockSplit.scene()
         let release = scene.parts[0].gasPocket!.release!
@@ -79,7 +83,7 @@ func pocketFillCheck(quick: Bool = false) throws {
     }
 
     // 3. Air bumper: adiabatic gas spring.
-    do {
+    if wanted("bumper") {
         let clock = Date()
         var worstAdiabat = 0.0, worst = 0.0, peakT = 0.0, minV = Double.infinity, lowestWeightV = 0.0
         // Quick mode (PR check) meshes the bumper and weight coarser (x1.8; was x1.6 = 148 s on a GitHub Mac, 283 s as shipped):
@@ -105,7 +109,7 @@ func pocketFillCheck(quick: Bool = false) throws {
     }
 
     // 4. Gas actuator: diaphragm drives the ram; gas cools as it expands after the burn.
-    do {
+    if wanted("actuator") {
         let clock = Date()
         // Quick mode meshes the housing and ram x1.5 coarser (109 s as shipped on a GitHub Mac, about 3x less): the checks below
         // (ram driven up, gas cools after the burn, ledger closes) are not tuned to a mesh size. Full suite: as shipped.
