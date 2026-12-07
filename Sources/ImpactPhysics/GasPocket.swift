@@ -196,8 +196,15 @@ extension GasPocket {
     package static func decayStep(internalEnergy: Double, amount: Double, volume: Double, dt: Double, time: Double,
                                   settings: GasPocket) -> (internalEnergy: Double, amount: Double) {
         let ambient = settings.outsidePressure * volume / (settings.gamma - 1)
+        guard !time.isNaN else { return (internalEnergy, amount) }
         let next = ambient + (internalEnergy - ambient) * exp(-dt / time)
-        guard internalEnergy > 0, next > 0 else { return (next, amount) }
+        guard next > 0 else { return (0, 0) }  // emptied into vacuum (exp underflow)
+        // Below outside pressure the vessel is open, so outside air flows IN until pressures match. It arrives with
+        // room-temperature enthalpy cp·T: each joule gained brings 1/(cp·293.15 K) mol (filling a rigid tank).
+        if next > internalEnergy {
+            return (next, amount + (next - internalEnergy) / (settings.gamma * gasConstant / (settings.gamma - 1) * 293.15))
+        }
+        guard internalEnergy > 0 else { return (next, amount) }
         return (next, amount * pow(next / internalEnergy, 1 / settings.gamma))
     }
 
@@ -518,7 +525,11 @@ struct GasPocketState: Sendable {
         return (cavity, cracks)
     }
 
-    var soundSpeed: Double { (settings.gamma * GasPocket.gasConstant * max(temperature, 1) / settings.molarMass).squareRoot() }
+    /// An emptied pocket (no gas left) has no temperature; use 1 K so the sound-crossing time stays finite.
+    var soundSpeed: Double {
+        let t = temperature.isFinite ? max(temperature, 1) : 1
+        return (settings.gamma * GasPocket.gasConstant * t / settings.molarMass).squareRoot()
+    }
 
     /// Move the gas to the new wall positions (exact adiabat), add any released energy, let gas escape after a breach,
     /// and add the wall and crack-face forces (p - p_out) dV/dx to `force`.
