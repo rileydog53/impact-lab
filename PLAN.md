@@ -1,28 +1,23 @@
 # Impact Lab plan
 
-Updated 2026-12-07. One line per item; PR numbers are on GitHub. Older recovery plan (Cards 1-7): [docs/PLAN_HISTORY.md](docs/PLAN_HISTORY.md).
+Updated 2026-12-07 (drift check). One line per item; PR numbers are on GitHub. Older recovery plan (Cards 1-7): [docs/PLAN_HISTORY.md](docs/PLAN_HISTORY.md).
 
 **Standing rule:** experimental features default ON once they pass their checks. Known-broken ones stay OFF until fixed (listed below).
 
-## Now: sandbox feel (Joseph chose 2026-12-07)
-Goal: building your own scene is fast and fun. Jobs, owners and paste-ready prompts: [docs/sandbox-feel/JOBS.md](docs/sandbox-feel/JOBS.md).
-- Shape mode: merge touching bodies of the same material into one body (an L from two blocks). Join already exists but is hidden in Arrange, two bodies at a time, needs an exact touch, and silently keeps the first body's material. Claude thread.
-- Smooth playback: blend between saved frames, labelled as blended. Claude thread.
-- Drag and drop shapes and materials onto the canvas (Hydrogen).
-- Quick parts: ready-made bodies with a real material and size (GPT).
-- Construction shortcuts: nudge, rotate, flip keys and "add by numbers" (Antigravity).
-- Integration: wire the pieces together, one PR, Joseph OKs the merge.
+## Now: phase 2 close-out (started 2026-12-07)
+- Done: flowing gas default for tank and can (PR 180), review fixes and cited softening for six sheet metals (PR 182), scene pack from the new materials and the gas pocket showcase on flowing gas (PR 181). Details: [docs/phase2/PHASE2.md](docs/phase2/PHASE2.md).
+- Open: granite block on flowing gas with averaged cracking (Duet; 33 pieces at 2.8 mm, 51 at 2.0 mm, 1.4 mm never finished; switch only if every gate passes); real-experiments numbers re-recorded with the flowing tank and launch.command fix (PR 183); lead softening stays a placeholder (no verified fit).
+- Merge queue: now a 15-minute schedule (PR 184) after the label trigger failed at startup; first real use pending.
 
-## Phase 2: more of the world (started 2026-12-07)
-- Flowing gas is now the default for the pressure tank and the can (bumper and actuator already were); granite stays on uniform gas. Cited softening constants for five sheet metals. Details and gaps: [docs/phase2/PHASE2.md](docs/phase2/PHASE2.md).
+## Done: sandbox feel (2026-12-07)
+Shape mode, smooth playback, drag and drop, quick parts, construction shortcuts (PRs 153-158, 167); on the Desktop build. Round 2 is under Later.
 
 ## Also running
-- 2D gas in the app, stage 6 (Duet): real gas-solid coupling behind an Experimental switch, full coupling wanted. More PRs coming.
-- Hydrogen's review of the three broken experimental features below.
+- 2D gas in the app (Duet): stage 6 merged; open items are the three broken switches below.
 
 ## Next
-- Per example, decide whether the new gas becomes the default (Joseph decides each).
-- Gas "actuator" quick mode: in the PR (needs CI timing to confirm the pocket-fills quick check is near 150 s).
+- Realism audit: one pass over every example, labelling what is checked, what is illustrative and what is guessed (Joseph, date to be set).
+- Per example, decide whether the new gas becomes the default (Joseph decides each; tank, can, bumper, actuator are on).
 
 ## Broken experimental features (kept OFF until fixed)
 - Crack-width venting: energy drifts and the crack is "blind" (PR 126 diagnosis; PR 136 merged, with its gas-boundary and rupture checks as reference for Duet).
