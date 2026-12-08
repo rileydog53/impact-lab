@@ -254,6 +254,9 @@ package struct MaterialFracture: Sendable {
     /// per time step, about 100 km/s on the granite block (`ImpactCheck --breakup-audit part=trace`, 2026-12-08), so the
     /// breakup depended on the time step and so on the mesh. nil when the limit is off (`AveragedCracking.speedLimit`).
     package let crackSpeed: Double?
+    /// Flaw prototype (`AveragedCracking.flawDensity`): per face, the averaged traction (Pa) at which a flaw lets it
+    /// start a crack away from any surface; nil when there are no flaws.
+    private var flawThreshold: [Double]?
     /// When each node first lay on a surface (the outside, the pocket or a crack), s; −∞ for the starting surface.
     private var exposedAt: [Double] = []
 
@@ -334,6 +337,8 @@ package struct MaterialFracture: Sendable {
             }
         }
         self.faces = faces
+        flawThreshold = averagingLength != nil && AveragedCracking.flawDensity > 0
+            ? Self.placeFlaws(mesh: mesh, faces: faces, strength: strength) : nil
         minimumStrength = layers == nil ? strength : (faces.filter(\.canOpen).map(\.strength).min() ?? .infinity)
         cornerStiffness = stiffnesses
         exterior = pending.sorted { ($0.key.x, $0.key.y) < ($1.key.x, $1.key.y) }.map(\.value)
@@ -400,6 +405,54 @@ package struct MaterialFracture: Sendable {
             let local = 0.5 * (piola[face.a].traction(face.normal) + piola[face.b].traction(face.normal))
             if simd_dot(local, face.normal) >= 0 && simd_length(local) >= face.strength { AveragedCracking.tally.heldShut += 1 }
         }
+    }
+
+    /// Flaw prototype: scatter `AveragedCracking.flawDensity` × body area flaws uniformly over the body's bounding box with
+    /// a fixed seed (the same points on every mesh), keep those inside the body, and give each the interior face of its
+    /// triangle whose midpoint is nearest. Threshold = strength × (1 + spread × E), E exponential with mean 1.
+    private static func placeFlaws(mesh: Mesh, faces: [Face], strength: Double) -> [Double] {
+        var thresholds = [Double](repeating: .infinity, count: faces.count)
+        guard strength.isFinite, let first = mesh.reference.first else { return thresholds }
+        var low = first, high = first
+        for p in mesh.reference { low = simd_min(low, p); high = simd_max(high, p) }
+        let area = mesh.elements.reduce(0) { $0 + $1.area }
+        let count = Int((AveragedCracking.flawDensity * area).rounded())
+        var faceOf: [SIMD2<Int>: Int] = [:]
+        for (i, f) in faces.enumerated() {
+            // At creation every element corner is its own node, so the left edge's corners name the face's two nodes.
+            let a = mesh.elements[f.left.a / 3].nodes[f.left.a % 3], b = mesh.elements[f.left.b / 3].nodes[f.left.b % 3]
+            faceOf[SIMD2(min(a, b), max(a, b))] = i
+        }
+        var state = AveragedCracking.flawSeed &* 0x9E3779B97F4A7C15 &+ 0x632BE59BD9B4E019
+        func next() -> Double {   // SplitMix64, uniform in [0, 1)
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return Double((z ^ (z >> 31)) >> 11) / Double(1 << 53)
+        }
+        var placed = 0, tries = 0
+        while placed < count && tries < 100 * max(count, 1) {
+            tries += 1
+            let p = low + Point(next(), next()) * (high - low)
+            let threshold = strength * (1 - AveragedCracking.flawSpread * log(1 - next()))
+            guard let e = mesh.elements.firstIndex(where: { t in
+                let a = mesh.reference[t.a], b = mesh.reference[t.b], c = mesh.reference[t.c]
+                func side(_ u: Point, _ v: Point) -> Double { (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x) }
+                let s1 = side(a, b), s2 = side(b, c), s3 = side(c, a)
+                return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0)
+            }) else { continue }
+            placed += 1
+            let t = mesh.elements[e]
+            var best: (face: Int, distance: Double)?
+            for (u, v) in [(t.a, t.b), (t.b, t.c), (t.c, t.a)] {
+                guard let f = faceOf[SIMD2(min(u, v), max(u, v))] else { continue }
+                let d = simd_distance(p, 0.5 * (mesh.reference[u] + mesh.reference[v]))
+                if best == nil || d < best!.distance { best = (f, d) }
+            }
+            if let best { thresholds[best.face] = min(thresholds[best.face], threshold) }
+        }
+        return thresholds
     }
 
     package mutating func insert(position: [Point], piola: [ElementPiola], mesh: Mesh, damage: [Double]? = nil,
@@ -507,7 +560,10 @@ package struct MaterialFracture: Sendable {
                 // from it: exposed at least (face length / Rayleigh speed) ago. The starting surface is always ready.
                 let wait = crackSpeed.map { faces[pending[k].index].length / $0 } ?? 0
                 func ready(_ node: Int) -> Bool { open[node] && (crackSpeed == nil || time - exposedAt[node] >= wait) }
-                guard ready(ends.a) || ready(ends.b) else { continue }
+                // Flaw prototype: a face with an unused flaw may start a crack anywhere once the averaged pull reaches
+                // the flaw's threshold (one chance: an opened face never reopens).
+                let flaw = flawThreshold.map { simd_length(pending[k].traction) >= $0[pending[k].index] } ?? false
+                guard ready(ends.a) || ready(ends.b) || flaw else { continue }
                 let m = middle(pending[k].index)
                 if kept.contains(where: { simd_distance_squared($0, m) < reach }) { continue }
                 kept.append(m); keep[k] = true
