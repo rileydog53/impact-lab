@@ -528,6 +528,11 @@ if CommandLine.arguments.dropFirst().contains("--ai-showcases") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--repeat-bodies") {
+    try repeatBodiesCheck()
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--breakup-audit") {
     try breakupAuditCheck(arguments: Array(CommandLine.arguments.dropFirst()))
     exit(EXIT_SUCCESS)

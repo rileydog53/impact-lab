@@ -32,6 +32,10 @@ func breakupAuditCheck(arguments: [String]) throws {
     setvbuf(stdout, nil, _IOLBF, 0)
     // speed=off: no crack speed limit (the rule as it was before 2026-12-08), for before/after rows.
     AveragedCracking.speedLimit = (list("speed", ["on"]).first ?? "on") != "off"
+    // Flaw prototype (off unless flaws= is given): flaws per m², seed, threshold spread.
+    AveragedCracking.flawDensity = value("flaws", 0)
+    AveragedCracking.flawSeed = UInt64(value("seed", 1))
+    AveragedCracking.flawSpread = value("spread", 1)
 
     /// The cracking body's scene at one mesh size, with the rule chosen.
     func makeScene(mesh: Double, rule: String) throws -> (scene: AssemblyScene, part: Int) {
@@ -63,6 +67,38 @@ func breakupAuditCheck(arguments: [String]) throws {
                       pieces.count, visible.count, 1e3 * cutoff, 100 * fines, 1e3 * median, 1e3 * (reading?.crackLength ?? 0))
     }
 
+    /// Astra's size test: for material that started near the pocket (centre within `near` mm of it) and far from it,
+    /// the area fraction sitting in pieces smaller than d/D, D = the whole body's equivalent diameter. Pieces are judged by
+    /// where their material was before anything moved (reference positions), so flying debris does not blur near and far.
+    func sizeCurves(_ s: AssemblySimulation, part: Int) -> String {
+        let mesh = s.body(part).mesh
+        let pieceOf = s.elementPieces(part)
+        let pocket = Point(0, value("pocketY", example == "ice" ? 0 : 8) * 1e-3)
+        let nearRadius = value("near", 20) * 1e-3
+        var pieceArea: [Int: Double] = [:]
+        var total = 0.0
+        for (i, e) in mesh.elements.enumerated() {
+            let p = pieceOf.isEmpty ? 0 : pieceOf[i]
+            pieceArea[p, default: 0] += e.area; total += e.area
+        }
+        let D = 2 * (total / Double.pi).squareRoot()
+        let cuts = [1.0 / 25, 1.0 / 10, 1.0 / 4, 1.0 / 2]
+        var near = [Double](repeating: 0, count: cuts.count), far = near
+        var nearTotal = 0.0, farTotal = 0.0
+        for (i, e) in mesh.elements.enumerated() {
+            let c = (mesh.reference[e.a] + mesh.reference[e.b] + mesh.reference[e.c]) / 3
+            let d = 2 * (pieceArea[pieceOf.isEmpty ? 0 : pieceOf[i]]! / Double.pi).squareRoot()
+            let isNear = simd_distance(c, pocket) <= nearRadius
+            if isNear { nearTotal += e.area } else { farTotal += e.area }
+            for (k, x) in cuts.enumerated() where d <= x * D {
+                if isNear { near[k] += e.area } else { far[k] += e.area }
+            }
+        }
+        func row(_ v: [Double], _ t: Double) -> String { v.map { String(format: "%5.1f%%", 100 * $0 / max(t, 1e-30)) }.joined(separator: " ") }
+        return String(format: "SIZES (area finer than D/25, D/10, D/4, D/2; D = %.1f mm) near the pocket (within %.0f mm): %@ | far: %@",
+                      1e3 * D, 1e3 * nearRadius, row(near, nearTotal), row(far, farTotal))
+    }
+
     /// Run one configuration and print the stopping-test line every `every`. Returns the recorded pocket pressure.
     @discardableResult
     func run(_ label: String, mesh: Double, rule: String, record: Bool = false) throws -> [(Double, Double)] {
@@ -72,8 +108,13 @@ func breakupAuditCheck(arguments: [String]) throws {
         var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity, stepScale: stepScale)
         let length = s.averagingLength(index)
         let cutoff = value("cutoff", 1e3 * (length ?? 0.008)) * 1e-3
+        var note = rule == "averaged" && !AveragedCracking.speedLimit ? " (no crack speed limit)" : ""
+        if AveragedCracking.flawDensity > 0 {
+            note += String(format: " (flaws %.0f per m², seed %d, spread %.1f)", AveragedCracking.flawDensity,
+                           Int(AveragedCracking.flawSeed), AveragedCracking.flawSpread)
+        }
         print(String(format: "%@: %.2f mm mesh, %d triangles, rule %@%@%@, time step × %.2f, visible = at least %.1f mm across",
-                     label, mesh, s.body(index).mesh.elements.count, rule, rule == "averaged" && !AveragedCracking.speedLimit ? " (no crack speed limit)" : "",
+                     label, mesh, s.body(index).mesh.elements.count, rule, note,
                      length.map { String(format: ", l_c %.2f mm (%.1f triangle edges)", 1e3 * $0, $0 / (1e-3 * mesh)) } ?? "",
                      stepScale, 1e3 * cutoff))
         var books = 0.0, next = every
@@ -96,6 +137,7 @@ func breakupAuditCheck(arguments: [String]) throws {
         if let failure = s.failure { stopped = "STOPPED: \(failure)" }
         if let breach = s.gasPocketReadings.first?.breachTime { print(String(format: "  wall through at %.1f µs", 1e6 * breach)) }
         if let stopped { print("  " + stopped) }
+        print("  " + sizeCurves(s, part: index))
         print(String(format: "RESULT %@ %.2f mm: %@ at %.1f µs, %.0f s", label, mesh, pieceLine(s, part: index, density: density, cutoff: cutoff),
                      1e6 * s.time, Date().timeIntervalSince(clock)))
         return pressures

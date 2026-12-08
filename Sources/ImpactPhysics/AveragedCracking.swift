@@ -40,6 +40,15 @@ package enum AveragedCracking {
     /// Fewest l_c between two faces that open in the same step (see `MaterialFracture.insert`). Check-only to change.
     package nonisolated(unsafe) static var spacing = 1.0
 
+    /// Prototype, off (0) unless a check sets it (Astra 2026-12-08, item 1): flaws per square metre of body, fixed in
+    /// material coordinates by `flawSeed`, so every mesh gets the same flaws. Each flaw lets the face nearest to it start
+    /// a crack away from any surface, once, when the averaged stress there reaches the flaw's own threshold:
+    /// strength × (1 + `flawSpread` × E) with E drawn from an exponential distribution of mean 1, so a harder pulse wakes
+    /// more of them. The crack energy of the face is unchanged. Not shown in the app; not a default.
+    package nonisolated(unsafe) static var flawDensity = 0.0
+    package nonisolated(unsafe) static var flawSeed: UInt64 = 1
+    package nonisolated(unsafe) static var flawSpread = 1.0
+
     /// Crack tips may not outrun the Rayleigh wave speed (`MaterialFracture.crackSpeed`). On in the app; check-only to turn off.
     package nonisolated(unsafe) static var speedLimit = true
     /// Check-only trace of the faces this rule opens (`ImpactCheck --breakup-audit part=trace`). nil (always, in the app)
