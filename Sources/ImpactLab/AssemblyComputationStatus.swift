@@ -132,9 +132,10 @@ struct AssemblyComputationStatus: View {
             ? [("Position and FEM updates · 2 CPU lanes", run.work.parallelPreparation)]
             : [("Position update", run.work.drift), ("Element update and force assembly", run.work.fem)]
         let stages = preparation + [
-            ("Fracture and topology", run.work.fracture),
-            ("Contact search and forces", run.work.contact),
-            ("Links, velocity update and acceptance", run.work.integration),
+            ("Fracture and topology", run.work.fracture + run.work.rebuild),
+            ("Contact search and forces", run.work.contact + run.work.selfContact),
+            ("Links, velocity update and acceptance", run.work.integration + run.work.gas + run.work.heat
+                + run.work.energy + run.work.commit),
             ("Trace and replay recording", run.work.output)
         ]
         return VStack(alignment: .leading, spacing: 9) {

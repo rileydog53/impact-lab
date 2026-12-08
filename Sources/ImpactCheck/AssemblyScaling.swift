@@ -92,8 +92,9 @@ func assemblyScalingCheck(_ workload: String, sceneFile: String? = nil) throws {
         let payload = final.statePayload
         let el = payload.elasticElements + payload.plasticElements
         print(String(format: "Drift %.3f s, FEM %.3f s, fracture %.3f s, contact %.3f s, integration %.3f s, output %.3f s, parallel position + FEM %.3f s (%d steps)",
-                     Double(work.drift) / 1e9, Double(work.fem) / 1e9, Double(work.fracture) / 1e9,
-                     Double(work.contact) / 1e9, Double(work.integration) / 1e9, Double(work.output) / 1e9,
+                     Double(work.drift) / 1e9, Double(work.fem + work.reduction) / 1e9, Double(work.fracture + work.rebuild) / 1e9,
+                     Double(work.contact + work.selfContact) / 1e9,
+                     Double(work.integration + work.gas + work.heat + work.energy + work.commit) / 1e9, Double(work.output) / 1e9,
                      Double(work.parallelPreparation) / 1e9, work.parallelSteps))
         print(String(format: "State buffers %.2f MiB / %.1f B per element (%d J2, %d traction), replay fields %.2f MiB",
                      Double(payload.bytes) / 1048576, Double(payload.bytes) / Double(el), payload.plasticElements,

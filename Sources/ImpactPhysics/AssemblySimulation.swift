@@ -225,6 +225,7 @@ public struct AssemblySimulation: Sendable {
     public private(set) var linkReadings: [AssemblyLinkReading] = []
     public private(set) var fragmentContacts: [FragmentContactReading] = []
     package var work: AssemblyWork?
+    package var gasSubsteps: Int { flows.reduce(0) { $0 + $1.substeps } }
     package var sampleKernels = false
     private var preparationLanes: [[Int]] = []
     private var preparationEnergies: [ElementEnergy?] = []
@@ -882,6 +883,7 @@ public struct AssemblySimulation: Sendable {
             let state = tree.state(mesh: body.mesh, position: steps[i].nextPosition)
             let parts = SIMD2(repeating: i)
             var force = steps[i].nextApplied
+            var hits = 0
             tree.visit(state, stiffness: Self.trianglePenalty * fracture.contactYoung, workspace: &contactWorkspaces[i]) { hit in
                 let left = state.elements[hit.elements.x].nodes, right = state.elements[hit.elements.y].nodes
                 for j in 0..<3 {
@@ -889,6 +891,7 @@ public struct AssemblySimulation: Sendable {
                     force[right[j]] += hit.force[j + 3]
                 }
                 energy.contact += hit.energy
+                hits += 1
                 let a = fracture.piece(for: hit.elements.x), b = fracture.piece(for: hit.elements.y)
                 let pieces = SIMD2(min(a, b), max(a, b))
                 if hit.relativePenetration > penetration {
@@ -908,6 +911,7 @@ public struct AssemblySimulation: Sendable {
                                           onExposedFace: exposed || (previous?.onExposedFace ?? false))
             }
             steps[i].nextApplied = force
+            work?.selfContactHits += hits
         }
     }
 
@@ -970,6 +974,8 @@ public struct AssemblySimulation: Sendable {
                                               rightExposed: right.pointee.proxy?.exposedEdges ?? [],
                                               dissipation: losses)
                 }
+                work?.candidatePairs += 1
+                if result.penetration > 0 { work?.activePairs += 1 }
                 energy.contact += result.energy
                 for item in result.heat {
                     let domain = domains[item.leftSide ? a : b]
@@ -1174,8 +1180,10 @@ public struct AssemblySimulation: Sendable {
                 dissipation[SIMD2(pair.a, pair.b)] = contactDissipation(pair.a, pair.b, left: left, right: right)
             }
         }
+        var candidates = 0, touching = 0
         steps.withUnsafeMutableBufferPointer { buffer in
             for pair in contacts where bounds[pair.a].intersects(bounds[pair.b]) {
+                candidates += 1
                 // The two indices always differ, so the force buffers are disjoint.
                 let a = buffer.baseAddress!.advanced(by: pair.a)
                 let b = buffer.baseAddress!.advanced(by: pair.b)
@@ -1190,6 +1198,7 @@ public struct AssemblySimulation: Sendable {
                 penetration = max(penetration, result.relativePenetration)
                 depth = max(depth, result.penetration)
                 if result.penetration > 0 {
+                    touching += 1
                     let key = SIMD2(pair.a, pair.b)
                     active.append(key)
                     normal[key] = result.normalLoad
@@ -1197,6 +1206,8 @@ public struct AssemblySimulation: Sendable {
                 }
             }
         }
+        work?.candidatePairs += candidates
+        work?.activePairs += touching
         stepHeat = heat.map { ($0.part, $0.item.node, $0.item.energy) }
         for hit in frictionHits { nextFrictionForce[hit.part][hit.node] += hit.force }
     }
@@ -1222,6 +1233,10 @@ public struct AssemblySimulation: Sendable {
         var trial = AssemblyEnergy(kinetic: 0, elastic: 0, contact: 0, connection: 0, hardening: 0, plastic: 0, fracture: 0)
         trial.contactLoss = energy.contactLoss  // cumulative, like the viscous work; contacts add this step's loss
         work?.start()
+        if work != nil {
+            ElementReductionClock.enabled = preparationLanes.isEmpty
+            for step in steps where !step.fixture { work!.triangleSteps += step.strain.count }
+        }
         if hasGrips {
             for (i, part) in scene.parts.enumerated() {
                 guard let grip = part.grip else { continue }
@@ -1262,6 +1277,11 @@ public struct AssemblySimulation: Sendable {
                 trial.hardening += element.hardening
                 trial.plastic += element.dissipation
                 work?.end(\.fem)
+                if work != nil {
+                    let joined = ElementReductionClock.take()
+                    work!.fem -= min(joined, work!.fem)
+                    work!.reduction += joined
+                }
             }
             if let timing {
                 work?.kernel.kinematics += timing.kinematics
@@ -1304,6 +1324,7 @@ public struct AssemblySimulation: Sendable {
         for i in steps.indices {
             for j in steps[i].nextApplied.indices { steps[i].nextApplied[j] = .zero }
         }
+        work?.end(\.integration)
         if hasFracture {
             for i in steps.indices where nextFractures[i] != nil {
                 let position = steps[i].nextPosition
@@ -1312,7 +1333,9 @@ public struct AssemblySimulation: Sendable {
                     ? nextFractures[i]!.insert(position: position, piola: steps[i].trialPiola, mesh: mesh,
                                                damage: nextFractures[i]!.tears ? steps[i].history?.thermalNext.map(\.tearMeasure) : nil,
                                                time: time + dt) : nil
+                work?.end(\.fracture)
                 if let split {
+                    work?.splitSteps += 1
                     meshVersion[i] += 1
                     beforeSplit.append((i, steps[i]))
                     contactWorkspaces[i].origin.removeAll()
@@ -1326,6 +1349,7 @@ public struct AssemblySimulation: Sendable {
                             source < old.count ? old[source] * (mass[k] / former[source]) : .zero
                         }
                     }
+                    work?.end(\.rebuild)
                 }
                 let newPosition = steps[i].nextPosition
                 let reference = steps[i].body.mesh.reference
@@ -1364,6 +1388,7 @@ public struct AssemblySimulation: Sendable {
             work?.end(\.fracture)
             selfContact(fractures: nextFractures, energy: &trial, penetration: &penetration, depth: &penetrationDepth,
                         active: &active, loads: &fragmentLoads, normal: &nextNormal, deepest: &deepest)
+            work?.end(\.selfContact)
             if nextFractures.contains(where: { ($0?.reading.insertedEdges ?? 0) > 0 }) {
                 fractureContact(fractures: nextFractures, energy: &trial, penetration: &penetration, depth: &penetrationDepth,
                                 active: &active, loads: &fragmentLoads, normal: &nextNormal, deepest: &deepest, locations: &locations)
@@ -1378,13 +1403,13 @@ public struct AssemblySimulation: Sendable {
                 return false
             }
         } else {
-            work?.end(\.integration)
             intactContact(energy: &trial, penetration: &penetration, depth: &penetrationDepth, active: &active, normal: &nextNormal, locations: &locations)
         }
 
         work?.end(\.contact)
         trial.contactLoss = energy.contactLoss + frictionStepLoss(remapped: remappedFriction)
         let nextHeatOwed = Self.contactHeatOn ? depositStepHeat(booked: trial.contactLoss - energy.contactLoss) : 0
+        work?.end(\.heat)
         var nextPadCompression = padPeakCompression
         if let pad = strikerPad {
             let meshA = steps[0].body.mesh, meshB = steps[1].body.mesh
@@ -1425,6 +1450,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
 
+        work?.end(\.integration)
         var nextPockets = pockets
         if !pockets.isEmpty {
             trial.pocketReleased = energy.pocketReleased
@@ -1477,6 +1503,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
 
+        work?.end(\.gas)
         var readings: [AssemblyLinkReading] = []
         for (i, link) in links.enumerated() {
             let a = link.firstBody, b = link.secondBody
@@ -1513,6 +1540,7 @@ public struct AssemblySimulation: Sendable {
             }
         }
         if hasGrips { trial.gripWork = steps.reduce(energy.gripWork) { $0 + ($1.grip?.stepWork ?? 0) } }
+        work?.end(\.integration)
         if hasFracture {
             for step in steps {
                 for i in step.body.mass.indices {
@@ -1532,6 +1560,7 @@ public struct AssemblySimulation: Sendable {
                 return false
             }
         }
+        work?.end(\.energy)
         for i in steps.indices { steps[i].accept() }
         frictionForce = nextFrictionForce
         contactHeatOwed = nextHeatOwed
@@ -1559,7 +1588,7 @@ public struct AssemblySimulation: Sendable {
         peakPenetrationDepth = max(peakPenetrationDepth, penetrationDepth)
         accepted = true
         if !pockets.isEmpty || !flows.isEmpty { checkPocketTriggers() }
-        work?.end(\.integration)
+        work?.end(\.commit)
         work?.steps += 1
         return true
     }
