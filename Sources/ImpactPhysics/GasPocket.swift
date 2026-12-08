@@ -185,7 +185,7 @@ public struct GasPocket: Codable, Equatable, Sendable {
             return text
         }
 
-        var isValid: Bool {
+        package var isValid: Bool {
             (fill.map { PocketFill(id: $0) != nil } ?? true) && fillFraction > 0 && fillFraction <= 1
                 && triggerValue >= 0 && triggerValue.isFinite && (0...1e9).contains(energyPerKilogram)
                 && (0...30000).contains(fillDensity) && (0...1000).contains(gasPerKilogram) && (0...1).contains(gasShare) && (1e-7...1).contains(duration)
