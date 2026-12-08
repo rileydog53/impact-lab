@@ -71,15 +71,16 @@ struct AssemblyLab: View {
                         VStack(alignment: .leading, spacing: 10) {
                             indicators
                             trace
-                            if experiment.frames.count > 1 { timeline; stepStrip }
-                            if experiment.clip != nil || experiment.slowing || experiment.slowNote != nil { slowMotionBanner }
-                            if scenario != nil { scenarioBanner }
-                            AssemblyComputationStatus(experiment: experiment)
-                            status
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: lowerPaneHeight)
+                    .frame(minHeight: 40, maxHeight: lowerPaneHeight)
+                    // Timeline, Play, Calculate and Compare stay on screen; only the readouts above them scroll.
+                    if experiment.frames.count > 1 { timeline; stepStrip }
+                    if experiment.clip != nil || experiment.slowing || experiment.slowNote != nil { slowMotionBanner }
+                    if scenario != nil { scenarioBanner }
+                    AssemblyComputationStatus(experiment: experiment)
+                    status
                 }
                 AssemblyEditor(experiment: experiment).frame(width: 315)
             }
