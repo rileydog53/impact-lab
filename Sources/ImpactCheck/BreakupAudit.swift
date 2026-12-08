@@ -30,6 +30,8 @@ func breakupAuditCheck(arguments: [String]) throws {
     let stepScale = value("dt", 1)
     let timeout = value("timeout", 20_000)
     setvbuf(stdout, nil, _IOLBF, 0)
+    // speed=off: no crack speed limit (the rule as it was before 2026-12-08), for before/after rows.
+    AveragedCracking.speedLimit = (list("speed", ["on"]).first ?? "on") != "off"
 
     /// The cracking body's scene at one mesh size, with the rule chosen.
     func makeScene(mesh: Double, rule: String) throws -> (scene: AssemblyScene, part: Int) {
@@ -70,8 +72,8 @@ func breakupAuditCheck(arguments: [String]) throws {
         var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity, stepScale: stepScale)
         let length = s.averagingLength(index)
         let cutoff = value("cutoff", 1e3 * (length ?? 0.008)) * 1e-3
-        print(String(format: "%@: %.2f mm mesh, %d triangles, rule %@%@, time step × %.2f, visible = at least %.1f mm across",
-                     label, mesh, s.body(index).mesh.elements.count, rule,
+        print(String(format: "%@: %.2f mm mesh, %d triangles, rule %@%@%@, time step × %.2f, visible = at least %.1f mm across",
+                     label, mesh, s.body(index).mesh.elements.count, rule, rule == "averaged" && !AveragedCracking.speedLimit ? " (no crack speed limit)" : "",
                      length.map { String(format: ", l_c %.2f mm (%.1f triangle edges)", 1e3 * $0, $0 / (1e-3 * mesh)) } ?? "",
                      stepScale, 1e3 * cutoff))
         var books = 0.0, next = every

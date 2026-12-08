@@ -1,6 +1,6 @@
 {
-  "description": "A sealed steel tank with a slow-burn gas-pocket fill over 2.4 ms. Note: heat/temperature trigger is unsupported in Impact Lab (only time and wallStress triggers exist), so a time trigger is used as a stand-in.",
-  "duration": 0.001,
+  "description": "A sealed steel tank with a slow-burning fill that adds its energy over 2.4 ms, starting at 0.1 ms. The run lasts 2.6 ms so the whole fill is delivered. Uniform gas (one pressure for the whole pocket).",
+  "duration": 0.0026,
   "meshResolution": "x4",
   "heatSoftening": true,
   "ductileTearing": true,

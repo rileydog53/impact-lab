@@ -1,20 +1,32 @@
 {
-  "description": "A concrete block with a central crack-starter notch dropped under gravity from 15 mm above a bottom-clamped wear plate. Block size 80 x 60 mm, wear plate 200 x 15 mm, concrete fracture energy 100 J/m^2, and duration 0.10 s are typical values.",
+  "description": "A notched concrete block lands at 6 m/s (about a 1.8 m drop) on a hard steel wear plate clamped underneath. It starts 0.5 mm above the plate, so the run covers the hit itself rather than the fall. Block 80 x 60 mm, wear plate 200 x 15 mm, concrete crack energy 100 J/m^2 (typical value, not from the materials sheet).",
   "gravity": true,
-  "duration": 0.1,
+  "duration": 0.0004,
   "meshResolution": "fine",
   "parts": [
     {
       "name": "Wear plate",
-      "size": [0.2, 0.015],
-      "center": [0.0, -0.0075],
+      "size": [
+        0.2,
+        0.015
+      ],
+      "center": [
+        0.0,
+        -0.0075
+      ],
       "support": "clampBottom",
       "material": "steel-very-hard-500"
     },
     {
       "name": "Concrete block",
-      "size": [0.08, 0.06],
-      "center": [0.0, 0.045],
+      "size": [
+        0.08,
+        0.06
+      ],
+      "center": [
+        0.0,
+        0.0305
+      ],
       "material": "concrete-normal",
       "fracture": {
         "strength": 3500000.0,
@@ -24,7 +36,11 @@
         "centerFraction": 0.0,
         "widthFraction": 0.15,
         "depthFraction": 0.25
-      }
+      },
+      "velocity": [
+        0.0,
+        -6.0
+      ]
     }
   ],
   "monitor": "Concrete block"

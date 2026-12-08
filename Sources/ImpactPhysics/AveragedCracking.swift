@@ -40,6 +40,8 @@ package enum AveragedCracking {
     /// Fewest l_c between two faces that open in the same step (see `MaterialFracture.insert`). Check-only to change.
     package nonisolated(unsafe) static var spacing = 1.0
 
+    /// Crack tips may not outrun the Rayleigh wave speed (`MaterialFracture.crackSpeed`). On in the app; check-only to turn off.
+    package nonisolated(unsafe) static var speedLimit = true
     /// Check-only trace of the faces this rule opens (`ImpactCheck --breakup-audit part=trace`). nil (always, in the app)
     /// records nothing; set to [] to collect one line per opened face, up to `traceLimit` lines.
     package nonisolated(unsafe) static var trace: [String]? = nil

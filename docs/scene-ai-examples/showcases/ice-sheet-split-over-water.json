@@ -1,10 +1,10 @@
 {
-  "description": "A 240 x 40 mm ice sheet (larger than the 120 x 30 mm example) resting 1 mm above a soft water-like support and split by a buried propellant charge in a 4 mm central pocket.",
+  "description": "A 240 x 40 mm ice sheet (larger than the 120 x 30 mm example) resting 1 mm above a very soft support that stands in for water (a soft solid, not a liquid), split by a buried propellant charge in a 4 mm central pocket.",
   "duration": 0.0005,
   "meshResolution": "fine",
   "parts": [
     {
-      "name": "Water support",
+      "name": "Soft support (stands in for water)",
       "size": [
         0.28,
         0.04
