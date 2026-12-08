@@ -1,0 +1,70 @@
+# TEMPORARY (thread "Check why granite got slow"): times the granite block before and after the crack speed limit
+# (PR 201) on GitHub Linux runners. speed=off in the same binary is the rule exactly as it was before PR 201.
+# Removed before the PR is marked ready.
+name: granite timing
+on:
+  push:
+    branches: [claude/project-thread-2gdzhd]
+    paths: ['.github/workflows/granite-timing.yml']
+permissions:
+  contents: read
+concurrency:
+  group: granite-timing
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: swift:6.2.4-noble
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
+          restore-keys: spm-linux-6.2.4-
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v "^\[" | tail -60
+          mkdir -p bin && cp .build/release/ImpactCheck bin/
+      - uses: actions/upload-artifact@v4
+        with: { name: timing-tools, path: bin/, retention-days: 2 }
+  # Same runner, one run at a time: before (speed=off) then after (speed=on), the app's 2 mm mesh, full 300 µs.
+  ab-2mm:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: timing-tools, path: bin }
+      - name: Before then after
+        shell: bash
+        run: |
+          chmod +x bin/*; export PATH="$PWD/bin:$PATH"; nproc
+          timeout 50m ImpactCheck --breakup-audit part=count mesh=2 speed=off every=25 || echo "exit $?"
+          timeout 50m ImpactCheck --breakup-audit part=count mesh=2 speed=on every=25 || echo "exit $?"
+  # Where the time goes with the limit on, 2 mm, first 100 µs (sampling profiler, host not container).
+  profile:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        speed: [on, off]
+    name: profile-${{ matrix.speed }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: timing-tools, path: bin }
+      - name: Install perf
+        run: sudo apt-get update -qq && (sudo apt-get install -y -qq linux-tools-common linux-tools-$(uname -r) || sudo apt-get install -y -qq linux-tools-azure) >/dev/null; sudo sysctl -w kernel.perf_event_paranoid=-1
+      - name: Profile
+        shell: bash
+        run: |
+          chmod +x bin/*
+          timeout 40m perf record -F 199 -g -o perf.data bin/ImpactCheck --breakup-audit part=count mesh=2 speed=${{ matrix.speed }} until=100 every=25 || echo "exit $?"
+          perf report -i perf.data --no-children --percent-limit 1.5 --stdio -g none 2>/dev/null | head -70
+          echo "=== inclusive"
+          perf report -i perf.data --children --percent-limit 3 --stdio -g none 2>/dev/null | head -70
