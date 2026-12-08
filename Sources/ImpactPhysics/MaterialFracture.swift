@@ -287,7 +287,9 @@ package struct MaterialFracture: Sendable {
             let shear = (young / (2 * (1 + nu) * density)).squareRoot()
             // Rayleigh wave speed, Viktorov's approximation c_R ≈ c_s (0.862 + 1.14 ν) / (1 + ν) (within 0.5% for 0 ≤ ν ≤ 0.5).
             crackSpeed = shear * (0.862 + 1.14 * nu) / (1 + nu)
-            exposedAt = Array(repeating: -.infinity, count: mesh.reference.count)
+            // Interior nodes are not exposed yet (+∞); the starting surface (outside and pocket) always was (−∞).
+            exposedAt = Array(repeating: .infinity, count: mesh.reference.count)
+            for e in mesh.boundary { exposedAt[e.a] = -.infinity; exposedAt[e.b] = -.infinity }
         } else {
             crackSpeed = nil
         }

@@ -2,7 +2,7 @@
   "description": "A notched concrete block lands at 6 m/s (about a 1.8 m drop) on a hard steel wear plate clamped underneath. It starts 0.5 mm above the plate, so the run covers the hit itself rather than the fall. Block 80 x 60 mm, wear plate 200 x 15 mm, concrete crack energy 100 J/m^2 (typical value, not from the materials sheet).",
   "gravity": true,
   "duration": 0.0004,
-  "meshResolution": "fine",
+  "meshResolution": "x4",
   "parts": [
     {
       "name": "Wear plate",

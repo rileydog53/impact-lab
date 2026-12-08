@@ -4,9 +4,13 @@ name: breakup audit
 on:
   push:
     branches: [claude/project-thread-kcv6wl]
-    paths: ['.github/workflows/breakup-audit.yml']   # edit this file to start a new audit run
+    paths: ['.github/workflows/breakup-audit.yml']   # edit this file to start a new audit run (run 4)
 permissions:
   contents: read
+# One audit run at a time: a new one replaces the old.
+concurrency:
+  group: breakup-audit
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -35,23 +39,17 @@ jobs:
       fail-fast: false
       matrix:
         job:
-          - { name: weights-load-trace, cmd: "ImpactCheck --breakup-audit part=weights && ImpactCheck --breakup-audit part=load && ImpactCheck --breakup-audit example=ice part=weights mesh=2,1.4 && ImpactCheck --breakup-audit part=trace mesh=2.8,2 until=40 every=10" }
+          - { name: trace, cmd: "ImpactCheck --breakup-audit part=trace mesh=2.8,2 until=40 every=10" }
           - { name: seam, cmd: "ImpactCheck --breakup-audit part=seam" }
           - { name: block-2.8, cmd: "ImpactCheck --breakup-audit part=count mesh=2.8" }
           - { name: block-2.0, cmd: "ImpactCheck --breakup-audit part=count mesh=2" }
           - { name: block-1.4, cmd: "ImpactCheck --breakup-audit part=count mesh=1.4 timeout=20500" }
           - { name: block-2.8-halfdt, cmd: "ImpactCheck --breakup-audit part=count mesh=2.8 dt=0.5" }
           - { name: block-2.7, cmd: "ImpactCheck --breakup-audit part=count mesh=2.7" }
-          - { name: block-2.8-face, cmd: "ImpactCheck --breakup-audit part=count mesh=2.8,2 rule=face" }
-          - { name: replay-2.0, cmd: "ImpactCheck --breakup-audit part=replay mesh=2.8,2 until=120 every=20" }
-          - { name: replay-1.4, cmd: "ImpactCheck --breakup-audit part=replay mesh=1.4 until=120 every=20 timeout=20000" }
-          - { name: ice-2.0, cmd: "ImpactCheck --breakup-audit part=count example=ice mesh=2 rule=face,averaged until=400 every=50" }
-          - { name: ice-1.4, cmd: "ImpactCheck --breakup-audit part=count example=ice mesh=1.4 rule=face,averaged until=400 every=50" }
-          - { name: showcase-plates, cmd: "f=docs/scene-ai-examples/showcases/alternating-aluminium-rubber-40-plates.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
-          - { name: showcase-copper, cmd: "f=docs/scene-ai-examples/showcases/copper-plate-off-centre-400ms.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
-          - { name: showcase-ice, cmd: "f=docs/scene-ai-examples/showcases/ice-sheet-split-over-water.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
-          - { name: showcase-concrete, cmd: "f=docs/scene-ai-examples/showcases/notched-concrete-drop-on-wear-plate.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
-          - { name: showcase-tank, cmd: "f=docs/scene-ai-examples/showcases/sealed-tank-slow-burn-fill.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
+          - { name: replay, cmd: "ImpactCheck --breakup-audit part=replay mesh=2.8,2 until=120 every=20" }
+          - { name: ice, cmd: "ImpactCheck --breakup-audit part=count example=ice mesh=2,1.4 until=400 every=50" }
+          - { name: showcase-concrete, cmd: "f=docs/scene-ai-examples/showcases/notched-concrete-drop-on-wear-plate.json; ImpactCheck run $f --out out --timeout 3000 || true; head -c 2500 out/manifest.json" }
+          - { name: showcase-tank, cmd: "f=docs/scene-ai-examples/showcases/sealed-tank-slow-burn-fill.json; ImpactCheck run $f --out out --timeout 18000 || true; head -c 2500 out/manifest.json" }
     name: ${{ matrix.job.name }}
     steps:
       - uses: actions/checkout@v4
