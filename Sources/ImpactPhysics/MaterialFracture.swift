@@ -359,6 +359,30 @@ package struct MaterialFracture: Sendable {
         return fans
     }
 
+    /// Check-only (`AveragedCracking.trace`): one line per face opened this step, with the stress at the face alone and
+    /// the averaged stress that decided it (both over the strength), and a count of faces whose own stress reached the
+    /// strength but stayed shut. Changes nothing in the run.
+    private func traceOpenings(_ pending: [(index: Int, traction: Point, bulkGap: Double, torn: Bool)], piola: [ElementPiola],
+                               mesh: Mesh, time: Double) {
+        var opened = Set<Int>()
+        for item in pending {
+            opened.insert(item.index)
+            let face = faces[item.index]
+            let local = 0.5 * (piola[face.a].traction(face.normal) + piola[face.b].traction(face.normal))
+            if item.torn { AveragedCracking.tally.other += 1 } else { AveragedCracking.tally.averaged += 1 }
+            guard AveragedCracking.trace!.count < AveragedCracking.traceLimit else { continue }
+            let m = 0.5 * (mesh.reference[cornerNodes[face.left.a]] + mesh.reference[cornerNodes[face.left.b]])
+            AveragedCracking.trace!.append(String(format: "%7.2f µs  face at (%6.1f, %6.1f) mm, %.2f mm long: own stress %.2f, averaged %.2f of the strength, opened by %@",
+                                                  1e6 * time, 1e3 * m.x, 1e3 * m.y, 1e3 * face.length,
+                                                  simd_length(local) / face.strength, simd_length(item.traction) / face.strength,
+                                                  item.torn ? "a torn triangle" : "the averaged stress"))
+        }
+        for (i, face) in faces.enumerated() where slots[i] < 0 && face.canOpen && !opened.contains(i) {
+            let local = 0.5 * (piola[face.a].traction(face.normal) + piola[face.b].traction(face.normal))
+            if simd_dot(local, face.normal) >= 0 && simd_length(local) >= face.strength { AveragedCracking.tally.heldShut += 1 }
+        }
+    }
+
     package mutating func insert(position: [Point], piola: [ElementPiola], mesh: Mesh, damage: [Double]? = nil,
                                  time: Double = 0) -> (mesh: Mesh, sources: [Int])? {
         var pending: [(index: Int, traction: Point, bulkGap: Double, torn: Bool)] = []
@@ -496,6 +520,7 @@ package struct MaterialFracture: Sendable {
         // Reinstating a face whose ends were already joined cannot change
         // the groups. Each retained cut releases at least one endpoint.
         guard !pending.isEmpty else { return nil }
+        if averagingLength != nil, AveragedCracking.trace != nil { traceOpenings(pending, piola: piola, mesh: mesh, time: time) }
         var rootForNode = Array(repeating: -1, count: mesh.reference.count)
         var nodeForRoot = Array(repeating: -1, count: cornerNodes.count)
         var sources = Array(mesh.reference.indices)

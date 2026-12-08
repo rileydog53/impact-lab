@@ -506,6 +506,11 @@ if CommandLine.arguments.dropFirst().contains("--crack-gas") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--breakup-audit") {
+    try breakupAuditCheck(arguments: Array(CommandLine.arguments.dropFirst()))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--averaged-cracking") {
     try averagedCrackingCheck(arguments: Array(CommandLine.arguments.dropFirst()))
     exit(EXIT_SUCCESS)

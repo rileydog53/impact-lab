@@ -1,0 +1,64 @@
+# TEMPORARY (thread "Make crumb sizes stop following the mesh"): runs the breakup audit on GitHub Linux runners so the
+# Macs stay free. Removed before the PR is marked ready.
+name: breakup audit
+on:
+  push:
+    branches: [claude/project-thread-kcv6wl]
+    paths: ['.github/workflows/breakup-audit.yml']   # edit this file to start a new audit run
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: swift:6.2.4-noble
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
+          restore-keys: spm-linux-6.2.4-
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v "^\[" | tail -60
+          mkdir -p bin && cp .build/release/ImpactCheck bin/
+      - uses: actions/upload-artifact@v4
+        with: { name: audit-tools, path: bin/, retention-days: 2 }
+  audit:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+          - { name: weights-load-trace, cmd: "ImpactCheck --breakup-audit part=weights && ImpactCheck --breakup-audit part=load && ImpactCheck --breakup-audit example=ice part=weights mesh=2,1.4 && ImpactCheck --breakup-audit part=trace mesh=2.8,2 until=40 every=10" }
+          - { name: seam, cmd: "ImpactCheck --breakup-audit part=seam" }
+          - { name: block-2.8, cmd: "ImpactCheck --breakup-audit part=count mesh=2.8" }
+          - { name: block-2.0, cmd: "ImpactCheck --breakup-audit part=count mesh=2" }
+          - { name: block-1.4, cmd: "ImpactCheck --breakup-audit part=count mesh=1.4 timeout=20500" }
+          - { name: block-2.8-halfdt, cmd: "ImpactCheck --breakup-audit part=count mesh=2.8 dt=0.5" }
+          - { name: block-2.7, cmd: "ImpactCheck --breakup-audit part=count mesh=2.7" }
+          - { name: block-2.8-face, cmd: "ImpactCheck --breakup-audit part=count mesh=2.8,2 rule=face" }
+          - { name: replay-2.0, cmd: "ImpactCheck --breakup-audit part=replay mesh=2.8,2 until=120 every=20" }
+          - { name: replay-1.4, cmd: "ImpactCheck --breakup-audit part=replay mesh=1.4 until=120 every=20 timeout=20000" }
+          - { name: ice-2.0, cmd: "ImpactCheck --breakup-audit part=count example=ice mesh=2 rule=face,averaged until=400 every=50" }
+          - { name: ice-1.4, cmd: "ImpactCheck --breakup-audit part=count example=ice mesh=1.4 rule=face,averaged until=400 every=50" }
+          - { name: showcase-plates, cmd: "f=docs/scene-ai-examples/showcases/alternating-aluminium-rubber-40-plates.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
+          - { name: showcase-copper, cmd: "f=docs/scene-ai-examples/showcases/copper-plate-off-centre-400ms.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
+          - { name: showcase-ice, cmd: "f=docs/scene-ai-examples/showcases/ice-sheet-split-over-water.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
+          - { name: showcase-concrete, cmd: "f=docs/scene-ai-examples/showcases/notched-concrete-drop-on-wear-plate.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
+          - { name: showcase-tank, cmd: "f=docs/scene-ai-examples/showcases/sealed-tank-slow-burn-fill.json; ImpactCheck --validate-scene $f; ImpactCheck run $f --out out --timeout 18000; cat out/manifest.json | head -c 4000" }
+    name: ${{ matrix.job.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: audit-tools, path: bin }
+      - name: Run
+        shell: bash
+        run: |
+          chmod +x bin/*; export PATH="$PWD/bin:$PATH"
+          ${{ matrix.job.cmd }}
