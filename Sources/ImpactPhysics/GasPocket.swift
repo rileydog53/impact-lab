@@ -38,6 +38,13 @@ public struct GasPocket: Codable, Equatable, Sendable {
         /// Start the release when the equivalent stress in any element touching the pocket wall first reaches
         /// `triggerValue` pascals (an impact or squeeze "sets it off").
         case wallStress
+        /// Start the release when the gas in the pocket, or the hottest element touching its wall (for bodies that
+        /// track temperature), first reaches `triggerValue` kelvin. Compression heats the gas, so squeezing a pocket
+        /// hard enough sets it off ("heat"). With a named fill the default is the sheet's decomposition temperature.
+        case temperature
+        /// Start the release when the pressure in any element touching the pocket wall first reaches `triggerValue`
+        /// pascals, squeezing (a "hard hit"). The value is a labelled typical for the fill, not a measured sensitivity.
+        case shock
     }
 
     /// Simplified energy release into the pocket. Illustrative cause, real energy accounting.
@@ -71,11 +78,32 @@ public struct GasPocket: Codable, Equatable, Sendable {
 
         public init() {}
 
+        /// A release for the sheet's energetic row `id` (the editor's "Fill" choice): that row's energy and density, the
+        /// fill's typical gas numbers, the trigger's default value, and `fillFraction` of the pocket packed. nil for an unknown id.
+        public init?(fill id: String, trigger: Trigger = .time, fillFraction: Double = 0.05) {
+            guard let known = PocketFill(id: id) else { return nil }
+            self.init()
+            fill = id
+            self.fillFraction = fillFraction
+            if let e = known.energyPerKilogram { energyPerKilogram = e }
+            if let d = known.density { fillDensity = d }
+            gasPerKilogram = known.gasPerKilogram
+            gasShare = known.gasShare
+            setTrigger(trigger)
+        }
+
+        /// Change what sets the release off and move the value to that trigger's default (time: at the start;
+        /// stress: 150 MPa, as in the granite example; heat and hard hit: the fill's own typical value).
+        public mutating func setTrigger(_ next: Trigger) {
+            trigger = next
+            triggerValue = Self.typicalTriggerValue(next, fill: fill) ?? (next == .wallStress ? 1.5e8 : 0)
+        }
+
         private enum CodingKeys: String, CodingKey { case trigger, triggerValue, fill, fillFraction, energyPerKilogram, fillDensity, gasPerKilogram, gasShare, duration }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             trigger = try c.decodeIfPresent(Trigger.self, forKey: .trigger) ?? trigger
-            triggerValue = try c.decodeIfPresent(Double.self, forKey: .triggerValue) ?? triggerValue
+            let givenTrigger = try c.decodeIfPresent(Double.self, forKey: .triggerValue)
             fill = try c.decodeIfPresent(String.self, forKey: .fill)
             fillFraction = try c.decodeIfPresent(Double.self, forKey: .fillFraction) ?? fillFraction
             // A named fill sets the defaults; explicit keys below still win.
@@ -85,11 +113,45 @@ public struct GasPocket: Codable, Equatable, Sendable {
                 gasPerKilogram = typical.gasPerKilogram
                 gasShare = typical.gasShare
             }
+            triggerValue = givenTrigger ?? Self.typicalTriggerValue(trigger, fill: fill) ?? triggerValue
             energyPerKilogram = try c.decodeIfPresent(Double.self, forKey: .energyPerKilogram) ?? energyPerKilogram
             fillDensity = try c.decodeIfPresent(Double.self, forKey: .fillDensity) ?? fillDensity
             gasPerKilogram = try c.decodeIfPresent(Double.self, forKey: .gasPerKilogram) ?? gasPerKilogram
             gasShare = try c.decodeIfPresent(Double.self, forKey: .gasShare) ?? gasShare
             duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? duration
+        }
+
+        /// The trigger value used when a scene or the editor gives none: the fill's decomposition temperature (sheet) or
+        /// its typical shock sensitivity for the heat and hard-hit triggers, else nil (time and stress keep their own default).
+        public static func typicalTriggerValue(_ trigger: Trigger, fill: String?) -> Double? {
+            switch trigger {
+            case .temperature: return fill.flatMap { PocketFill(id: $0)?.ignitionTemperature } ?? PocketFill.defaultIgnitionTemperature
+            case .shock: return fill.flatMap { PocketFill(id: $0)?.shockPressure } ?? PocketFill.defaultShockPressure
+            case .time, .wallStress: return nil
+            }
+        }
+
+        /// What sets the release off, in plain words, for the readout, e.g. "heat: gas or wall reaches 190 °C".
+        public var triggerDescription: String {
+            switch trigger {
+            case .time: return triggerValue <= 0 ? "at the start" : String(format: "after %.3g ms", triggerValue * 1e3)
+            case .wallStress: return String(format: "when wall stress reaches %.3g MPa", triggerValue / 1e6)
+            case .temperature: return String(format: "when the gas or wall reaches %.0f °C (%@)", triggerValue - 273.15, thresholdSource)
+            case .shock: return String(format: "when wall pressure reaches %.2g GPa (%@)", triggerValue / 1e9, thresholdSource)
+            }
+        }
+
+        /// Where the heat or hard-hit threshold comes from, for labels.
+        public var thresholdSource: String {
+            guard let fill, let record = PocketFill(id: fill) else { return "typical placeholder" }
+            switch trigger {
+            case .temperature:
+                if record.record.decompositionTemp == triggerValue { return "materials sheet decomposition temperature" }
+                return triggerValue == PocketFill.defaultIgnitionTemperature || triggerValue == record.ignitionTemperature ? "typical, unchecked" : "set in the scene"
+            case .shock:
+                return triggerValue == record.shockPressure ? "typical, unchecked" : "set in the scene"
+            case .time, .wallStress: return "set in the scene"
+            }
         }
 
         /// Where the energy per kilogram comes from, in plain words, for the readout and notes.
@@ -101,9 +163,9 @@ public struct GasPocket: Codable, Equatable, Sendable {
             return energyPerKilogram == Self.typicalEnergyPerKilogram ? "typical placeholder" : "set in the scene"
         }
 
-        /// One line for the readout, e.g. "TNT, 4.18 MJ/kg (materials sheet), 5% of the pocket".
+        /// One line for the readout, e.g. "Fast charge, cast type, 4.18 MJ/kg (materials sheet), 5% of the pocket".
         public var fillDescription: String {
-            let name = fill.flatMap { PocketFill(id: $0)?.record.name } ?? "Unnamed fill"
+            let name = fill.flatMap { PocketFill(id: $0)?.displayName } ?? "Unnamed fill"
             var text = String(format: "%@, %.2f MJ/kg (%@)", name, energyPerKilogram / 1e6, energySource)
             if fillFraction < 1 { text += String(format: ", %.1f%% of the pocket", 100 * fillFraction) }
             return text
@@ -246,6 +308,30 @@ public struct PocketFill: Sendable {
 
     public var energyPerKilogram: Double? { record.energyReleased.map { $0 * 1e6 } }
     public var density: Double? { record.density }
+
+    /// The neutral name shown in the app (Joseph, 2026-12-08: no product or weapon names on screen). The sheet row and its
+    /// source stay underneath (`record`), and the checks and the Credits area still name the sheet rows.
+    public var displayName: String { Self.neutralNames[record.id] ?? "Energetic fill" }
+    static let neutralNames: [String: String] = [
+        "tnt": "Fast charge, cast type", "c4": "Fast charge, moldable type", "comp-b": "Fast charge, mixed type",
+        "nitrocellulose-propellant": "Slow-burn propellant", "thermite": "Thermite-type mix", "li-ion-pack": "Battery pack",
+    ]
+
+    /// Starting guesses for the heat and hard-hit triggers when a fill names no number of its own.
+    public static let defaultIgnitionTemperature = 600.0
+    public static let defaultShockPressure = 2e9
+    /// Temperature (K) at which this fill sets itself off: the sheet's decomposition temperature when it has one
+    /// (loaded as given), else a typical value (thermite ignites well above 1000 K; unchecked).
+    public var ignitionTemperature: Double { record.decompositionTemp ?? Self.typicalIgnition[record.id] ?? Self.defaultIgnitionTemperature }
+    /// Pressure (Pa) at which a hard hit sets this fill off. TYPICAL, NOT IN THE SHEET, UNCHECKED, rounded: of the order of
+    /// the few-GPa shock pressures that start cast and pressed explosives, lower for a propellant that burns when crushed,
+    /// lower still for a cell pack crushed into an internal short, high for thermite. Illustrative sensitivity, not a
+    /// measured initiation threshold (real initiation depends on shock duration and hot spots, which this does not model).
+    public var shockPressure: Double { Self.typicalShock[record.id] ?? Self.defaultShockPressure }
+    static let typicalIgnition: [String: Double] = ["thermite": 1300]
+    static let typicalShock: [String: Double] = [
+        "tnt": 5e9, "c4": 3e9, "comp-b": 3e9, "nitrocellulose-propellant": 1e9, "thermite": 5e9, "li-ion-pack": 3e8,
+    ]
 
     /// Typical gas made per kilogram (mol/kg) and gas share, by sheet id. Unchecked typical values.
     static let typical: [String: (gas: Double, share: Double)] = [

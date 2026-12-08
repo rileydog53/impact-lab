@@ -9,6 +9,9 @@ Updated 2026-12-07 (drift check). One line per item; PR numbers are on GitHub. O
 - Open: granite block on flowing gas with averaged cracking (Duet; 33 pieces at 2.8 mm, 51 at 2.0 mm, 1.4 mm never finished; switch only if every gate passes); real-experiments numbers re-recorded with the flowing tank and launch.command fix (PR 183); lead softening stays a placeholder (no verified fit).
 - Merge queue: now a 15-minute schedule (PR 184) after the label trigger failed at startup; first real use pending.
 
+## Now: energetic fills in the editor (2026-12-07)
+- Choose the fill and what sets it off (time, heat, hard hit) in the editor; thresholds from the sheet or labelled typical. Details: [docs/TRIGGERED_FILLS.md](docs/TRIGGERED_FILLS.md).
+
 ## Done: sandbox feel (2026-12-07)
 Shape mode, smooth playback, drag and drop, quick parts, construction shortcuts (PRs 153-158, 167); on the Desktop build. Round 2 is under Later.
 

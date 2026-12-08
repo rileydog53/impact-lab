@@ -430,6 +430,10 @@ if CommandLine.arguments.dropFirst().contains("--gas-flow") {
     try gasFlowCheck(quick: CommandLine.arguments.contains("quick"), only: only, channels: CommandLine.arguments.contains("channels"))
     exit(EXIT_SUCCESS)
 }
+if CommandLine.arguments.dropFirst().contains("--triggered-fills") {
+    try triggeredFillCheck()
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
     let only = CommandLine.arguments.first { $0.hasPrefix("only=") }.map { String($0.dropFirst(5)) }
     try pocketFillCheck(quick: CommandLine.arguments.contains("quick"), only: only)
