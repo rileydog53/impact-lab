@@ -798,8 +798,13 @@ public struct AssemblySimulation: Sendable {
             guard let pocket = part.gasPocket, pocket.enabled, let outline = part.outline else { continue }
             let hole = outline.fitted(to: part.size).holes[pocket.hole]
             if pocket.flow != nil {
+                let others: [GasFlowState.Neighbour] = pocket.flow?.allBodies == true
+                    ? bodies.indices.filter { $0 != i }.map { j in
+                        GasFlowState.Neighbour(part: j, position: bodies[j].position, velocity: bodies[j].velocity, mesh: bodies[j].mesh, meshVersion: 0)
+                    } : []
                 flows.append(try GasFlowState(part: i, settings: pocket, mesh: bodies[i].mesh, hole: hole, position: bodies[i].position,
-                                              velocity: bodies[i].velocity, seams: fractures[i]?.crackSeams ?? [], meshVersion: 0))
+                                              velocity: bodies[i].velocity, seams: fractures[i]?.crackSeams ?? [], meshVersion: 0,
+                                              neighbours: others))
                 continue
             }
             pockets.append(try GasPocketState(part: i, settings: pocket, mesh: bodies[i].mesh, reference: hole,
@@ -820,7 +825,10 @@ public struct AssemblySimulation: Sendable {
             for pocket in pockets {
                 pocket.applyForces(position: bodies[pocket.part].position, to: &steps[pocket.part].appliedForce)
             }
-            for flow in flows { flow.applyForces(to: &steps[flow.part].appliedForce) }
+            for flow in flows {
+                flow.applyForces(to: &steps[flow.part].appliedForce)
+                for (r, part) in flow.neighbourParts.enumerated() { flow.applyForces(toNeighbour: r, &steps[part].appliedForce) }
+            }
             for link in links {
                 let a = link.firstBody, b = link.secondBody
                 let start = link.first.point(in: bodies[a].position, mesh: bodies[a].mesh)
@@ -1529,12 +1537,17 @@ public struct AssemblySimulation: Sendable {
             for k in nextFlows.indices {
                 let i = nextFlows[k].part
                 let before = nextFlows[k].released
+                let seen: [GasFlowState.Neighbour] = nextFlows[k].neighbourParts.map { j in
+                    GasFlowState.Neighbour(part: j, position: steps[j].nextPosition, mesh: steps[j].body.mesh,
+                                           meshVersion: meshVersion[j], sources: splitSources[j])
+                }
                 guard nextFlows[k].advance(position: steps[i].nextPosition, mesh: steps[i].body.mesh, meshVersion: meshVersion[i],
-                                           seams: nextFractures[i]?.crackSeams ?? [], sources: splitSources[i],
+                                           seams: nextFractures[i]?.crackSeams ?? [], sources: splitSources[i], neighbours: seen,
                                            time: time, dt: dt, force: &steps[i].nextApplied) else {
                     failure = "The gas flow around \(scene.parts[i].name) became non-finite or needed too many gas steps."
                     return false
                 }
+                for (r, j) in nextFlows[k].neighbourParts.enumerated() { nextFlows[k].applyForces(toNeighbour: r, &steps[j].nextApplied) }
                 trial.pocketGas += nextFlows[k].storedEnergy
                 trial.pocketHeat += nextFlows[k].released - nextFlows[k].releasedToGas
                 trial.pocketReleased += nextFlows[k].released - before

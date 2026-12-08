@@ -19,10 +19,15 @@ public struct GasFlow: Codable, Equatable, Sendable {
     public var crackChannels: Bool?
     /// Gas viscosity inside thin cracks (Pa s), for bracket runs. nil: nitrogen's, by temperature (`CrackChannel.viscosity`).
     public var crackViscosity: Double?
+    /// EXPERIMENTAL, off by default (nil): the gas sees every body in the scene, not only the one holding the pocket.
+    /// Every wall in the grid is pushed by the gas (each body gets its own share of the force, split along the edge the
+    /// way the solid's shape functions do), and gas pushes bodies that stand free in the air. Off: the gas sees only its
+    /// own body, exactly as before.
+    public var allBodies: Bool?
 
     public init() {}
 
-    private enum CodingKeys: String, CodingKey { case cellSize, maxCells, margin, crackChannels, crackViscosity }
+    private enum CodingKeys: String, CodingKey { case cellSize, maxCells, margin, crackChannels, crackViscosity, allBodies }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         cellSize = try c.decodeIfPresent(Double.self, forKey: .cellSize)
@@ -30,13 +35,14 @@ public struct GasFlow: Codable, Equatable, Sendable {
         margin = try c.decodeIfPresent(Double.self, forKey: .margin) ?? margin
         crackChannels = try c.decodeIfPresent(Bool.self, forKey: .crackChannels)
         crackViscosity = try c.decodeIfPresent(Double.self, forKey: .crackViscosity)
+        allBodies = try c.decodeIfPresent(Bool.self, forKey: .allBodies)
     }
 
     /// Plain-words note shown with the gas-in-thin-cracks switch when it is on.
     public static let crackChannelLimitations = "Gas in thin cracks is experimental. Cracks too thin for the gas grid get their own one-line gas: it seeps in by a published thin-gap flow rule, held back by the gas's stickiness (nitrogen's, a stand-in for the burnt gas, whose mix is not sourced), its front never outruns the gas's own expansion speed, and it pushes the crack faces apart. Its books are checked and a straight slot matches the rule by hand; nothing is checked against experiments. Gas enters only fully broken faces, and none below 0.1 µm (a guess). The dry part of a crack ahead of the gas feels no pressure at all, where real gas would leave near-vacuum."
 
     /// Plain-words limits, shown in the app whenever the model is on.
-    public static let limitations = "Flowing gas is experimental. Its energy books are checked, and the steel pipe and aluminium can run through bursting; the waves and jets look plausible but are not checked against experiments. Pocket gas and outside air are treated as one kind of gas, no heat passes between gas and wall, and the gas sees only its own body. Cracks pass gas by a published thin-slit rule until they are six grid cells wide; after that the grid carries the gas, held to the same rule up to 24 cells and fading to the grid's own flow by 48. Gas that leaves the grid around the body counts as vented. The crack-width escape and gas-on-cracks settings do nothing while this is on."
+    public static let limitations = "Flowing gas is experimental. Its energy books are checked, and the steel pipe and aluminium can run through bursting; the waves and jets look plausible but are not checked against experiments. Pocket gas and outside air are treated as one kind of gas, no heat passes between gas and wall, and, unless “gas sees every body” is on (allBodies), the gas sees only its own body. Cracks pass gas by a published thin-slit rule until they are six grid cells wide; after that the grid carries the gas, held to the same rule up to 24 cells and fading to the grid's own flow by 48. Gas that leaves the grid around the body counts as vented. The crack-width escape and gas-on-cracks settings do nothing while this is on."
 
     var isValid: Bool {
         (cellSize.map { (1e-6...1).contains($0) } ?? true) && (1_000...2_000_000).contains(maxCells) && (0.05...5).contains(margin)
@@ -154,6 +160,20 @@ struct GasFlowState: Sendable {
     private var x0: [Point] = []
     private var heldNodes: [Int] = []
     private var heldForce: [Point] = []            // gauge force for the solid
+    private var pendingRanges: [(part: Int, base: Int, count: Int)]? = nil
+    /// Another body the gas sees (`GasFlow.allBodies`): its nodes follow the host's in one combined numbering.
+    struct Neighbour: Sendable {
+        var part: Int
+        var position: [Point]
+        var velocity: [Point] = []
+        var mesh: Mesh
+        var meshVersion: Int
+        var sources: [Int]? = nil
+    }
+    /// Each body's node range in the combined numbering, host first (the host alone: one range from 0).
+    private(set) var ranges: [(part: Int, base: Int, count: Int)] = []
+    /// The bodies after the host, in combined order.
+    var neighbourParts: [Int] { ranges.dropFirst().map(\.part) }
     private var pieceForce: [Double] = []          // full pressure x length, per piece (for the gas)
     private var pieceSealed: [Bool] = []           // piece on a sealed crumb of gas (no push, no work)
     private var macroSteps = 0
@@ -236,15 +256,23 @@ struct GasFlowState: Sendable {
     }
     var wallElements: [Int] { base.wallElements }
 
-    init(part: Int, settings: GasPocket, mesh: Mesh, hole: [Point], position: [Point], velocity: [Point],
-         seams: [CrackSeam], meshVersion: Int) throws {
+    init(part: Int, settings: GasPocket, mesh: Mesh, hole: [Point], position hostPosition: [Point], velocity hostVelocity: [Point],
+         seams: [CrackSeam], meshVersion hostVersion: Int, neighbours: [Neighbour] = []) throws {
+        // Host nodes first, then every other body's (one body only: the same arrays as before).
+        let position = neighbours.isEmpty ? hostPosition : hostPosition + neighbours.flatMap(\.position)
+        let velocity = neighbours.isEmpty ? hostVelocity : hostVelocity + neighbours.flatMap { $0.velocity.isEmpty ? [Point](repeating: .zero, count: $0.position.count) : $0.velocity }
+        let meshVersion = hostVersion + neighbours.reduce(0) { $0 + $1.meshVersion }
+        var base0 = hostPosition.count
+        var initialRanges: [(part: Int, base: Int, count: Int)] = [(part, 0, hostPosition.count)]
+        for nb in neighbours { initialRanges.append((nb.part, base0, nb.position.count)); base0 += nb.position.count }
+        ranges = initialRanges
         let flow = settings.flow ?? GasFlow()
-        let base = try GasPocketState(part: part, settings: settings, mesh: mesh, reference: hole, position: position)
+        let base = try GasPocketState(part: part, settings: settings, mesh: mesh, reference: hole, position: hostPosition)
         self.part = part
         self.base = base
         do {
             walls = try PocketBoundary(loop: base.loop, mesh: mesh, orientation: base.sign)
-            try walls.validate(base.loop, position: position)
+            try walls.validate(base.loop, position: hostPosition)
         } catch {
             throw AssemblyError.gasFlow("Gas pocket", "its wall is not a simple closed outline (\(error))")
         }
@@ -288,7 +316,7 @@ struct GasFlowState: Sendable {
         startVolume = base.startVolume
         // Geometry and starting gas.
         boundaryVersion = meshVersion
-        boundaryEdges = Self.boundaryEdges(mesh)
+        boundaryEdges = Self.combinedEdges(mesh, neighbours, ranges: initialRanges)
         rebuild(position: position, seams: seams, remap: false)
         // Cavity: every connected gas region holding a cell centre inside the hole wall.
         let regions = Self.regions(grid)
@@ -338,6 +366,16 @@ struct GasFlowState: Sendable {
         var out: [Edge] = []
         for (k, c) in count where c > 0 { for _ in 0..<c { out.append(Edge(k.x, k.y)) } }
         return out.sorted { ($0.a, $0.b) < ($1.a, $1.b) }
+    }
+
+    /// The host's boundary edges, then every other body's with its nodes moved into the combined numbering.
+    static func combinedEdges(_ mesh: Mesh, _ neighbours: [Neighbour], ranges: [(part: Int, base: Int, count: Int)]) -> [Edge] {
+        var edges = boundaryEdges(mesh)
+        for (k, nb) in neighbours.enumerated() {
+            let base = ranges[k + 1].base
+            edges += boundaryEdges(nb.mesh).map { Edge($0.a + base, $0.b + base) }
+        }
+        return edges
     }
 
     /// Normal opening of a crack face (average of its two ends), never negative.
@@ -631,15 +669,42 @@ struct GasFlowState: Sendable {
 
     /// Add the held wall forces to `force` (nodes of the current mesh).
     func applyForces(to force: inout [Point]) {
-        for (k, i) in heldNodes.enumerated() { force[i] += heldForce[k] }
+        guard let host = ranges.first, host.count < (heldNodes.last ?? 0) + 1 else {
+            for (k, i) in heldNodes.enumerated() { force[i] += heldForce[k] }
+            return
+        }
+        for (k, i) in heldNodes.enumerated() where i < host.count { force[i] += heldForce[k] }
+    }
+
+    /// The held forces on the `index`-th other body (0 for the first after the host), in that body's own node numbers.
+    func applyForces(toNeighbour index: Int, _ force: inout [Point]) {
+        let r = ranges[index + 1]
+        for (k, i) in heldNodes.enumerated() where i >= r.base && i < r.base + r.count { force[i - r.base] += heldForce[k] }
     }
 
     /// One solid step. `position` is the new solid position (after a crack split, in the new mesh's node numbering, with
     /// `sources` mapping each new node to the node it came from). Ends the gas step when it is due, then adds the held
     /// forces for the new position to `force`. Returns false if the gas failed.
-    mutating func advance(position: [Point], mesh: Mesh, meshVersion: Int, seams: [CrackSeam], sources: [Int]?,
-                          time: Double, dt: Double, force: inout [Point]) -> Bool {
+    mutating func advance(position hostPosition: [Point], mesh: Mesh, meshVersion hostVersion: Int, seams: [CrackSeam], sources hostSources: [Int]?,
+                          neighbours: [Neighbour] = [], time: Double, dt: Double, force: inout [Point]) -> Bool {
         GasClock.start()
+        let position: [Point], sources: [Int]?, meshVersion: Int
+        if neighbours.isEmpty {
+            position = hostPosition; sources = hostSources; meshVersion = hostVersion
+        } else {
+            position = hostPosition + neighbours.flatMap(\.position)
+            meshVersion = hostVersion + neighbours.reduce(0) { $0 + $1.meshVersion }
+            if hostSources == nil && neighbours.allSatisfy({ $0.sources == nil }) {
+                sources = nil
+            } else {
+                // Each new node's old number in the combined numbering of the step before.
+                var s: [Int] = []
+                s.reserveCapacity(position.count)
+                s += (hostSources ?? Array(0..<hostPosition.count)).map { $0 + ranges[0].base }
+                for (k, nb) in neighbours.enumerated() { s += (nb.sources ?? Array(0..<nb.position.count)).map { $0 + ranges[k + 1].base } }
+                sources = s
+            }
+        }
         if macroSteps == 0 { startTime = time }
         macroSteps += 1
         elapsed += dt
@@ -716,7 +781,14 @@ struct GasFlowState: Sendable {
         // New outline (a crack split changes the mesh and its numbering).
         if meshVersion != boundaryVersion {
             boundaryVersion = meshVersion
-            boundaryEdges = Self.boundaryEdges(mesh)
+            var next = ranges
+            if !neighbours.isEmpty {
+                var base = hostPosition.count
+                next[0].count = base
+                for (k, nb) in neighbours.enumerated() { next[k + 1] = (nb.part, base, nb.position.count); base += nb.position.count }
+            }
+            boundaryEdges = Self.combinedEdges(mesh, neighbours, ranges: next)
+            pendingRanges = next
         }
         GasClock.end(8)
         rebuild(position: position, seams: seams, remap: true)
@@ -734,6 +806,7 @@ struct GasFlowState: Sendable {
         } else {
             for k in position.indices { velocity[k] = (position[k] - x0[k]) / T }
         }
+        if let next = pendingRanges { ranges = next; pendingRanges = nil }
         startMacro(position: position, velocity: velocity, dt: dt)
         applyForces(to: &force)
         GasClock.end(11)
