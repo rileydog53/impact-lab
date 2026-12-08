@@ -10,7 +10,7 @@ Hard rules:
 1. Each scene is one JSON object, no comments, no trailing commas, nothing else in the file.
 2. SI units only: metres, seconds, m/s, pascals, kg/m3. Degrees for angles. x right, y up.
 3. Unknown keys are errors. Use only keys in the guide. Material ids must come from the guide's list (or `ImpactCheck --list-materials`).
-4. Every body has a unique `name` (max 48 characters) and a `size` [width, height].
+4. Every body has a unique `name` (max 48 characters) and a `size` [width, height] (a body with an `outline` may leave `size` out).
 5. Bodies must start apart: leave at least 0.5 mm of clearance between any two bodies, or the Calculate button stays off.
 6. At most 64 bodies, 12 connections, 8 gauges per scene. One body holds at most three bonded layers (`bondedLayer`); longer stacks are separate bodies that touch by contact only, so call them stacked plates, not a laminate.
 7. Keep speeds at or below 300 m/s unless I ask otherwise; keep `duration` short (0.0002 to 0.001 s for impacts) and use `"meshResolution": "standard"` or `"fine"` so runs stay quick.
