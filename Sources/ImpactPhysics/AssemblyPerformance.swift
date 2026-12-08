@@ -11,6 +11,26 @@ package struct AssemblyWork: Sendable {
     package var kernel = ElementKernelTiming()
     package var parallelPreparation: UInt64 = 0
     package var parallelSteps = 0
+    // Finer exclusive phases (research/perf-profile). Each nanosecond is in exactly one phase.
+    /// Single-thread joining of shared-node forces and energy terms after the element threads (only measured
+    /// when bodies are not split across lanes; with lanes it stays inside `parallelPreparation`).
+    package var reduction: UInt64 = 0
+    /// Splitting nodes and rebuilding arrays when a crack opens (`fracture` is the search and the cohesive forces).
+    package var rebuild: UInt64 = 0
+    package var selfContact: UInt64 = 0
+    package var gas: UInt64 = 0
+    /// Friction work booking and contact heating. Plastic heating is part of the element loop.
+    package var heat: UInt64 = 0
+    /// Kinetic energy sum and the energy-books check.
+    package var energy: UInt64 = 0
+    package var commit: UInt64 = 0
+    // Counts.
+    package var triangleSteps = 0
+    /// Body (or fragment-surface) pairs whose boxes overlapped, and those of them that touched, summed over steps.
+    package var candidatePairs = 0
+    package var activePairs = 0
+    package var selfContactHits = 0
+    package var splitSteps = 0
     var last: UInt64 = 0
 
     package init() {}
@@ -23,6 +43,17 @@ package struct AssemblyWork: Sendable {
     }
 
     static var now: UInt64 { DispatchTime.now().uptimeNanoseconds }
+}
+
+/// Time spent joining thread results, for the phase profile. Written only while `enabled`, which a measured run
+/// sets only when bodies are stepped one after another, so one thread writes it. One profiled run at a time.
+enum ElementReductionClock {
+    nonisolated(unsafe) static var enabled = false
+    nonisolated(unsafe) static var nanoseconds: UInt64 = 0
+    static func take() -> UInt64 {
+        defer { nanoseconds = 0 }
+        return nanoseconds
+    }
 }
 
 // The production kernel specializes with no per-element timing branches.

@@ -7,6 +7,9 @@ public struct AssemblyRun: Sendable {
 
     package var work: AssemblyWork? { simulation.work }
 
+    /// The app's threading (body lanes) without switching any timers on. Used by `ImpactCheck --phase-profile`.
+    package mutating func useAppThreading() { simulation.configureParallelFEM(true) }
+
     package mutating func measureWork(sampleKernels: Bool = false, parallelFEM: Bool = false) {
         if simulation.work == nil { simulation.work = AssemblyWork() }
         simulation.sampleKernels = sampleKernels

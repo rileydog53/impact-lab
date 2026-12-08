@@ -288,6 +288,11 @@ if let index = CommandLine.arguments.firstIndex(of: "--smooth-field") {
     exit(EXIT_SUCCESS)
 }
 
+if let index = CommandLine.arguments.firstIndex(of: "--phase-profile") {
+    try runPhaseProfile(Array(CommandLine.arguments[(index + 1)...]))
+    exit(EXIT_SUCCESS)
+}
+
 if let index = CommandLine.arguments.firstIndex(of: "--faster-runs-bench") {
     try runFasterRunsBench(Array(CommandLine.arguments[(index + 1)...]))
     exit(EXIT_SUCCESS)

@@ -1426,6 +1426,8 @@ public struct Simulation: Sendable {
         damping?.next = qNext
         defer { termScratch.put((elastic, plasticTerms, viscousTerms)) }
         if failedChunks.contains(true) { return nil }
+        let joinStarted = ElementReductionClock.enabled ? AssemblyWork.now : 0
+        defer { if joinStarted != 0 { ElementReductionClock.nanoseconds += AssemblyWork.now - joinStarted } }
         // Shared nodes, chunk by chunk: element order. Each started at zero, as in the serial loop.
         forces.withUnsafeMutableBufferPointer { forces in
             for chunkLog in logs { for entry in chunkLog { forces[entry.node] += entry.force } }
