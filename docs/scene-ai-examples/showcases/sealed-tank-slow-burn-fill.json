@@ -1,5 +1,5 @@
 {
-  "description": "A sealed steel tank with a slow-burning fill that adds its energy over 2.4 ms, starting at 0.1 ms. The run lasts 2.6 ms so the whole fill is delivered. Uniform gas (one pressure for the whole pocket).",
+  "description": "A sealed steel tank with a slow-burning fill that adds its energy over 2.4 ms, starting at 0.1 ms, until the wall gives. The run lasts 2.6 ms so the whole fill is delivered. Uniform gas (one pressure for the whole pocket). The fill is 6% of the pocket: Antigravity's 2% only reached about 30 MPa, and the tank simply held.",
   "duration": 0.0026,
   "meshResolution": "x4",
   "heatSoftening": true,
@@ -510,7 +510,7 @@
           "triggerValue": 0.0001,
           "duration": 0.0024,
           "fill": "nitrocellulose-propellant",
-          "fillFraction": 0.02
+          "fillFraction": 0.06
         }
       }
     }
