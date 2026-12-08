@@ -924,6 +924,17 @@ struct AssemblyEditor: View {
                         }
                     }
                     GridRow {
+                        numeric("Energy stored (MJ per kg)", value: release.energyPerKilogram, range: 0...1e9, scale: 1e-6) { v in
+                            experiment.updatePart(part.id, action: "Change Stored Energy") { $0.gasPocket?.release?.energyPerKilogram = v }
+                        }
+                        numeric("Gas made (mol per kg)", value: release.gasPerKilogram, range: 0...1000, scale: 1) { v in
+                            experiment.updatePart(part.id, action: "Change Gas Made") { $0.gasPocket?.release?.gasPerKilogram = v }
+                        }
+                    }
+                    GridRow {
+                        numeric("Energy that goes into the gas (%)", value: release.gasShare, range: 0...1, scale: 100) { v in
+                            experiment.updatePart(part.id, action: "Change Gas Share") { $0.gasPocket?.release?.gasShare = v }
+                        }
                         numeric("Share of the hole filled (%)", value: release.fillFraction, range: 0.001...1, scale: 100) { v in
                             experiment.updatePart(part.id, action: "Change Fill Share") { $0.gasPocket?.release?.fillFraction = v }
                         }
