@@ -1,7 +1,7 @@
 # Energetic fills that set themselves off
 
 (2026-12-07, branch `claude/project-thread-c5t12m`.) A body with a hole can hold a sealed gas pocket; since PR 98 the pocket can
-hold an energetic fill from the materials sheet (TNT, C-4, Comp B, smokeless propellant, thermite, Li-ion pack). This adds the
+hold an energetic fill from the materials sheet (shown in the app under neutral names: fast charge cast/moldable/mixed type, slow-burn propellant, thermite-type mix, battery pack). This adds the
 last piece Joseph asked for: choose the fill and what sets it off in the editor, no scene file needed.
 
 ## What is new
@@ -15,8 +15,8 @@ last piece Joseph asked for: choose the fill and what sets it off in the editor,
 | Number | Source |
 |---|---|
 | Energy per kilogram, density | Materials sheet, loaded as given (unchanged since PR 98) |
-| Heat threshold | The sheet's decomposition temperature (TNT 463 K, C-4 478 K, Comp B 418 K, propellant 443 K, Li-ion 413 K). Thermite has none in the sheet: 1300 K, **typical, unchecked** |
-| Hard-hit pressure | **Typical, unchecked, rounded** (TNT 5 GPa, C-4 3, Comp B 3, propellant 1, thermite 5, Li-ion pack 0.3) |
+| Heat threshold | The sheet's decomposition temperature (fast charges 418-478 K, propellant 443 K, battery pack 413 K). Thermite has none in the sheet: 1300 K, **typical, unchecked** |
+| Hard-hit pressure | **Typical, unchecked, rounded** (fast charges 3-5 GPa, propellant 1, thermite-type mix 5, battery pack 0.3) |
 | Gas made per kilogram, gas share | Typical, unchecked (as PR 98) |
 
 ## What the triggers do
@@ -35,3 +35,7 @@ correctness only. Nothing here says a real material initiates at these numbers.
 - No external heat source (a fire or a hot body) exists in the app, so heat can come only from squeezing, impact and friction.
 - Charges in a region of solid material (a body made of the fill): a fill still lives in a hole of a body.
 - No "add a hole" shortcut; use Cut as before.
+
+## Update 2026-12-08 (Joseph's feedback)
+- Neutral names on screen (`PocketFill.displayName`); the sheet rows and sources stay underneath and in the checks.
+- **Add a Charge** button: one click makes the small hole, the sealed pocket and a hit-hard fill. A body whose own material is the charge (draw it, pick the material) is not built yet.

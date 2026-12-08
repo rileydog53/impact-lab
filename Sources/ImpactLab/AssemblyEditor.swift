@@ -765,7 +765,8 @@ struct AssemblyEditor: View {
                         chargeControls(part)
                     }
                 } else {
-                    Text("To add a sealed gas pocket, cut a hole in this body first (Cut in the Arrange menu), then tick the gas pocket box here.")
+                    chargeButton(part)
+                    Text("Or cut a hole in this body yourself (Cut in the Arrange menu), then tick the gas pocket box here.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 DisclosureGroup("Points (mm)", isExpanded: $outlinePoints) {
@@ -797,6 +798,7 @@ struct AssemblyEditor: View {
             .padding(.top, 4)
         } else if part.shape != .outline {
             VStack(alignment: .leading, spacing: 4) {
+                chargeButton(part)
                 Button("Convert to Outline", systemImage: "pentagon") { experiment.convertToOutline(part.id) }
                     .controlSize(.small)
                     .disabled(!experiment.canEdit || part.bondedLayer != nil)
@@ -832,6 +834,38 @@ struct AssemblyEditor: View {
         }
     }
 
+    /// One click: a small round hole in the middle of the body, a sealed gas pocket in it, and an energetic fill that is set
+    /// off by a hard hit. The body becomes an outline first if it is a block or a round body.
+    @ViewBuilder private func chargeButton(_ part: AssemblyPart) -> some View {
+        Button("Add a Charge", systemImage: "bolt.circle") { addCharge(part.id) }
+            .controlSize(.small)
+            .disabled(!experiment.canEdit || part.bondedLayer != nil || part.support?.isFixture == true || part.gasPocket != nil)
+            .hoverHelp("Makes a small hole in the middle of this body and puts an energetic fill in it that sets off when hit hard. Change the fill, what sets it off and the hole's size afterwards. Needs a free (not fixed) body.")
+    }
+
+    private func addCharge(_ id: UUID) {
+        if experiment.scene.parts.first(where: { $0.id == id })?.shape != .outline { experiment.convertToOutline(id) }
+        guard let part = experiment.scene.parts.first(where: { $0.id == id }), part.shape == .outline,
+              var region = part.outline?.region else { return }
+        if region.holes.isEmpty {
+            let xs = region.outer.map(\.x), ys = region.outer.map(\.y)
+            guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { return }
+            let radius = 0.2 * min(x1 - x0, y1 - y0)
+            let middle = GeoPoint((x0 + x1) / 2, (y0 + y1) / 2)
+            region.holes = [(0..<24).map { k -> GeoPoint in
+                let a = 2 * Double.pi * Double(k) / 24
+                return middle + GeoPoint(radius * cos(a), radius * sin(a))
+            }]
+            experiment.reshape(id, to: region, action: "Add Charge Hole")
+        }
+        guard experiment.scene.parts.first(where: { $0.id == id })?.outline?.holes.isEmpty == false else { return }
+        experiment.updatePart(id, action: "Add Charge") { p in
+            var pocket = GasPocket()
+            pocket.release = GasPocket.Release(fill: "nitrocellulose-propellant", trigger: .shock)
+            p.gasPocket = pocket
+        }
+    }
+
     /// An energetic fill for the gas pocket and what sets it off. Energy and density come from the materials sheet; the gas
     /// numbers and the heat and hard-hit thresholds are labelled typical values (no scene file needed).
     @ViewBuilder private func chargeControls(_ part: AssemblyPart) -> some View {
@@ -850,7 +884,7 @@ struct AssemblyEditor: View {
                 }
             })) {
                 Text("Air only").tag("")
-                ForEach(PocketFill.all, id: \.record.id) { Text($0.record.name).tag($0.record.id) }
+                ForEach(PocketFill.all, id: \.record.id) { Text($0.displayName).tag($0.record.id) }
             }
             .disabled(!experiment.canEdit)
             .hoverHelp("What sits in the hole besides air. An energetic fill stores energy (from the materials sheet) and gives it up once it is set off, as hot gas and heat. Engineering jobs only: a buried charge in a block, a pressure vessel, a battery pack running hot.")

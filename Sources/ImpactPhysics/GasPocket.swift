@@ -163,9 +163,9 @@ public struct GasPocket: Codable, Equatable, Sendable {
             return energyPerKilogram == Self.typicalEnergyPerKilogram ? "typical placeholder" : "set in the scene"
         }
 
-        /// One line for the readout, e.g. "TNT, 4.18 MJ/kg (materials sheet), 5% of the pocket".
+        /// One line for the readout, e.g. "Fast charge, cast type, 4.18 MJ/kg (materials sheet), 5% of the pocket".
         public var fillDescription: String {
-            let name = fill.flatMap { PocketFill(id: $0)?.record.name } ?? "Unnamed fill"
+            let name = fill.flatMap { PocketFill(id: $0)?.displayName } ?? "Unnamed fill"
             var text = String(format: "%@, %.2f MJ/kg (%@)", name, energyPerKilogram / 1e6, energySource)
             if fillFraction < 1 { text += String(format: ", %.1f%% of the pocket", 100 * fillFraction) }
             return text
@@ -308,6 +308,14 @@ public struct PocketFill: Sendable {
 
     public var energyPerKilogram: Double? { record.energyReleased.map { $0 * 1e6 } }
     public var density: Double? { record.density }
+
+    /// The neutral name shown in the app (Joseph, 2026-12-08: no product or weapon names on screen). The sheet row and its
+    /// source stay underneath (`record`), and the checks and the Credits area still name the sheet rows.
+    public var displayName: String { Self.neutralNames[record.id] ?? "Energetic fill" }
+    static let neutralNames: [String: String] = [
+        "tnt": "Fast charge, cast type", "c4": "Fast charge, moldable type", "comp-b": "Fast charge, mixed type",
+        "nitrocellulose-propellant": "Slow-burn propellant", "thermite": "Thermite-type mix", "li-ion-pack": "Battery pack",
+    ]
 
     /// Starting guesses for the heat and hard-hit triggers when a fill names no number of its own.
     public static let defaultIgnitionTemperature = 600.0
