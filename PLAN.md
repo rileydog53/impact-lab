@@ -9,6 +9,12 @@ Updated 2026-12-07 (drift check). One line per item; PR numbers are on GitHub. O
 - Open: granite block on flowing gas with averaged cracking (Duet; 33 pieces at 2.8 mm, 51 at 2.0 mm, 1.4 mm never finished; switch only if every gate passes); real-experiments numbers re-recorded with the flowing tank and launch.command fix (PR 183); lead softening stays a placeholder (no verified fit).
 - Merge queue: now a 15-minute schedule (PR 184) after the label trigger failed at startup; first real use pending.
 
+## Now: speed audit (2026-12-08)
+- Measured on the M4 (PR 198, [research/perf-profile/PROFILE.md](research/perf-profile/PROFILE.md)): no single phase dominates every scene. Real time is far out of reach (about 0.33 ns per triangle-step allowed at a 2 us step); shorter waits are the goal.
+- Ranked targets (time shares measured; speedup sizes are guesses): (1) fragment self-contact in tearing, 46% of copper tear, maybe 23-35% off; (2) gas grid, one core, 66% of the gas actuator, maybe 33-44% off; (3) element forces on mid-size metal scenes that run on one core, maybe 20-46% off.
+- Open: bend and chain scenes run about 4.5% slower with the new timers off than before PR 198; cause not found, triage before more speed work.
+- Open: profile the scene behind the 8.8 ms per step, 4.6 GB snapshot (needs the saved scene file).
+
 ## Now: energetic fills in the editor (2026-12-07)
 - Choose the fill and what sets it off (time, heat, hard hit) in the editor; thresholds from the sheet or labelled typical. Details: [docs/TRIGGERED_FILLS.md](docs/TRIGGERED_FILLS.md).
 

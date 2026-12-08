@@ -361,8 +361,21 @@ public struct AssemblySimulation: Sendable {
         flows.isEmpty ? pockets.map { $0.reading(time: time) } : pockets.map { $0.reading(time: time) } + flows.map { $0.reading(time: time) }
     }
 
-    /// When a release should start now, or nil: time, wall stress, gas or wall temperature, or wall pressure.
-    private func triggerStart(_ release: GasPocket.Release, part: Int, wallElements: [Int], gasTemperature: Double) -> Double? {
+    /// Middle of a pocket's wall in the current positions (average of the wall elements' corners), or nil without a wall.
+    private func wallCenter(_ part: Int, _ wall: [Int]) -> Point? {
+        guard !wall.isEmpty else { return nil }
+        let body = steps[part].body
+        var sum = Point(0, 0)
+        for e in wall {
+            let el = body.mesh.elements[e]
+            sum += body.position[el.a] + body.position[el.b] + body.position[el.c]
+        }
+        return sum / Double(3 * wall.count)
+    }
+
+    /// When a release should start now, or nil: time, wall stress, gas or wall temperature, wall pressure, or a nearby charge.
+    private func triggerStart(_ release: GasPocket.Release, part: Int, wallElements: [Int], gasTemperature: Double,
+                              started: [(center: Point, start: Double)]) -> Double? {
         switch release.trigger {
         case .time:
             return time + dt > release.triggerValue || release.triggerValue <= 0 ? max(time, release.triggerValue) : nil
@@ -376,22 +389,37 @@ public struct AssemblySimulation: Sendable {
             if gasTemperature.isFinite, gasTemperature >= release.triggerValue { return time }
             let walls = steps[part].history?.temperatures ?? []
             return wallElements.contains(where: { $0 < walls.count && walls[$0] >= release.triggerValue }) ? time : nil
+        case .neighbor:
+            guard let own = wallCenter(part, wallElements) else { return nil }
+            for other in started {
+                let d = simd_distance(own, other.center)
+                if d <= release.triggerValue, time >= other.start + d / GasPocket.Release.neighborSignalSpeed { return time }
+            }
+            return nil
         }
     }
 
     /// Start any release whose trigger has been reached, using the state just accepted.
     private mutating func checkPocketTriggers() {
+        // Charges that have already gone off, for "a nearby charge" triggers (only built when one is waiting).
+        var started: [(center: Point, start: Double)] = []
+        let waiting = pockets.contains { $0.settings.release?.trigger == .neighbor && $0.releaseStart == nil }
+            || flows.contains { $0.settings.release?.trigger == .neighbor && $0.base.releaseStart == nil }
+        if waiting {
+            for k in pockets.indices { if let t = pockets[k].releaseStart, let c = wallCenter(pockets[k].part, pockets[k].wallElements) { started.append((c, t)) } }
+            for k in flows.indices { if let t = flows[k].base.releaseStart, let c = wallCenter(flows[k].part, flows[k].wallElements) { started.append((c, t)) } }
+        }
         for k in pockets.indices {
             guard let release = pockets[k].settings.release, pockets[k].releaseStart == nil else { continue }
             let gasT = release.trigger == .temperature ? pockets[k].reading(time: time).temperature : 0
-            if let start = triggerStart(release, part: pockets[k].part, wallElements: pockets[k].wallElements, gasTemperature: gasT) {
+            if let start = triggerStart(release, part: pockets[k].part, wallElements: pockets[k].wallElements, gasTemperature: gasT, started: started) {
                 pockets[k].releaseStart = start
             }
         }
         for k in flows.indices {
             guard let release = flows[k].settings.release, flows[k].base.releaseStart == nil else { continue }
             let gasT = release.trigger == .temperature ? flows[k].reading(time: time).temperature : 0
-            if let start = triggerStart(release, part: flows[k].part, wallElements: flows[k].wallElements, gasTemperature: gasT) {
+            if let start = triggerStart(release, part: flows[k].part, wallElements: flows[k].wallElements, gasTemperature: gasT, started: started) {
                 flows[k].base.releaseStart = start
             }
         }

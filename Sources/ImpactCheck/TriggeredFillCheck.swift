@@ -34,8 +34,26 @@ func triggeredFillCheck() throws {
         print(String(format: "Fill %@: heat trigger %.0f K (%@), hard-hit trigger %.2g GPa (typical, unchecked).", fill.record.name, fill.ignitionTemperature,
                      fill.record.decompositionTemp == nil ? "typical, unchecked" : "sheet decomposition temperature", fill.shockPressure / 1e9))
     }
+    // Plain categories: every one resolves, carries its own burn time, labels its numbers as typical, and round-trips.
+    require(PocketFill.categories.count == 5, "triggered fills: expected five plain categories, found \(PocketFill.categories.count)")
+    for fill in PocketFill.categories {
+        let id = fill.record.id
+        let release = try JSONDecoder().decode(GasPocket.Release.self, from: Data(#"{"fill": "\#(id)"}"#.utf8))
+        require(fill.isCategory && release.energyPerKilogram == fill.energyPerKilogram! && release.fillDensity == fill.density!
+                && release.duration == fill.burnTime! && release.energySource.contains("category preset"), "triggered fills: category \(id) did not load its own numbers")
+        require(release.isValid, "triggered fills: category \(id) gives an invalid release")
+        let again = try JSONDecoder().decode(GasPocket.Release.self, from: try JSONEncoder().encode(release))
+        require(again == release, "triggered fills: category \(id) does not round-trip")
+        require(!fill.displayName.contains("TNT") && !fill.displayName.contains("C-4"), "triggered fills: category \(id) shows a product name")
+        print(String(format: "Category %@: %.1f MJ/kg, %.0f kg/m³, gas %.1f mol/kg, gas share %.2f, burns over %.0f µs, heat trigger %.0f K, hard-hit %.2g GPa (typical, unchecked).",
+                     fill.displayName, release.energyPerKilogram / 1e6, release.fillDensity, release.gasPerKilogram, release.gasShare, 1e6 * release.duration,
+                     fill.ignitionTemperature, fill.shockPressure / 1e9))
+    }
+    // The older named rows still load exactly as before (saved scenes): the 20 µs default burn time and the sheet numbers.
+    let legacy = try JSONDecoder().decode(GasPocket.Release.self, from: Data(#"{"fill": "tnt"}"#.utf8))
+    require(legacy.duration == 20e-6 && legacy.energySource.hasPrefix("materials sheet"), "triggered fills: an older named fill changed")
     let explicit = try JSONDecoder().decode(GasPocket.Release.self, from: Data(#"{"fill": "tnt", "trigger": "temperature", "triggerValue": 700}"#.utf8))
-    require(explicit.triggerValue == 700 && explicit.thresholdSource == "set in the scene", "triggered fills: explicit trigger number did not win")
+    require(explicit.triggerValue == 700 && explicit.thresholdSource == "custom (edited)", "triggered fills: explicit trigger number did not win")
     require(GasPocket.Release(fill: "no-such-fill") == nil, "triggered fills: unknown fill accepted by the editor release")
     var switched = GasPocket.Release(fill: "c4")!
     switched.setTrigger(.shock)
@@ -118,4 +136,32 @@ func triggeredFillCheck() throws {
     let flowFull = propellant.energyPerKilogram! * propellant.density! * 0.05 * flow.end.startVolume
     require(abs(flow.end.released / flowFull - 1) < 0.1, "triggered fills: flowing-gas release gave \(flow.end.released) J/m of \(flowFull)")
     print(String(format: "Flowing gas, heat trigger below room temperature: started at %.3f µs, booked %.1f J/m of %.1f.", 1e6 * flow.end.releaseStart!, flow.end.released, flowFull))
+
+    // 5. A nearby charge: block A goes off at once, block B (60 mm away) is set off by it after the signal crosses the gap; with a
+    //    reach of only 10 mm it never goes off.
+    func pair(reach: Double) throws -> (a: GasPocketReading, b: GasPocketReading) {
+        func block(_ name: String, _ x: Double, _ release: [String: Any]) -> [String: Any] {
+            ["name": name, "shape": "outline", "center": [x, 0], "support": "clampBottom", "material": metal,
+             "outline": ["outer": square, "holes": [hole], "meshSize": 0.002], "gasPocket": ["release": release]]
+        }
+        let a = block("A", -0.03, fillRelease("time", 0, share: 0.02))
+        let b = block("B", 0.03, fillRelease("neighbor", reach, share: 0.02))
+        let doc: [String: Any] = ["duration": 2e-4, "monitor": "A", "parts": [a, b]]
+        let scene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: doc))
+        var s = try AssemblySimulation(scene, refinement: scene.resolution.rawValue, stepLimit: .infinity)
+        require(s.failure == nil, "triggered fills (neighbor): \(s.failure ?? "")")
+        while s.step() {}
+        require(s.failure == nil, "triggered fills (neighbor) run failed: \(s.failure ?? "")")
+        return (s.gasPocketReading(0)!, s.gasPocketReading(1)!)
+    }
+    let near = try pair(reach: 0.1)
+    require(near.a.releaseStart != nil && near.b.releaseStart != nil, "triggered fills: a nearby charge did not set the second one off")
+    let lag = near.b.releaseStart! - near.a.releaseStart!
+    let expected = 0.06 / GasPocket.Release.neighborSignalSpeed
+    require(lag >= 0.9 * expected && lag <= 1.1 * expected + 5e-6, "triggered fills: neighbour lag \(lag) s, expected about \(expected) s")
+    require(abs(near.b.released / near.a.released - 1) < 0.05, "triggered fills: the second charge did not release the same energy")
+    let far = try pair(reach: 0.01)
+    require(far.a.releaseStart != nil && far.b.releaseStart == nil && far.b.released == 0, "triggered fills: a charge out of reach still went off")
+    print(String(format: "Nearby charge: B went off %.1f µs after A (60 mm gap at %.0f m/s is %.1f µs), released %.1f J/m like A (%.1f); out of reach (10 mm) it stayed quiet.",
+                 lag * 1e6, GasPocket.Release.neighborSignalSpeed, expected * 1e6, near.b.released, near.a.released))
 }

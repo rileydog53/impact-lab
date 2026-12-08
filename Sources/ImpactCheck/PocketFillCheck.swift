@@ -31,7 +31,7 @@ func pocketFillCheck(quick: Bool = false, only: String? = nil) throws {
                      fill.record.name, release.energyPerKilogram / 1e6, release.fillDensity, fill.record.status, release.gasPerKilogram, release.gasShare))
     }
     let explicit = try JSONDecoder().decode(GasPocket.Release.self, from: Data(#"{"fill": "tnt", "energyPerKilogram": 2e6}"#.utf8))
-    require(explicit.energyPerKilogram == 2e6 && explicit.energySource == "set in the scene", "pocket fills: explicit energy did not win over the fill")
+    require(explicit.energyPerKilogram == 2e6 && explicit.energySource == "custom (edited)", "pocket fills: explicit energy did not win over the fill")
     let unknown = #"{"duration": 0.001, "parts": [{"name": "B", "shape": "outline", "center": [0, 0], "outline": {"outer": [[-0.01,-0.01],[0.01,-0.01],[0.01,0.01],[-0.01,0.01]], "holes": [[[-0.003,-0.003],[0.003,-0.003],[0.003,0.003],[-0.003,0.003]]]}, "material": {"young": 5e6, "density": 1100, "poisson": 0.45}, "gasPocket": {"release": {"fill": "no-such-fill"}}}]}"#
     require((try? AssemblyScene.document(Data(unknown.utf8))) == nil, "pocket fills: an unknown fill name was accepted")
 

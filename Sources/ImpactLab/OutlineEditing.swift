@@ -215,6 +215,35 @@ enum OutlinePrimitive: String, CaseIterable {
               empty: "\(tool.name) covers all of \(target.name); nothing would be left.")
     }
 
+    /// Turns the shape of `tool` into a cavity fill inside `target`: the shape is cut out of the target, the hole becomes its sealed
+    /// gas pocket, and the pocket is completely filled with the energetic category `fill`, set off by a hard hit. The tool body is
+    /// deleted. The shape has to sit inside the target (a hole, not a notch) and the target can hold one charge for now.
+    func fillWithCharge(target id: UUID, tool toolID: UUID, fill: String) {
+        guard let target = scene.parts.first(where: { $0.id == id }),
+              let tool = scene.parts.first(where: { $0.id == toolID }) else { return }
+        if let conflict = booleanConflict(target, tool) { error = conflict; return }
+        if target.gasPocket != nil { error = "\(target.name) already holds a cavity fill; one per body for now."; return }
+        if target.support?.isFixture == true { error = "\(target.name) is a fixed support, so a cavity fill in it would have no effect. Use a free body."; return }
+        let toolRegion = region(of: tool, inFrameOf: target)
+        let pieces = PolygonBoolean.cut(target.region(), by: toolRegion)
+        guard pieces.count == 1, let piece = pieces.first, piece.holes.count == target.region().holes.count + 1 else {
+            error = "\(tool.name) has to sit completely inside \(target.name) to become a cavity fill in it. Move it in so no edge touches the outside."
+            return
+        }
+        // The new hole is the one whose middle is nearest the middle of the shape.
+        func middle(_ ring: [GeoPoint]) -> GeoPoint { ring.reduce(GeoPoint(0, 0), +) / Double(max(ring.count, 1)) }
+        let wanted = middle(toolRegion.outer)
+        guard let hole = piece.holes.indices.min(by: { simd_distance(middle(piece.holes[$0]), wanted) < simd_distance(middle(piece.holes[$1]), wanted) }) else { return }
+        apply(pieces, to: target, removing: tool, action: "Fill \(tool.name) cavity", empty: "The charge shape covers all of \(target.name).")
+        guard scene.parts.first(where: { $0.id == id })?.outline?.holes.indices.contains(hole) == true else { return }
+        updatePart(id, action: "Add Cavity Fill") { p in
+            var pocket = GasPocket()
+            pocket.hole = hole
+            pocket.release = GasPocket.Release(fill: fill, trigger: .shock, fillFraction: 1)
+            p.gasPocket = pocket
+        }
+    }
+
     /// Merges `other` into `target` (target's name, material and motion are kept), then deletes `other`.
     func join(target id: UUID, with otherID: UUID) {
         guard let target = scene.parts.first(where: { $0.id == id }),

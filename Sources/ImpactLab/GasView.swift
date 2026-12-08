@@ -5,7 +5,7 @@ import SwiftUI
 enum GasView: String, CaseIterable {
     case off = "Off"
     case pressure = "Gas pressure"
-    case temperature = "Gas heat"
+    case temperature = "Gas temperature"
     case density = "Gas density"
 
     var definition: String {

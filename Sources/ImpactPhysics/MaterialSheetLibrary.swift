@@ -23,8 +23,8 @@ extension MaterialProfile {
     public static let sheetSnapshotDate = "2026-12-05"
 
     public static let addedMetals: [MaterialProfile] = [steel_4340_hardened, steel_very_hard_500, aluminum_5083_h131, tungsten_heavy_alloy_93, lead_pure, magnesium_az31b_h24, nickel_superalloy_718]
-    public static let addedBrittle: [MaterialProfile] = [boron_carbide_hot_pressed, sapphire_alumina_crystal, soda_lime_glass_tempered, concrete_normal]
-    public static let addedSoft: [MaterialProfile] = [polyethylene_fibre_uhmwpe, fibreglass_g10, hdpe, acrylic_pmma, aramid_fibre]
+    public static let addedBrittle: [MaterialProfile] = [boron_carbide_hot_pressed, sapphire_alumina_crystal, soda_lime_glass_tempered, concrete_normal, rock_salt_crystal, paraffin_wax]
+    public static let addedSoft: [MaterialProfile] = [polyethylene_fibre_uhmwpe, fibreglass_g10, hdpe, acrylic_pmma, aramid_fibre, silicone_rubber_clear]
     public static let addedFromSheet: [MaterialProfile] = addedMetals + addedBrittle + addedSoft
 
     public static let steel_4340_hardened = metal("steel-4340-hardened", "Steel, high-strength (4340)", family: "High-strength alloy steel (shafts, gears, heavy plate)", condition: "Quenched and tempered, room temperature", young: 205.0, density: 7850.0, poisson: 0.29,
@@ -84,6 +84,18 @@ extension MaterialProfile {
     public static let aramid_fibre = elastic("aramid-fibre", "Aramid fibre", family: "Aromatic polyamide (aramid) fibre", condition: "Along the fibre, room temperature", young: 70.5, density: 1440.0, poisson: 0.36, strength: 2920.0,
         source: "Materials sheet, snapshot 2026-12-05 (Representative)", url: "https://media.easycomposites.eu/datasheets/DPT_Kevlar_Technical_Guide_Revised.pdf",
         evidence: "Values from the project materials sheet (snapshot 2026-12-05; Representative). Fibre direction only; a real fabric is far weaker.")
+
+    // Added 2026-12-08 from the material roster design (docs/roster): three in-bounds elastic proxies. SECOND-SOURCE CHECK NOT DONE;
+    // values are the roster's civilian datasheet figures, rounded. Poisson ratios for salt and wax are typical guesses.
+    public static let rock_salt_crystal = elastic("rock-salt-crystal", "Rock salt crystal (NaCl)", family: "Sodium chloride, single crystal", condition: "Room temperature", young: 36.7, density: 2165.0, poisson: 0.25, strength: 2.4,
+        source: "Material roster 2026-12-08 (datasheet figures; second source not yet checked)", url: "https://www.crystran.com/optical-materials/sodium-chloride-nacl",
+        evidence: "Stiffness is an average over crystal directions; strength is a bending (flexural) value, and real salt cleaves along crystal planes, which this model does not show. Poisson ratio is a typical guess. Unchecked against a second source.")
+    public static let paraffin_wax = elastic("paraffin-wax", "Paraffin wax", family: "Cast paraffin wax", condition: "Room temperature, solid", young: 0.15, density: 900.0, poisson: 0.4, strength: 1.5,
+        source: "Material roster 2026-12-08 (Wikipedia density; stiffness from the roster, second source not yet checked)", url: "https://en.wikipedia.org/wiki/Paraffin_wax",
+        evidence: "Low-stiffness brittle solid. Stiffness is the middle of a 130 to 190 MPa range; Poisson ratio and strength are typical guesses. Real wax creeps and softens near its melting point (about 50 to 65 °C), which this model does not show. Unchecked.")
+    public static let silicone_rubber_clear = elastic("silicone-rubber-clear", "Silicone rubber (clear, two-part)", family: "Cured two-part silicone elastomer", condition: "Room temperature, small strain", young: 0.002, density: 1030.0, poisson: 0.48, strength: 6.7,
+        source: "Material roster 2026-12-08 (manufacturer datasheet figures; second source not yet checked)", url: "https://www.dow.com/en-us/pdp.sylgard-184-silicone-elastomer-kit.01064291z.html",
+        evidence: "Small-strain linear proxy. Real silicone rubber is nearly incompressible (Poisson ratio about 0.495); the app caps it at 0.48. Stiffness (about 1.3 to 3 MPa) depends on mix and cure. Unchecked against a second source.")
 
     static let sheetHeat: [String: MaterialHeat] = [
         "steel-4340-hardened": MaterialHeat(specificHeat: .init(475.0, "typical value"), melting: .init(1700.0, "typical value"),
