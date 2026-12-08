@@ -40,7 +40,7 @@ jobs:
       shards: ${{ steps.tier.outputs.shards }}        # e.g. [1,2,3]
       shard_count: ${{ steps.tier.outputs.shard_count }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Choose test tier
@@ -107,8 +107,8 @@ jobs:
     runs-on: ${{ fromJSON(needs.where.outputs.mac_runs_on) }}
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         # The Mac has little disk; skip the build cache there.
         if: runner.environment == 'github-hosted'
         with:
@@ -142,7 +142,7 @@ jobs:
       - name: Timings
         if: always()
         run: '[ -f ci-out/timings-sorted.txt ] && { echo "Check time, slowest first:"; echo; echo "    seconds  share  check"; cat ci-out/timings-sorted.txt; } >> "$GITHUB_STEP_SUMMARY" || true'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mac-logs
@@ -164,8 +164,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: .build
           key: spm-build-${{ runner.os }}-${{ hashFiles('Package.swift', 'Sources/**') }}
@@ -191,7 +191,7 @@ jobs:
       - name: Timings
         if: always()
         run: '[ -f ci-out/timings-sorted.txt ] && { echo "Check time, slowest first:"; echo; echo "    seconds  share  check"; cat ci-out/timings-sorted.txt; } >> "$GITHUB_STEP_SUMMARY" || true'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mac-nightly-logs-shard-${{ matrix.shard }}
@@ -207,8 +207,8 @@ jobs:
     container: swift:6.2.4-noble   # pinned: a compiler change could move last digits; bump on purpose
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: .build
           key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
@@ -223,12 +223,12 @@ jobs:
             swift build -c release --static-swift-stdlib --product $p 2>&1 | tee -a build.log
           done
           mkdir -p bin && cp .build/release/ImpactCheck .build/release/ImpactRegression bin/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-tools
           path: bin/
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: linux-build-log
@@ -247,8 +247,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: linux-tools
           path: .build/release
@@ -272,7 +272,7 @@ jobs:
       - name: Timings
         if: always()
         run: '[ -f ci-out/timings-sorted.txt ] && { echo "Check time, slowest first:"; echo; echo "    seconds  share  check"; cat ci-out/timings-sorted.txt; } >> "$GITHUB_STEP_SUMMARY" || true'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: logs-shard-${{ matrix.shard }}

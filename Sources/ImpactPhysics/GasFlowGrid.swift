@@ -30,6 +30,36 @@ struct GasWallPiece: Sendable {
     var normal: Point           // unit normal into the solid
 }
 
+/// Phase clock for the gas step (speed profile). Off unless a profile run switches it on; flows step one at a time.
+package enum GasClock {
+    package static let names = ["heldForces", "prepare", "maxStableDt", "copy", "sweepX", "sweepY", "wallTerms", "finish",
+                                "crackFlow", "buildGeometry", "rebuildRest", "wallCoupling", "checks"]
+    nonisolated(unsafe) package static var enabled = false
+    nonisolated(unsafe) package static var nanoseconds = [UInt64](repeating: 0, count: 13)
+    nonisolated(unsafe) private static var last: UInt64 = 0
+    /// Watched crack-face terms and slope fall-backs summed across lines, so a comparison can show it exercised both.
+    nonisolated(unsafe) package static var watchedTerms = 0, fallbacks = 0
+    static func start() { if enabled { last = AssemblyWork.now } }
+    static func end(_ phase: Int) {
+        guard enabled else { return }
+        let now = AssemblyWork.now
+        nanoseconds[phase] += now - last
+        last = now
+    }
+}
+
+/// The sweep threading switches, for the profile command.
+package enum GasSweep {
+    package static var bands: Int {
+        get { GasFlowGrid.sweepBands }
+        set { GasFlowGrid.sweepBands = newValue }
+    }
+    package static var minimumCells: Int {
+        get { GasFlowGrid.sweepThreadMinimum }
+        set { GasFlowGrid.sweepThreadMinimum = newValue }
+    }
+}
+
 struct GasFlowGrid: Sendable {
     let nx: Int, ny: Int
     let h: Double
@@ -37,6 +67,9 @@ struct GasFlowGrid: Sendable {
     let origin: Point
     let gamma: Double
     var cfl = 0.6
+    /// Line bands each flux sweep is split into (1: the plain loop), for grids of at least `sweepThreadMinimum` cells.
+    nonisolated(unsafe) package static var sweepBands = min(4, ProcessInfo.processInfo.activeProcessorCount)
+    nonisolated(unsafe) package static var sweepThreadMinimum = 8_000
     static let rhoFloor = 1e-9, pFloor = 1e-6
     static let smallThreshold = 0.5
 
@@ -412,20 +445,16 @@ struct GasFlowGrid: Sendable {
             let w = kappa[k]
             xr[k] = w * rho[k]; xm[k] = w * mx[k]; xn[k] = w * my[k]; xe[k] = w * en[k]; xt[k] = w * tr[k]
         }
+        GasClock.end(3)
         sweep(x: true, dt)
+        GasClock.end(4)
         sweep(x: false, dt)
+        GasClock.end(5)
     }
 
     private mutating func sweep(x isX: Bool, _ dt: Double) {
-        let g = gamma
         let n = isX ? nx : ny
         let lines = isX ? ny : nx
-        let cap = n + 4
-        var lr = [Double](repeating: 0, count: cap), lu = lr, lv = lr, lp = lr, lk = lr, la = lr, ls = lr
-        var wLr = lr, wLu = lr, wLv = lr, wLp = lr, wLs = lr, wRr = lr, wRu = lr, wRv = lr, wRp = lr, wRs = lr
-        var f0 = lr, f1 = lr, f2 = lr, f3 = lr, f4 = lr
-        let s = dt / h
-        let half = 0.5 * dt / h
         // Watched faces by line: x-face i + (nx + 1) j sits between local cells i + 1 and i + 2 of line j (flux slot
         // c = i + 1); y-face i + nx j likewise in line i, slot c = j + 1.
         var watched: [Int: [(c: Int, slot: Int, sign: Double)]] = [:]
@@ -434,75 +463,52 @@ struct GasFlowGrid: Sendable {
             let c = (isX ? w.face % (nx + 1) : w.face / nx) + 1
             watched[line, default: []].append((c, w.slot, w.sign))
         }
+        // Lines only read the start-of-step state and each writes its own cells, so they can run in bands on several
+        // threads. The sums that span lines are kept per line and added afterwards in line order, so every number is
+        // bit-identical to one thread (research/perf-profile/GAS_SPEEDUP.md).
+        let bands = nx * ny >= Self.sweepThreadMinimum ? max(1, min(Self.sweepBands, lines)) : 1
+        var watchStart = [Int](repeating: 0, count: lines)
+        var watchList: [(c: Int, sign: Double)] = []
+        var watchRange = [Range<Int>](repeating: 0..<0, count: lines)
         for line in 0..<lines {
-            @inline(__always) func cell(_ c: Int) -> Int { isX ? (c - 2) + nx * line : line + nx * (c - 2) }
-            for c in 2..<(n + 2) {
-                let k = cell(c)
-                let kap = kappa[k]
-                lk[c] = kap
-                if kap > 0 {
-                    let r = rho[k], un = (isX ? mx[k] : my[k]) / r, ut = (isX ? my[k] : mx[k]) / r
-                    lr[c] = r; lu[c] = un; lv[c] = ut
-                    lp[c] = (g - 1) * (en[k] - 0.5 * r * (un * un + ut * ut))
-                    ls[c] = tr[k] / r
-                } else {
-                    lr[c] = 1; lu[c] = 0; lv[c] = 0; lp[c] = 1; ls[c] = 0
-                }
-            }
-            for c in 1..<(n + 2) { la[c] = isX ? ax[(c - 1) + (nx + 1) * line] : ay[line + nx * (c - 1)] }
-            // Outflow ghosts: copies of the edge cell.
-            for gc in [0, 1] { lk[gc] = 1; lr[gc] = lr[2]; lu[gc] = lu[2]; lv[gc] = lv[2]; lp[gc] = lp[2]; ls[gc] = ls[2] }
-            for gc in [n + 2, n + 3] { lk[gc] = 1; lr[gc] = lr[n + 1]; lu[gc] = lu[n + 1]; lv[gc] = lv[n + 1]; lp[gc] = lp[n + 1]; ls[gc] = ls[n + 1] }
-            for c in 1..<(n + 3) {
-                let r = lr[c], u = lu[c], v = lv[c], p = lp[c], q = ls[c]
-                let full = lk[c - 1] == 1 && lk[c] == 1 && lk[c + 1] == 1
-                var dr = 0.0, du = 0.0, dv = 0.0, dp = 0.0, dq = 0.0
-                if full {
-                    dr = Self.vanLeer(r - lr[c - 1], lr[c + 1] - r)
-                    du = Self.vanLeer(u - lu[c - 1], lu[c + 1] - u)
-                    dv = Self.vanLeer(v - lv[c - 1], lv[c + 1] - v)
-                    dp = Self.vanLeer(p - lp[c - 1], lp[c + 1] - p)
-                    dq = Self.vanLeer(q - ls[c - 1], ls[c + 1] - q)
-                }
-                var er = u * dr + r * du, eu = u * du + dp / r, ev = u * dv, ep = g * p * du + u * dp, eq = u * dq
-                var mr = r - 0.5 * dr - half * er, mp = p - 0.5 * dp - half * ep
-                var pr = r + 0.5 * dr - half * er, pp = p + 0.5 * dp - half * ep
-                if mr <= Self.rhoFloor || pr <= Self.rhoFloor || mp <= Self.pFloor || pp <= Self.pFloor {
-                    slopeFallbacks += 1
-                    dr = 0; du = 0; dv = 0; dp = 0; dq = 0; er = 0; eu = 0; ev = 0; ep = 0; eq = 0
-                    mr = r; pr = r; mp = p; pp = p
-                }
-                wLr[c] = mr; wLu[c] = u - 0.5 * du - half * eu; wLv[c] = v - 0.5 * dv - half * ev; wLp[c] = mp
-                wLs[c] = q - 0.5 * dq - half * eq
-                wRr[c] = pr; wRu[c] = u + 0.5 * du - half * eu; wRv[c] = v + 0.5 * dv - half * ev; wRp[c] = pp
-                wRs[c] = q + 0.5 * dq - half * eq
-            }
-            for c in 1..<(n + 2) {
-                if la[c] > 0 {
-                    let f = Self.hllc(wRr[c], wRu[c], wRv[c], wRp[c], wLr[c + 1], wLu[c + 1], wLv[c + 1], wLp[c + 1], gamma: g)
-                    f0[c] = f.0; f1[c] = f.1; f2[c] = f.2; f3[c] = f.3
-                    f4[c] = f.0 * (f.0 >= 0 ? min(1, max(0, wRs[c])) : min(1, max(0, wLs[c + 1])))
-                } else {
-                    f0[c] = 0; f1[c] = 0; f2[c] = 0; f3[c] = 0; f4[c] = 0
-                }
-            }
-            // Books for the grid's outer edges (positive = out of the grid).
-            let edge = dt * h
-            if let ws = watched[line] { for w in ws { watchedFlow[w.slot] += w.sign * edge * la[w.c] * f0[w.c] } }
-            outMass += edge * (la[n + 1] * f0[n + 1] - la[1] * f0[1])
-            outEnergy += edge * (la[n + 1] * f3[n + 1] - la[1] * f3[1])
-            outTracer += edge * (la[n + 1] * f4[n + 1] - la[1] * f4[1])
-            for c in 2..<(n + 2) {
-                let k = cell(c)
-                if lk[c] == 0 { continue }
-                let aL = la[c - 1], aR = la[c]
-                xr[k] -= s * (aR * f0[c] - aL * f0[c - 1])
-                let dn = s * (aR * f1[c] - aL * f1[c - 1])
-                let dt2 = s * (aR * f2[c] - aL * f2[c - 1])
-                if isX { xm[k] -= dn; xn[k] -= dt2 } else { xn[k] -= dn; xm[k] -= dt2 }
-                xe[k] -= s * (aR * f3[c] - aL * f3[c - 1])
-                xt[k] -= s * (aR * f4[c] - aL * f4[c - 1])
-            }
+            watchStart[line] = watchList.count
+            for w in watched[line] ?? [] { watchList.append((w.c, w.sign)) }
+            watchRange[line] = watchStart[line]..<watchList.count
+        }
+        var watchTerm = [Double](repeating: 0, count: watchList.count)
+        var books = [SIMD3<Double>](repeating: .zero, count: lines)
+        var fallbacks = [Int](repeating: 0, count: bands)
+        kappa.withUnsafeBufferPointer { kappa in
+        rho.withUnsafeBufferPointer { rho in
+        mx.withUnsafeBufferPointer { mx in
+        my.withUnsafeBufferPointer { my in
+        en.withUnsafeBufferPointer { en in
+        tr.withUnsafeBufferPointer { tr in
+        ax.withUnsafeBufferPointer { ax in
+        ay.withUnsafeBufferPointer { ay in
+        xr.withUnsafeMutableBufferPointer { xr in
+        xm.withUnsafeMutableBufferPointer { xm in
+        xn.withUnsafeMutableBufferPointer { xn in
+        xe.withUnsafeMutableBufferPointer { xe in
+        xt.withUnsafeMutableBufferPointer { xt in
+        watchList.withUnsafeBufferPointer { watchList in
+        watchRange.withUnsafeBufferPointer { watchRange in
+        watchTerm.withUnsafeMutableBufferPointer { watchTerm in
+        books.withUnsafeMutableBufferPointer { books in
+        fallbacks.withUnsafeMutableBufferPointer { fallbacks in
+            let kernel = SweepKernel(isX: isX, nx: nx, n: n, lines: lines, bands: bands, g: gamma, dt: dt, h: h,
+                                     kappa: kappa, rho: rho, mx: mx, my: my, en: en, tr: tr, ax: ax, ay: ay,
+                                     xr: xr, xm: xm, xn: xn, xe: xe, xt: xt, watchList: watchList, watchRange: watchRange,
+                                     watchTerm: watchTerm, books: books, fallbacks: fallbacks)
+            if bands == 1 { kernel.run(0) } else { DispatchQueue.concurrentPerform(iterations: bands, execute: kernel.run) }
+        } } } } } } } } } } } } } } } } } }
+        for count in fallbacks { slopeFallbacks += count }
+        if GasClock.enabled { GasClock.watchedTerms += watchList.count; GasClock.fallbacks += fallbacks.reduce(0, +) }
+        for line in 0..<lines {
+            if let ws = watched[line] { for (k, w) in ws.enumerated() { watchedFlow[w.slot] += watchTerm[watchStart[line] + k] } }
+            outMass += books[line].x
+            outEnergy += books[line].y
+            outTracer += books[line].z
         }
     }
 
@@ -623,5 +629,104 @@ struct GasFlowGrid: Sendable {
             let pr = ps / p
             return (2 * c / (g - 1) * (pow(pr, (g - 1) / (2 * g)) - 1), 1 / (rho * c) * pow(pr, -(g + 1) / (2 * g)))
         }
+    }
+}
+
+/// One direction of the flux step, for a band of grid lines. The pointers stay valid for the synchronous dispatch;
+/// bands write disjoint cells and disjoint per-line slots.
+private struct SweepKernel: @unchecked Sendable {
+    let isX: Bool
+    let nx: Int, n: Int, lines: Int, bands: Int
+    let g: Double, dt: Double, h: Double
+    let kappa, rho, mx, my, en, tr, ax, ay: UnsafeBufferPointer<Double>
+    let xr, xm, xn, xe, xt: UnsafeMutableBufferPointer<Double>
+    let watchList: UnsafeBufferPointer<(c: Int, sign: Double)>
+    let watchRange: UnsafeBufferPointer<Range<Int>>
+    let watchTerm: UnsafeMutableBufferPointer<Double>
+    let books: UnsafeMutableBufferPointer<SIMD3<Double>>
+    let fallbacks: UnsafeMutableBufferPointer<Int>
+
+    func run(_ band: Int) {
+        let cap = n + 4
+        var lr = [Double](repeating: 0, count: cap), lu = lr, lv = lr, lp = lr, lk = lr, la = lr, ls = lr
+        var wLr = lr, wLu = lr, wLv = lr, wLp = lr, wLs = lr, wRr = lr, wRu = lr, wRv = lr, wRp = lr, wRs = lr
+        var f0 = lr, f1 = lr, f2 = lr, f3 = lr, f4 = lr
+        let s = dt / h
+        let half = 0.5 * dt / h
+        var fallbackCount = 0
+        for line in (lines * band / bands)..<(lines * (band + 1) / bands) {
+            @inline(__always) func cell(_ c: Int) -> Int { isX ? (c - 2) + nx * line : line + nx * (c - 2) }
+            for c in 2..<(n + 2) {
+                let k = cell(c)
+                let kap = kappa[k]
+                lk[c] = kap
+                if kap > 0 {
+                    let r = rho[k], un = (isX ? mx[k] : my[k]) / r, ut = (isX ? my[k] : mx[k]) / r
+                    lr[c] = r; lu[c] = un; lv[c] = ut
+                    lp[c] = (g - 1) * (en[k] - 0.5 * r * (un * un + ut * ut))
+                    ls[c] = tr[k] / r
+                } else {
+                    lr[c] = 1; lu[c] = 0; lv[c] = 0; lp[c] = 1; ls[c] = 0
+                }
+            }
+            for c in 1..<(n + 2) { la[c] = isX ? ax[(c - 1) + (nx + 1) * line] : ay[line + nx * (c - 1)] }
+            // Outflow ghosts: copies of the edge cell.
+            for gc in 0...1 { lk[gc] = 1; lr[gc] = lr[2]; lu[gc] = lu[2]; lv[gc] = lv[2]; lp[gc] = lp[2]; ls[gc] = ls[2] }
+            for gc in (n + 2)...(n + 3) { lk[gc] = 1; lr[gc] = lr[n + 1]; lu[gc] = lu[n + 1]; lv[gc] = lv[n + 1]; lp[gc] = lp[n + 1]; ls[gc] = ls[n + 1] }
+            for c in 1..<(n + 3) {
+                let r = lr[c], u = lu[c], v = lv[c], p = lp[c], q = ls[c]
+                let full = lk[c - 1] == 1 && lk[c] == 1 && lk[c + 1] == 1
+                var dr = 0.0, du = 0.0, dv = 0.0, dp = 0.0, dq = 0.0
+                if full {
+                    dr = GasFlowGrid.vanLeer(r - lr[c - 1], lr[c + 1] - r)
+                    du = GasFlowGrid.vanLeer(u - lu[c - 1], lu[c + 1] - u)
+                    dv = GasFlowGrid.vanLeer(v - lv[c - 1], lv[c + 1] - v)
+                    dp = GasFlowGrid.vanLeer(p - lp[c - 1], lp[c + 1] - p)
+                    dq = GasFlowGrid.vanLeer(q - ls[c - 1], ls[c + 1] - q)
+                }
+                var er = u * dr + r * du, eu = u * du + dp / r, ev = u * dv, ep = g * p * du + u * dp, eq = u * dq
+                var mr = r - 0.5 * dr - half * er, mp = p - 0.5 * dp - half * ep
+                var pr = r + 0.5 * dr - half * er, pp = p + 0.5 * dp - half * ep
+                if mr <= GasFlowGrid.rhoFloor || pr <= GasFlowGrid.rhoFloor || mp <= GasFlowGrid.pFloor || pp <= GasFlowGrid.pFloor {
+                    fallbackCount += 1
+                    dr = 0; du = 0; dv = 0; dp = 0; dq = 0; er = 0; eu = 0; ev = 0; ep = 0; eq = 0
+                    mr = r; pr = r; mp = p; pp = p
+                }
+                wLr[c] = mr; wLu[c] = u - 0.5 * du - half * eu; wLv[c] = v - 0.5 * dv - half * ev; wLp[c] = mp
+                wLs[c] = q - 0.5 * dq - half * eq
+                wRr[c] = pr; wRu[c] = u + 0.5 * du - half * eu; wRv[c] = v + 0.5 * dv - half * ev; wRp[c] = pp
+                wRs[c] = q + 0.5 * dq - half * eq
+            }
+            for c in 1..<(n + 2) {
+                if la[c] > 0 {
+                    let f = GasFlowGrid.hllc(wRr[c], wRu[c], wRv[c], wRp[c], wLr[c + 1], wLu[c + 1], wLv[c + 1], wLp[c + 1], gamma: g)
+                    f0[c] = f.0; f1[c] = f.1; f2[c] = f.2; f3[c] = f.3
+                    f4[c] = f.0 * (f.0 >= 0 ? min(1, max(0, wRs[c])) : min(1, max(0, wLs[c + 1])))
+                } else {
+                    f0[c] = 0; f1[c] = 0; f2[c] = 0; f3[c] = 0; f4[c] = 0
+                }
+            }
+            // Books for the grid's outer edges (positive = out of the grid).
+            let edge = dt * h
+            for k in watchRange[line] {
+                let w = watchList[k]
+                watchTerm[k] = w.sign * edge * la[w.c] * f0[w.c]
+            }
+            books[line] = SIMD3(edge * (la[n + 1] * f0[n + 1] - la[1] * f0[1]),
+                                edge * (la[n + 1] * f3[n + 1] - la[1] * f3[1]),
+                                edge * (la[n + 1] * f4[n + 1] - la[1] * f4[1]))
+            for c in 2..<(n + 2) {
+                let k = cell(c)
+                if lk[c] == 0 { continue }
+                let aL = la[c - 1], aR = la[c]
+                xr[k] -= s * (aR * f0[c] - aL * f0[c - 1])
+                let dn = s * (aR * f1[c] - aL * f1[c - 1])
+                let dt2 = s * (aR * f2[c] - aL * f2[c - 1])
+                if isX { xm[k] -= dn; xn[k] -= dt2 } else { xn[k] -= dn; xm[k] -= dt2 }
+                xe[k] -= s * (aR * f3[c] - aL * f3[c - 1])
+                xt[k] -= s * (aR * f4[c] - aL * f4[c - 1])
+            }
+        }
+        fallbacks[band] = fallbackCount
     }
 }

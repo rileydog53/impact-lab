@@ -18,6 +18,8 @@ func runPhaseProfile(_ arguments: [String]) throws {
     case "copperTear": scene = .copperTearExample()
     case "tankBurst": scene = try VesselExample.tankBurst.scene()
     case "gasActuator": scene = try VesselExample.gasActuator.scene()
+    case "airBumper": scene = try VesselExample.airBumper.scene()
+    case "canBurst": scene = try VesselExample.canBurst.scene()
     default: scene = try AssemblyScene.open(URL(fileURLWithPath: name))
     }
     var run = try AssemblyRun(scene)
@@ -26,6 +28,10 @@ func runPhaseProfile(_ arguments: [String]) throws {
     if timed { run.measureWork(parallelFEM: true) } else { run.useAppThreading() }
     var ordinary: [Double] = [], splitting: [Double] = []
     if timed { ordinary.reserveCapacity(400_000) }
+    // --bands N and --band-min CELLS control the gas sweep threading; --gas-clock prints the gas phase split.
+    if let i = arguments.firstIndex(of: "--bands") { GasSweep.bands = Int(arguments[i + 1])! }
+    if let i = arguments.firstIndex(of: "--band-min") { GasSweep.minimumCells = Int(arguments[i + 1])! }
+    GasClock.enabled = arguments.contains("--gas-clock")
     let label = URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent
     var triangles = 0
     for i in 0..<run.simulation.bodyCount { triangles += run.simulation.body(i).mesh.elements.count }
@@ -33,6 +39,9 @@ func runPhaseProfile(_ arguments: [String]) throws {
     let dt = run.simulation.dt
     let start = DispatchTime.now().uptimeNanoseconds
     var steps = 0
+    // --trace FILE writes one hash of the gas state per step (for comparing builds; the wall time then means nothing).
+    let tracePath = arguments.firstIndex(of: "--trace").map { arguments[$0 + 1] }
+    var trace: [String] = []
     while limit == 0 || steps < limit {
         let before = timed ? run.work!.splitSteps : 0
         let began = timed ? DispatchTime.now().uptimeNanoseconds : 0
@@ -43,8 +52,17 @@ func runPhaseProfile(_ arguments: [String]) throws {
             if run.work!.splitSteps == before { ordinary.append(ms) } else { splitting.append(ms) }
         }
         steps += 1
+        if tracePath != nil { trace.append(String(run.simulation.gasStateHash, radix: 16)) }
     }
     if record { replay!.finish(run) }
+    if let tracePath {
+        try trace.joined(separator: "\n").write(toFile: tracePath, atomically: true, encoding: .utf8)
+    }
+    if GasClock.enabled {
+        let split = zip(GasClock.names, GasClock.nanoseconds).map { String(format: "%@=%.4f", $0, Double($1) * 1e-9) }
+        print("GAS scene=\(label) substeps=\(run.simulation.gasSubsteps) watchedTerms=\(GasClock.watchedTerms) fallbacks=\(GasClock.fallbacks) " + split.joined(separator: " "))
+    }
+    for size in run.simulation.gasGridSizes { print("GRID scene=\(label) nx=\(size.x) ny=\(size.y) cells=\(size.x * size.y)") }
     let wall = Double(DispatchTime.now().uptimeNanoseconds - start) * 1e-9
     var end = 0, yielded = 0
     for i in 0..<run.simulation.bodyCount {
@@ -65,7 +83,7 @@ func runPhaseProfile(_ arguments: [String]) throws {
         for (key, value) in phases { line += String(format: " t_%@=%.4f", key, Double(value) * 1e-9) }
         var edges = 0
         for i in 0..<run.simulation.bodyCount { edges += run.simulation.fractureReading(i)?.insertedEdges ?? 0 }
-        line += " triSteps=\(w.triangleSteps) candidatePairs=\(w.candidatePairs) activePairs=\(w.activePairs) selfHits=\(w.selfContactHits) splitSteps=\(w.splitSteps) edges=\(edges) gasSubsteps=\(run.simulation.gasSubsteps) laneSteps=\(w.parallelSteps)"
+        line += " triSteps=\(w.triangleSteps) splitSteps=\(w.splitSteps) edges=\(edges) gasSubsteps=\(run.simulation.gasSubsteps) laneSteps=\(w.parallelSteps)"
     }
     print(line)
     if timed {
