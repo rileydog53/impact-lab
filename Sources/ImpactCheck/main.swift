@@ -435,6 +435,10 @@ if CommandLine.arguments.dropFirst().contains("--gas-flow") {
     try gasFlowCheck(quick: CommandLine.arguments.contains("quick"), only: only, channels: CommandLine.arguments.contains("channels"))
     exit(EXIT_SUCCESS)
 }
+if CommandLine.arguments.dropFirst().contains("--burn-front") {
+    try burnFrontCheck()
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().contains("--triggered-fills") {
     try triggeredFillCheck()
     exit(0)
