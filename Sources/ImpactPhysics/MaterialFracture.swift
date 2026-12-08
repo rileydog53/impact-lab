@@ -248,6 +248,14 @@ package struct MaterialFracture: Sendable {
     /// for the default rule (stress at the face alone). Only for a uniform body that cracks by stress.
     package let averagingLength: Double?
     private var averaging: StressAveraging?
+    /// Averaged-stress cracking only: the fastest a crack tip may run (m/s), the Rayleigh wave speed of the body. No
+    /// crack can outrun it (L. B. Freund, *Dynamic Fracture Mechanics*, Cambridge 1990, ch. 5; real brittle cracks stay
+    /// well below it). Without this, the smooth averaged stress let a crack run through a whole l_c-wide patch at one face
+    /// per time step, about 100 km/s on the granite block (`ImpactCheck --breakup-audit part=trace`, 2026-12-08), so the
+    /// breakup depended on the time step and so on the mesh. nil when the limit is off (`AveragedCracking.speedLimit`).
+    package let crackSpeed: Double?
+    /// When each node first lay on a surface (the outside, the pocket or a crack), s; −∞ for the starting surface.
+    private var exposedAt: [Double] = []
 
     mutating func record(_ balance: InsertionBalance) { reading.insertionBalance.accumulate(balance) }
 
@@ -274,6 +282,17 @@ package struct MaterialFracture: Sendable {
         let toughness = settings.energy
         averagingLength = AveragedCracking.on && layers == nil && !ductileOnly && strength.isFinite
             ? AveragedCracking.length(strength: strength, energy: toughness, young: young, poisson: body.material.poisson) : nil
+        if averagingLength != nil && AveragedCracking.speedLimit {
+            let nu = body.material.poisson
+            let shear = (young / (2 * (1 + nu) * density)).squareRoot()
+            // Rayleigh wave speed, Viktorov's approximation c_R ≈ c_s (0.862 + 1.14 ν) / (1 + ν) (within 0.5% for 0 ≤ ν ≤ 0.5).
+            crackSpeed = shear * (0.862 + 1.14 * nu) / (1 + nu)
+            // Interior nodes are not exposed yet (+∞); the starting surface (outside and pocket) always was (−∞).
+            exposedAt = Array(repeating: .infinity, count: mesh.reference.count)
+            for e in mesh.boundary { exposedAt[e.a] = -.infinity; exposedAt[e.b] = -.infinity }
+        } else {
+            crackSpeed = nil
+        }
         elementMaterials = layers == nil ? nil : body.elementMaterials
         contactYoung = elementMaterials?.map(\.young).max() ?? young
         cornerNodes = mesh.elements.flatMap { [$0.a, $0.b, $0.c] }
@@ -359,6 +378,30 @@ package struct MaterialFracture: Sendable {
         return fans
     }
 
+    /// Check-only (`AveragedCracking.trace`): one line per face opened this step, with the stress at the face alone and
+    /// the averaged stress that decided it (both over the strength), and a count of faces whose own stress reached the
+    /// strength but stayed shut. Changes nothing in the run.
+    private func traceOpenings(_ pending: [(index: Int, traction: Point, bulkGap: Double, torn: Bool)], piola: [ElementPiola],
+                               mesh: Mesh, time: Double) {
+        var opened = Set<Int>()
+        for item in pending {
+            opened.insert(item.index)
+            let face = faces[item.index]
+            let local = 0.5 * (piola[face.a].traction(face.normal) + piola[face.b].traction(face.normal))
+            if item.torn { AveragedCracking.tally.other += 1 } else { AveragedCracking.tally.averaged += 1 }
+            guard AveragedCracking.trace!.count < AveragedCracking.traceLimit else { continue }
+            let m = 0.5 * (mesh.reference[cornerNodes[face.left.a]] + mesh.reference[cornerNodes[face.left.b]])
+            AveragedCracking.trace!.append(String(format: "%7.2f µs  face at (%6.1f, %6.1f) mm, %.2f mm long: own stress %.2f, averaged %.2f of the strength, opened by %@",
+                                                  1e6 * time, 1e3 * m.x, 1e3 * m.y, 1e3 * face.length,
+                                                  simd_length(local) / face.strength, simd_length(item.traction) / face.strength,
+                                                  item.torn ? "a torn triangle" : "the averaged stress"))
+        }
+        for (i, face) in faces.enumerated() where slots[i] < 0 && face.canOpen && !opened.contains(i) {
+            let local = 0.5 * (piola[face.a].traction(face.normal) + piola[face.b].traction(face.normal))
+            if simd_dot(local, face.normal) >= 0 && simd_length(local) >= face.strength { AveragedCracking.tally.heldShut += 1 }
+        }
+    }
+
     package mutating func insert(position: [Point], piola: [ElementPiola], mesh: Mesh, damage: [Double]? = nil,
                                  time: Double = 0) -> (mesh: Mesh, sources: [Int])? {
         var pending: [(index: Int, traction: Point, bulkGap: Double, torn: Bool)] = []
@@ -429,7 +472,9 @@ package struct MaterialFracture: Sendable {
             let stressed = simd_length_squared(mean) >= strengthSquared * (1 - 1e-12)
             pending.append((i, traction, stressed ? simd_distance(left, right) / face.strength : 0, !stressed))
         }
-        if let length = averagingLength, pending.count > 1 {
+        // (Before the crack speed limit this ran only when two or more faces were candidates, so a lone candidate skipped
+        // the surface rule; kept that way when the limit is off, for before/after checks.)
+        if let length = averagingLength, crackSpeed != nil ? !pending.isEmpty : pending.count > 1 {
             // Averaged stress is smooth, so on its own a whole patch about l_c wide would reach the strength in the same
             // step and shatter at once. Instead, per step, a face opens only if no face that opens this step and lies
             // within `AveragedCracking.spacing` × l_c pulls harder (largest averaged traction over strength first; ties to
@@ -458,7 +503,11 @@ package struct MaterialFracture: Sendable {
             for k in order {
                 if pending[k].torn { keep[k] = true; continue }
                 let ends = edge(faces[pending[k].index].left)
-                guard open[ends.a] || open[ends.b] else { continue }
+                // With the crack speed limit, an end counts only once a crack tip could have reached the face's far end
+                // from it: exposed at least (face length / Rayleigh speed) ago. The starting surface is always ready.
+                let wait = crackSpeed.map { faces[pending[k].index].length / $0 } ?? 0
+                func ready(_ node: Int) -> Bool { open[node] && (crackSpeed == nil || time - exposedAt[node] >= wait) }
+                guard ready(ends.a) || ready(ends.b) else { continue }
                 let m = middle(pending[k].index)
                 if kept.contains(where: { simd_distance_squared($0, m) < reach }) { continue }
                 kept.append(m); keep[k] = true
@@ -496,6 +545,7 @@ package struct MaterialFracture: Sendable {
         // Reinstating a face whose ends were already joined cannot change
         // the groups. Each retained cut releases at least one endpoint.
         guard !pending.isEmpty else { return nil }
+        if averagingLength != nil, AveragedCracking.trace != nil { traceOpenings(pending, piola: piola, mesh: mesh, time: time) }
         var rootForNode = Array(repeating: -1, count: mesh.reference.count)
         var nodeForRoot = Array(repeating: -1, count: cornerNodes.count)
         var sources = Array(mesh.reference.indices)
@@ -517,6 +567,14 @@ package struct MaterialFracture: Sendable {
             let face = faces[interfaces[i].face]
             interfaces[i].left = edge(face.left)
             interfaces[i].right = edge(face.right)
+        }
+        if crackSpeed != nil {
+            // New nodes copy their parent's exposure time; both ends of every face opened now are exposed now.
+            exposedAt = sources.map { exposedAt[$0] }
+            for item in pending {
+                let face = faces[item.index]
+                for n in [edge(face.left).a, edge(face.left).b, edge(face.right).a, edge(face.right).b] { exposedAt[n] = min(exposedAt[n], time) }
+            }
         }
         for item in pending {
             let face = faces[item.index]

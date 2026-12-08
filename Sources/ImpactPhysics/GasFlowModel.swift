@@ -516,7 +516,9 @@ struct GasFlowState: Sendable {
         // Old amounts for the remap.
         let n = grid.nx * grid.ny
         let oldK = grid.kappa, oldAx = grid.ax, oldAy = grid.ay
+        GasClock.end(10)
         pieces = grid.buildGeometry(edges: edges, position: position)
+        GasClock.end(9)
         guard remap else { grid.forced.removeAll(); grid.buildGroups(); return }
         var amt = [SIMD8<Double>](repeating: .zero, count: n)
         for k in 0..<n where oldK[k] > 0 {
@@ -577,18 +579,24 @@ struct GasFlowState: Sendable {
         var links: [Int: [Int]] = [:]
         for (a, b) in extraLinks { links[a, default: []].append(b); links[b, default: []].append(a) }
         var next = 0
+        // One stack for the whole grid and no per-cell neighbour list: this runs on every gas step until the wall
+        // opens (research/perf-profile/GAS_SPEEDUP.md).
+        var stack: [Int] = []
+        stack.reserveCapacity(n)
+        let linked = !links.isEmpty
         for s in 0..<n where g.kappa[s] > 0 && id[s] < 0 {
-            var stack = [s]
+            stack.append(s)
             id[s] = next
             while let k = stack.popLast() {
+                @inline(__always) func visit(_ m: Int) {
+                    if g.kappa[m] > 0 && id[m] < 0 { id[m] = next; stack.append(m) }
+                }
                 let i = k % g.nx, j = k / g.nx
-                var nb: [Int] = []
-                if i < g.nx - 1 && g.ax[i + 1 + (g.nx + 1) * j] > 0 { nb.append(k + 1) }
-                if i > 0 && g.ax[i + (g.nx + 1) * j] > 0 { nb.append(k - 1) }
-                if j < g.ny - 1 && g.ay[i + g.nx * (j + 1)] > 0 { nb.append(k + g.nx) }
-                if j > 0 && g.ay[i + g.nx * j] > 0 { nb.append(k - g.nx) }
-                if let extra = links[k] { nb += extra }
-                for m in nb where g.kappa[m] > 0 && id[m] < 0 { id[m] = next; stack.append(m) }
+                if i < g.nx - 1 && g.ax[i + 1 + (g.nx + 1) * j] > 0 { visit(k + 1) }
+                if i > 0 && g.ax[i + (g.nx + 1) * j] > 0 { visit(k - 1) }
+                if j < g.ny - 1 && g.ay[i + g.nx * (j + 1)] > 0 { visit(k + g.nx) }
+                if j > 0 && g.ay[i + g.nx * j] > 0 { visit(k - g.nx) }
+                if linked, let extra = links[k] { for m in extra { visit(m) } }
             }
             next += 1
         }
@@ -679,6 +687,7 @@ struct GasFlowState: Sendable {
     /// forces for the new position to `force`. Returns false if the gas failed.
     mutating func advance(position hostPosition: [Point], mesh: Mesh, meshVersion hostVersion: Int, seams: [CrackSeam], sources hostSources: [Int]?,
                           neighbours: [Neighbour] = [], time: Double, dt: Double, force: inout [Point]) -> Bool {
+        GasClock.start()
         let position: [Point], sources: [Int]?, meshVersion: Int
         if neighbours.isEmpty {
             position = hostPosition; sources = hostSources; meshVersion = hostVersion
@@ -717,6 +726,7 @@ struct GasFlowState: Sendable {
         guard due else {
             storedEnergy = energyAtStart - pending
             applyForces(to: &force)
+            GasClock.end(0)
             return true
         }
         // Finish the gas step over the elapsed time.
@@ -726,9 +736,11 @@ struct GasFlowState: Sendable {
         let holds = beginHolds(T)
         var e = 0.0
         var count = 0
+        GasClock.end(1)
         while e < T * (1 - 1e-12) {
             let d = min(grid.maxStableDt(), T - e)
             guard d.isFinite, d > 0, count < 2000 else { return false }
+            GasClock.end(2)
             grid.fluxStep(d)
             let share = d / T
             for (q, p) in pieces.enumerated() {
@@ -737,7 +749,9 @@ struct GasFlowState: Sendable {
                 grid.xn[p.cell] -= f * p.normal.y * d / area
                 grid.xe[p.cell] -= f * simd_dot(p.normal, disp[q]) * share / area
             }
+            GasClock.end(6)
             grid.finish()
+            GasClock.end(7)
             e += d
             count += 1
         }
@@ -776,12 +790,15 @@ struct GasFlowState: Sendable {
             boundaryEdges = Self.combinedEdges(mesh, neighbours, ranges: next)
             pendingRanges = next
         }
+        GasClock.end(8)
         rebuild(position: position, seams: seams, remap: true)
+        GasClock.end(10)
         if grid.hasNaN() { return false }
         if breachTime == nil { checkBreach(time: time + dt) }
         if wallTornTime == nil, !PocketBoundary.ringCloses(walls.currentSides(mesh), position: position) { wallTornTime = time + dt }
         // Lost cells and what left the grid are already out of the grid's energy; they are booked as vented.
         storedEnergy = grid.totals().energy + outside * swept - ledgerOffset + channelEnergy
+        GasClock.end(12)
         // Wall speed over the step just finished.
         var velocity = [Point](repeating: .zero, count: position.count)
         if let sources {
@@ -792,6 +809,7 @@ struct GasFlowState: Sendable {
         if let next = pendingRanges { ranges = next; pendingRanges = nil }
         startMacro(position: position, velocity: velocity, dt: dt)
         applyForces(to: &force)
+        GasClock.end(11)
         return storedEnergy.isFinite
     }
 
@@ -1050,10 +1068,10 @@ struct GasFlowState: Sendable {
             }
         }
         let id = Self.regions(grid, extraLinks: links)
-        var pocket = Set<Int>()
-        for k in 0..<(grid.nx * grid.ny) where grid.kappa[k] > 0 && grid.tr[k] > 0.5 * grid.rho[k] { pocket.insert(id[k]) }
         let nx = grid.nx, ny = grid.ny
-        for k in 0..<(nx * ny) where grid.kappa[k] > 0 && pocket.contains(id[k]) {
+        var pocket = [Bool](repeating: false, count: nx * ny)   // by region number
+        for k in 0..<(nx * ny) where grid.kappa[k] > 0 && grid.tr[k] > 0.5 * grid.rho[k] { pocket[id[k]] = true }
+        for k in 0..<(nx * ny) where grid.kappa[k] > 0 && pocket[id[k]] {
             if k % nx == 0 || k % nx == nx - 1 || k / nx == 0 || k / nx == ny - 1 {
                 breachTime = time
                 breachPressure = pocketPressure().mean

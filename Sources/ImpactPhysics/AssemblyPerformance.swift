@@ -26,10 +26,6 @@ package struct AssemblyWork: Sendable {
     package var commit: UInt64 = 0
     // Counts.
     package var triangleSteps = 0
-    /// Body (or fragment-surface) pairs whose boxes overlapped, and those of them that touched, summed over steps.
-    package var candidatePairs = 0
-    package var activePairs = 0
-    package var selfContactHits = 0
     package var splitSteps = 0
     var last: UInt64 = 0
 

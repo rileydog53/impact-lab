@@ -32,6 +32,11 @@ import simd
 /// walls, real-gas effects.
 /// Off by default: a part without `gasPocket` (or with `enabled: false`) runs bit-identically to before.
 public struct GasPocket: Codable, Equatable, Sendable {
+    /// Check-only (`ImpactCheck --breakup-audit part=replay`): when set, every uniform pocket's pressure (absolute, Pa) is
+    /// forced to this function of time after each step, whatever the wall does, and the timed vent is skipped. The energy
+    /// needed to hold that pressure is booked as released energy, so the energy books still close. Always nil in the app.
+    package nonisolated(unsafe) static var prescribedPressure: ((Double) -> Double)? = nil
+
     public enum Trigger: String, Codable, Sendable {
         /// Start the release at `triggerValue` seconds.
         case time
@@ -686,7 +691,12 @@ struct GasPocketState: Sendable {
             if fillEnergy > 0 { amount += fillGas * delivered / fillEnergy }
             if let duration = settings.release?.duration { peakNonUniformity = max(peakNonUniformity, crossing / duration) }
         }
-        if let start = breachPressure {
+        if let target = GasPocket.prescribedPressure.map({ $0(time + dt) }) {
+            let energy = target * volume / (settings.gamma - 1)
+            released += energy - internalEnergy
+            releasedToGas += energy - internalEnergy
+            internalEnergy = energy
+        } else if let start = breachPressure {
             let outside = settings.outsidePressure
             switch settings.ventModel {
             case .timed:
@@ -745,6 +755,21 @@ struct GasPocketState: Sendable {
     mutating func vent(all: Bool) {
         vented += storedEnergy
         spent = true
+    }
+
+    /// Check-only: the wall load for a gauge pressure of 1 Pa on the pocket wall loop at `position`: loop nodes, wall
+    /// length (perimeter, m), enclosed area (m²), Σ|nodal force| and |Σ nodal force| (N per metre of depth). For the
+    /// exact area-derivative load, Σ|F| equals the perimeter for a convex loop and the net force is zero, whatever the mesh.
+    func loadAudit(position: [Point]) -> (nodes: Int, perimeter: Double, area: Double, forceSum: Double, net: Double) {
+        let n = loop.count
+        var perimeter = 0.0, sum = 0.0, net = Point.zero
+        for k in 0..<n {
+            let before = position[loop[(k + n - 1) % n]], after = position[loop[(k + 1) % n]]
+            perimeter += simd_distance(position[loop[k]], after)
+            let f = sign * 0.5 * Point(after.y - before.y, before.x - after.x)
+            sum += simd_length(f); net += f
+        }
+        return (n, perimeter, abs(Self.signedArea(loop, position)), sum, simd_length(net))
     }
 
     func applyForces(position: [Point], to force: inout [Point]) {

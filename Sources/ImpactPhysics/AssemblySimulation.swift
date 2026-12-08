@@ -226,6 +226,23 @@ public struct AssemblySimulation: Sendable {
     public private(set) var fragmentContacts: [FragmentContactReading] = []
     package var work: AssemblyWork?
     package var gasSubsteps: Int { flows.reduce(0) { $0 + $1.substeps } }
+    /// Grid size of each flowing gas pocket, for the speed profile.
+    package var gasGridSizes: [SIMD2<Int>] { flows.map { SIMD2($0.grid.nx, $0.grid.ny) } }
+    /// FNV-1a over the bit patterns of every gas grid array, its books, its next stable step and the run's time step.
+    /// Used to compare two builds step by step; never part of a timed run.
+    package var gasStateHash: UInt64 {
+        var hash: UInt64 = 0xcbf29ce484222325
+        func mix(_ value: Double) { hash = (hash ^ value.bitPattern) &* 0x100000001b3 }
+        mix(dt); mix(time)
+        for flow in flows {
+            let g = flow.grid
+            for array in [g.rho, g.mx, g.my, g.en, g.tr, g.watchedFlow] { for v in array { mix(v) } }
+            mix(g.outMass); mix(g.outEnergy); mix(g.outTracer); mix(g.maxStableDt()); mix(flow.storedEnergy)
+            mix(Double(g.slopeFallbacks)); mix(Double(g.floorClamps)); mix(Double(flow.substeps))
+            mix(flow.breachTime ?? -1); mix(flow.wallTornTime ?? -1)
+        }
+        return hash
+    }
     package var sampleKernels = false
     private var preparationLanes: [[Int]] = []
     private var preparationEnergies: [ElementEnergy?] = []
@@ -450,6 +467,10 @@ public struct AssemblySimulation: Sendable {
         return false
     }
     public func body(_ index: Int) -> Body { steps[index].body }
+    /// Check-only: the first uniform gas pocket's wall load for 1 Pa of gauge pressure (see `GasPocketState.loadAudit`).
+    package func pocketLoadAudit() -> (nodes: Int, perimeter: Double, area: Double, forceSum: Double, net: Double)? {
+        pockets.first.map { $0.loadAudit(position: steps[$0.part].body.position) }
+    }
     public func strain(_ index: Int) -> [Double] { steps[index].strain }
     public func plasticStrain(_ index: Int) -> [Double] {
         steps[index].history?.current.map(\.equivalentStrain) ?? []
@@ -919,7 +940,6 @@ public struct AssemblySimulation: Sendable {
             let state = tree.state(mesh: body.mesh, position: steps[i].nextPosition)
             let parts = SIMD2(repeating: i)
             var force = steps[i].nextApplied
-            var hits = 0
             tree.visit(state, stiffness: Self.trianglePenalty * fracture.contactYoung, workspace: &contactWorkspaces[i]) { hit in
                 let left = state.elements[hit.elements.x].nodes, right = state.elements[hit.elements.y].nodes
                 for j in 0..<3 {
@@ -927,7 +947,6 @@ public struct AssemblySimulation: Sendable {
                     force[right[j]] += hit.force[j + 3]
                 }
                 energy.contact += hit.energy
-                hits += 1
                 let a = fracture.piece(for: hit.elements.x), b = fracture.piece(for: hit.elements.y)
                 let pieces = SIMD2(min(a, b), max(a, b))
                 if hit.relativePenetration > penetration {
@@ -947,7 +966,6 @@ public struct AssemblySimulation: Sendable {
                                           onExposedFace: exposed || (previous?.onExposedFace ?? false))
             }
             steps[i].nextApplied = force
-            work?.selfContactHits += hits
         }
     }
 
@@ -1010,8 +1028,6 @@ public struct AssemblySimulation: Sendable {
                                               rightExposed: right.pointee.proxy?.exposedEdges ?? [],
                                               dissipation: losses)
                 }
-                work?.candidatePairs += 1
-                if result.penetration > 0 { work?.activePairs += 1 }
                 energy.contact += result.energy
                 for item in result.heat {
                     let domain = domains[item.leftSide ? a : b]
@@ -1216,10 +1232,8 @@ public struct AssemblySimulation: Sendable {
                 dissipation[SIMD2(pair.a, pair.b)] = contactDissipation(pair.a, pair.b, left: left, right: right)
             }
         }
-        var candidates = 0, touching = 0
         steps.withUnsafeMutableBufferPointer { buffer in
             for pair in contacts where bounds[pair.a].intersects(bounds[pair.b]) {
-                candidates += 1
                 // The two indices always differ, so the force buffers are disjoint.
                 let a = buffer.baseAddress!.advanced(by: pair.a)
                 let b = buffer.baseAddress!.advanced(by: pair.b)
@@ -1234,7 +1248,6 @@ public struct AssemblySimulation: Sendable {
                 penetration = max(penetration, result.relativePenetration)
                 depth = max(depth, result.penetration)
                 if result.penetration > 0 {
-                    touching += 1
                     let key = SIMD2(pair.a, pair.b)
                     active.append(key)
                     normal[key] = result.normalLoad
@@ -1242,8 +1255,6 @@ public struct AssemblySimulation: Sendable {
                 }
             }
         }
-        work?.candidatePairs += candidates
-        work?.activePairs += touching
         stepHeat = heat.map { ($0.part, $0.item.node, $0.item.energy) }
         for hit in frictionHits { nextFrictionForce[hit.part][hit.node] += hit.force }
     }
