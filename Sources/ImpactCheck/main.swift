@@ -439,6 +439,10 @@ if CommandLine.arguments.dropFirst().contains("--solid-to-gas-transfer") {
     try transferCheck()
     exit(0)
 }
+if CommandLine.arguments.dropFirst().contains("--multibody-gas") {
+    try multiBodyGasCheck()
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().contains("--burn-front") {
     try burnFrontCheck()
     exit(0)
