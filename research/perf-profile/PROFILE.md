@@ -15,7 +15,7 @@ SCENE is a scene JSON or `copperTear`, `tankBurst`, `gasActuator`. STEPS 0 runs 
 
 Each scene ran 3 times in each of three modes, one process at a time, interleaved: **base** (the same harness on the
 solver without any timer changes), **off** (this branch, timers off), **on** (timers on). Times are medians.
-Timed runs waited for CI jobs on this Mac; no kept run overlapped one (checked once a second). The Desktop test-build
+Timed runs waited for CI jobs on this Mac; no kept run overlapped a build or check (looked once a second). The Desktop test-build
 app was open but idle. `pmset -g therm` recorded no thermal or performance warning before or after.
 
 **Results unchanged:** for all nine rows the final-state hash is the same in base, off and on, in every repeat. For the
