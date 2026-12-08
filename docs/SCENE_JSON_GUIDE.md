@@ -18,7 +18,7 @@ What was and was not run: the schema was checked in Python against every existin
 3. SI units: metres, seconds, m/s, pascals, kg/m³. Angles in degrees. x points right, y up. 2-D plane strain.
 4. Leave out anything you do not need. Omitted settings take workshop defaults.
 5. Every body needs a unique `name` and a `size` (outline bodies may omit `size`).
-6. Bodies must start apart: leave a small clearance (a few millimetres). Overlapping or touching bodies still open, but Calculate stays disabled.
+6. Bodies must start apart: leave a clearance of at least 0.5 mm. Overlapping or touching bodies still open, but Calculate stays disabled.
 
 ## Top-level fields (only `parts` is required)
 
@@ -38,7 +38,7 @@ What was and was not run: the schema was checked in Python against every existin
 | `heatSoftening` | `true` / `false` | off in a file. Metals warm when they bend, crush or rub, hot metal is weaker, faster hits make metal stronger. Needed for tearing. |
 | `ductileTearing` | `true` / `false` | off in a file. Metals that bend a lot can tear. Only acts when `heatSoftening` is also `true`. Slower runs. Write both for punch-through or tearing scenes; leave both out otherwise. |
 | `assemblyVersion` | must be `1` if present | 1 |
-| `description`, `$schema` | free text / editor hint | accepted |
+| `description`, `$schema` | free text / editor hint | accepted. `description` is also accepted on each body. |
 
 The timestep is never set by the file.
 
@@ -52,7 +52,7 @@ The timestep is never set by the file.
 | `center` | `[x, y]` body centre, m | each -10 to 10 |
 | `angle` | degrees, counter-clockwise | -360 to 360 |
 | `velocity` | `[vx, vy]` m/s, uniform | each -1000 to 1000. Above 150 m/s the app adds a note, above 300 a stronger one (never a block). Faster runs are rougher and slower. |
-| `wall` | enclosure wall thickness, m | 0.005 to 0.4 x smaller size |
+| `wall` | enclosure wall thickness, m | 0.005 m up to 0.4 x the body's smaller side (the schema only checks the 0.005 floor and a 4 m ceiling) |
 | `material` | see below | soft elastic (E 1 MPa, 1000 kg/m³, nu 0) |
 | `plasticity` | custom materials only | see below |
 | `fracture` | `{ "strengthFraction": 0.03, "energy": 7 }` or `{ "strength": Pa, "energy": J/m² }` (not both strength forms; `energy` required with `strength`); optional `meshPattern` `aligned`/`staggered` | fraction 0.005 to 0.08, energy 0.5 to 50 (fraction form); strength 1e4 to 4e9 Pa, energy 0.5 to 1e6 (real-unit form) |
@@ -80,7 +80,7 @@ At least one body must not be a `fixed` support.
 - A named profile on a **body** brings its plasticity unless `"elasticOnly": true`. A profile on a **bonded layer** is elastic unless `"elasticOnly": false`.
 - Do not write both a profile with plasticity and a separate `plasticity` key (error).
 - Custom material ranges: Young's modulus 0.5 MPa to 1200 GPa (`young`, Pa), density 100 to 25000 kg/m³, Poisson -0.9 to 0.48 (ranges per SCENE_FORMAT.md; the numeric constants are in `Material.assemblyYoungRange` etc., which I did not open). A custom `provenance` key is also accepted.
-- Custom plasticity: `{ "response": "Elastoplastic", "yieldFraction": 0.02, "hardeningFraction": 0.3 }` or a `table` `{ "points": [[strain, stressPa], ...] }`.
+- Custom plasticity: `{ "response": "Elastoplastic", "yieldFraction": 0.02, "hardeningFraction": 0.3 }` or a `table` `{ "points": [[strain, stressPa], ...] }`. `response` also accepts `Elastic` (any letter case) and the aliases `plastic` and `j2`; table points may be `{ "strain": s, "stress": Pa }` objects. `fracture` also accepts an optional `energySource` note `{ status, citation, url, caution }` (free text, for sourced real-unit numbers).
 - A material saved in the user's own Material Library cannot be named in a file.
 - Fixed supports are rigid; use `"elasticOnly": true` for steel supports.
 
@@ -91,7 +91,9 @@ At least one body must not be a `fixed` support.
 "gauges": [{ "name": "Rear", "body": "Plate", "location": [-0.9, 0], "usesBodyFractions": true }]
 ```
 
-Connection keys: `id, first, second, firstAnchor, secondAnchor, kind (spring | breakable), stiffness, criticalExtension, span, preload`. `first` and `second` are body names. Defaults: anchors `[1,0]` and `[-1,0]` (fractions of half-size), stiffness 12000, criticalExtension 0.006. Ranges per SCENE_FORMAT.md: stiffness 500 to 250000, criticalExtension 0.0005 to 0.04, span 0 to 1.9, preload -0.05 to 0.05 m (springs only). Gauge `location` must lie inside the body.
+Connection keys: `id, first, second, firstAnchor, secondAnchor, kind (spring | breakable), stiffness, criticalExtension, span, preload`. `first` and `second` are body names. Defaults: anchors `[1,0]` and `[-1,0]` (fractions of half-size), stiffness 12000, criticalExtension 0.006. Ranges per SCENE_FORMAT.md: stiffness 500 to 250000, criticalExtension 0.0005 to 0.04, span 0 to 1.9, preload -0.05 to 0.05 m (springs only). Gauge `location` must lie inside the body. With `usesBodyFractions: true` it is `[x, y]` as fractions of the body's half-width and half-height, each -1 to 1, measured from the body's centre in the body's own unrotated frame (so `[-1, 0]` is the middle of the left edge). Without it, it is metres from the centre in that same frame (not world coordinates).
+
+`span` is how much of the touching edge a link is spread along (0 = one point, up to 1.9); a link with `span` becomes several strands. `preload` is the spring's starting stretch in metres: positive starts it stretched (pulls the bodies together), negative starts it compressed. A body's `center` defaults to `[0, 0]`. `ductileTearing` works without any `fracture` setting on the body (it needs `heatSoftening`, not `fracture`).
 
 ## Minimal working example
 
@@ -126,7 +128,7 @@ This is the example in the in-app guide. Speed and mesh fineness drive run time:
 
 ## Layered example
 
-A layered body is **one block** with up to **three** layers (the body's own `material`, then `bondedLayer`, then `bondedLayer.third`). Layers are stacked along the block's **width (local x), starting at the left edge**: `interfaceFraction` is where each layer ends as a fraction of the width. Each fraction must be 0.10 to 0.90, and `third` must be at least 0.10 beyond the first fraction.
+A layered body is **one block** with up to **three** layers (the body's own `material`, then `bondedLayer`, then `bondedLayer.third`). Layers are stacked along the block's **width (local x), starting at the left edge**. To stack layers vertically, write `size` as `[length along the layers, thickness]` and add `"angle": 90`: rotating counter-clockwise turns the left layer into the bottom layer (not run through the solver): `interfaceFraction` is where each layer ends as a fraction of the width. Each fraction must be 0.10 to 0.90, and `third` must be at least 0.10 beyond the first fraction.
 
 ```json
 {

@@ -72,7 +72,8 @@
           "wall": {
             "type": "number",
             "minimum": 0.005,
-            "maximum": 4
+            "maximum": 4,
+            "description": "Enclosure wall thickness, m: at least 0.005 and at most 0.4 x the body's smaller side (only the 0.005 floor is checked here; the validator checks the rest)."
           },
           "angle": {
             "type": "number",
