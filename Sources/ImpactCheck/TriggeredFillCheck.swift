@@ -40,7 +40,7 @@ func triggeredFillCheck() throws {
         let id = fill.record.id
         let release = try JSONDecoder().decode(GasPocket.Release.self, from: Data(#"{"fill": "\#(id)"}"#.utf8))
         require(fill.isCategory && release.energyPerKilogram == fill.energyPerKilogram! && release.fillDensity == fill.density!
-                && release.duration == fill.burnTime! && release.energySource.contains("typical"), "triggered fills: category \(id) did not load its own numbers")
+                && release.duration == fill.burnTime! && release.energySource.contains("category preset"), "triggered fills: category \(id) did not load its own numbers")
         require(release.isValid, "triggered fills: category \(id) gives an invalid release")
         let again = try JSONDecoder().decode(GasPocket.Release.self, from: try JSONEncoder().encode(release))
         require(again == release, "triggered fills: category \(id) does not round-trip")
