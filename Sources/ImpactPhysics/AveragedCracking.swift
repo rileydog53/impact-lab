@@ -40,6 +40,21 @@ package enum AveragedCracking {
     /// Fewest l_c between two faces that open in the same step (see `MaterialFracture.insert`). Check-only to change.
     package nonisolated(unsafe) static var spacing = 1.0
 
+    /// Crack tips may not outrun the Rayleigh wave speed (`MaterialFracture.crackSpeed`). On in the app; check-only to turn off.
+    package nonisolated(unsafe) static var speedLimit = true
+    /// Check-only trace of the faces this rule opens (`ImpactCheck --breakup-audit part=trace`). nil (always, in the app)
+    /// records nothing; set to [] to collect one line per opened face, up to `traceLimit` lines.
+    package nonisolated(unsafe) static var trace: [String]? = nil
+    package nonisolated(unsafe) static var traceLimit = 40
+    /// Check-only tallies while `trace` is on: faces opened by the averaged stress, faces opened another way (a torn
+    /// metal triangle), and faces whose own stress reached the strength in a step where the averaged rule kept them shut.
+    package nonisolated(unsafe) static var tally = (averaged: 0, other: 0, heldShut: 0)
+
+    /// Check-only: `StressAveraging.audit` for one mesh (`ImpactCheck --breakup-audit part=weights`).
+    package static func audit(mesh: Mesh, length: Double, strength: Double) -> String {
+        StressAveraging.audit(mesh: mesh, length: length, strength: strength)
+    }
+
     /// l_c (m): Taylor's critical distance from strength (Pa), fracture energy (J/m²), Young's modulus (Pa), Poisson's ratio.
     package static func length(strength: Double, energy: Double, young: Double, poisson: Double) -> Double {
         lengthFactor * young * energy / ((1 - poisson * poisson) * Double.pi * strength * strength)
@@ -175,4 +190,71 @@ struct StressAveraging: Sendable {
 
     /// Mean number of neighbours per element (for reports).
     var meanNeighbours: Double { Double(neighbours.count) / Double(max(1, start.count - 1)) }
+
+    /// Check-only audit of the weights on one mesh (`ImpactCheck --breakup-audit part=weights`). Three numerical checks:
+    /// (1) a uniform stress comes back exactly everywhere, edges and pocket included (the weights are normalised);
+    /// (2) for an isotropic stress at the strength (every ellipse a circle of radius 1), the weighted area Σ φ A of an
+    /// element far from any edge matches the plane integral of exp(−4 r²/l_c²), π l_c²/4, on every mesh, so the
+    /// averaging reaches the same physical distance whatever the triangle size; next to an edge it falls to about half;
+    /// (3) a stress that grows linearly across the block comes back at the element's own value far from edges (the
+    /// bell is symmetric, so a linear field averages to its centre value; the error measures mesh asymmetry).
+    static func audit(mesh: Mesh, length: Double, strength: Double) -> String {
+        let averaging = StressAveraging(mesh: mesh, length: length)
+        let count = mesh.elements.count
+        let centres = mesh.elements.map { (mesh.reference[$0.a] + mesh.reference[$0.b] + mesh.reference[$0.c]) / 3 }
+        // Distance from each centre to the nearest boundary edge (outer edge or pocket), for "far from an edge".
+        let edges = mesh.boundary.map { (mesh.reference[$0.a], mesh.reference[$0.b]) }
+        func edgeDistance(_ p: Point) -> Double {
+            var best = Double.infinity
+            for (a, b) in edges {
+                let d = b - a
+                let t = min(1, max(0, simd_dot(p - a, d) / max(simd_length_squared(d), 1e-30)))
+                best = min(best, simd_distance(p, a + t * d))
+            }
+            return best
+        }
+        let distance = centres.map(edgeDistance)
+        // (1) Uniform, anisotropic stress below the strength, with shear.
+        let uniform = ElementPiola(Point(0.9 * strength, 0.25 * strength), Point(0.25 * strength, 0.4 * strength))
+        let field = [ElementPiola](repeating: uniform, count: count)
+        var uniformError = 0.0
+        if let frame = averaging.frame(field, strength: 0.5 * strength) {
+            for x in 0..<count {
+                let a = averaging.average(x, field, frame)
+                let e = (simd_length_squared(a.x - uniform.x) + simd_length_squared(a.y - uniform.y)).squareRoot()
+                uniformError = max(uniformError, e / strength)
+            }
+        }
+        // (2) Weighted area for an isotropic stress at the strength (ellipse = circle of radius 1 everywhere).
+        let analytic = Double.pi * length * length / 4
+        var interior: [Double] = [], edge: [Double] = []
+        let k = 4 / (length * length)
+        for x in 0..<count {
+            var total = 0.0
+            for n in Int(averaging.start[x])..<Int(averaging.start[x + 1]) {
+                let r2 = simd_length_squared(averaging.offsets[n])
+                total += exp(-k * r2) * averaging.area[Int(averaging.neighbours[n])]
+            }
+            if distance[x] > 1.5 * length { interior.append(total / analytic) }
+            if distance[x] < 0.25 * length { edge.append(total / analytic) }
+        }
+        // (3) Linear isotropic field σ = f_t (1 + x / l_c) I (all ellipses capped at 1, so plain Gaussian weights).
+        let linear = centres.map { c -> ElementPiola in
+            let v = strength * (1.5 + c.x / length)
+            return ElementPiola(Point(v, 0), Point(0, v))
+        }
+        var linearErrors: [Double] = []
+        if let frame = averaging.frame(linear, strength: strength) {
+            for x in 0..<count where distance[x] > 1.5 * length {
+                let a = averaging.average(x, linear, frame)
+                linearErrors.append(abs(a.x.x - linear[x].x.x) / strength)
+            }
+        }
+        func median(_ v: [Double]) -> Double { v.isEmpty ? .nan : v.sorted()[v.count / 2] }
+        func spread(_ v: [Double]) -> (Double, Double) { (v.min() ?? .nan, v.max() ?? .nan) }
+        let (iLow, iHigh) = spread(interior), (eLow, eHigh) = spread(edge)
+        return String(format: "%d triangles, %.1f neighbours each; uniform stress back to %.1e of the strength; weighted area / (π l_c²/4): far from edges median %.4f (%.4f to %.4f, %d triangles), within l_c/4 of an edge median %.3f (%.3f to %.3f); linear field error far from edges median %.1e, worst %.1e of the strength",
+                      count, averaging.meanNeighbours, uniformError, median(interior), iLow, iHigh, interior.count,
+                      median(edge), eLow, eHigh, median(linearErrors), linearErrors.max() ?? .nan)
+    }
 }

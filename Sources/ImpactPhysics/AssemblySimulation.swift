@@ -467,6 +467,10 @@ public struct AssemblySimulation: Sendable {
         return false
     }
     public func body(_ index: Int) -> Body { steps[index].body }
+    /// Check-only: the first uniform gas pocket's wall load for 1 Pa of gauge pressure (see `GasPocketState.loadAudit`).
+    package func pocketLoadAudit() -> (nodes: Int, perimeter: Double, area: Double, forceSum: Double, net: Double)? {
+        pockets.first.map { $0.loadAudit(position: steps[$0.part].body.position) }
+    }
     public func strain(_ index: Int) -> [Double] { steps[index].strain }
     public func plasticStrain(_ index: Int) -> [Double] {
         steps[index].history?.current.map(\.equivalentStrain) ?? []

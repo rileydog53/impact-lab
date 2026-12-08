@@ -1,0 +1,24 @@
+{
+  "description": "A 10 mm thick copper plate hit off-centre (30 mm above midline) by a 20 mm steel ball at 400 m/s with thermal softening and ductile tearing enabled. Plate height 120 mm, 1 mm initial clearance, duration 0.0003 s, and fine mesh are typical values.",
+  "duration": 0.0003,
+  "meshResolution": "fine",
+  "heatSoftening": true,
+  "ductileTearing": true,
+  "parts": [
+    {
+      "name": "Copper plate",
+      "size": [0.01, 0.12],
+      "center": [0.0, 0.0],
+      "material": "copper-c11000-annealed"
+    },
+    {
+      "name": "Steel ball",
+      "shape": "round",
+      "size": [0.02, 0.02],
+      "center": [-0.016, 0.03],
+      "velocity": [400, 0],
+      "material": "structural-steel-a36"
+    }
+  ],
+  "monitor": "Copper plate"
+}

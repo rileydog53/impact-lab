@@ -1,0 +1,140 @@
+{
+  "description": "A 240 x 40 mm ice sheet (larger than the 120 x 30 mm example) resting 1 mm above a very soft support that stands in for water (a soft solid, not a liquid), split by a buried propellant charge in a 4 mm central pocket.",
+  "duration": 0.0005,
+  "meshResolution": "fine",
+  "parts": [
+    {
+      "name": "Soft support (stands in for water)",
+      "size": [
+        0.28,
+        0.04
+      ],
+      "center": [
+        0.0,
+        -0.02
+      ],
+      "support": "clampBottom",
+      "material": {
+        "young": 500000.0,
+        "density": 1000,
+        "poisson": 0.48
+      }
+    },
+    {
+      "name": "Ice sheet",
+      "shape": "outline",
+      "center": [
+        0.0,
+        0.021
+      ],
+      "outline": {
+        "outer": [
+          [
+            -0.12,
+            -0.02
+          ],
+          [
+            0.12,
+            -0.02
+          ],
+          [
+            0.12,
+            0.02
+          ],
+          [
+            -0.12,
+            0.02
+          ]
+        ],
+        "holes": [
+          [
+            [
+              0.004,
+              0.0
+            ],
+            [
+              0.003696,
+              0.001531
+            ],
+            [
+              0.002828,
+              0.002828
+            ],
+            [
+              0.001531,
+              0.003696
+            ],
+            [
+              0.0,
+              0.004
+            ],
+            [
+              -0.001531,
+              0.003696
+            ],
+            [
+              -0.002828,
+              0.002828
+            ],
+            [
+              -0.003696,
+              0.001531
+            ],
+            [
+              -0.004,
+              0.0
+            ],
+            [
+              -0.003696,
+              -0.001531
+            ],
+            [
+              -0.002828,
+              -0.002828
+            ],
+            [
+              -0.001531,
+              -0.003696
+            ],
+            [
+              -0.0,
+              -0.004
+            ],
+            [
+              0.001531,
+              -0.003696
+            ],
+            [
+              0.002828,
+              -0.002828
+            ],
+            [
+              0.003696,
+              -0.001531
+            ]
+          ]
+        ],
+        "meshSize": 0.003
+      },
+      "material": {
+        "young": 9000000000.0,
+        "density": 917,
+        "poisson": 0.33
+      },
+      "fracture": {
+        "strength": 1000000.0,
+        "energy": 1.0
+      },
+      "gasPocket": {
+        "release": {
+          "trigger": "time",
+          "triggerValue": 0,
+          "duration": 2e-05,
+          "fill": "nitrocellulose-propellant",
+          "fillFraction": 0.01
+        }
+      }
+    }
+  ],
+  "monitor": "Ice sheet"
+}
