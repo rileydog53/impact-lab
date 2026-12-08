@@ -149,7 +149,7 @@ public struct GasPocket: Codable, Equatable, Sendable {
             case .wallStress: return String(format: "when wall stress reaches %.3g MPa", triggerValue / 1e6)
             case .temperature: return String(format: "when the gas or wall reaches %.0f °C (%@)", triggerValue - 273.15, thresholdSource)
             case .shock: return String(format: "when wall pressure reaches %.2g GPa (%@)", triggerValue / 1e9, thresholdSource)
-            case .neighbor: return String(format: "when a charge within %.3g cm goes off (signal %.0f m/s, typical)", triggerValue * 100, Self.neighborSignalSpeed)
+            case .neighbor: return String(format: "when a cavity fill within %.3g cm goes off (signal %.0f m/s, typical)", triggerValue * 100, Self.neighborSignalSpeed)
             }
         }
 
@@ -158,23 +158,23 @@ public struct GasPocket: Codable, Equatable, Sendable {
             guard let fill, let record = PocketFill(id: fill) else { return "typical placeholder" }
             switch trigger {
             case .temperature:
-                if record.record.decompositionTemp == triggerValue { return record.isCategory ? "typical, unchecked" : "materials sheet decomposition temperature" }
-                return triggerValue == PocketFill.defaultIgnitionTemperature || triggerValue == record.ignitionTemperature ? "typical, unchecked" : "set in the scene"
+                if record.record.decompositionTemp == triggerValue { return record.isCategory ? "category preset, unchecked" : "materials sheet decomposition temperature" }
+                return triggerValue == PocketFill.defaultIgnitionTemperature || triggerValue == record.ignitionTemperature ? "category preset, unchecked" : "custom (edited)"
             case .shock:
-                return triggerValue == record.shockPressure ? "typical, unchecked" : "set in the scene"
+                return triggerValue == record.shockPressure ? "category preset, unchecked" : "custom (edited)"
             case .neighbor: return "typical, unchecked"
-            case .time, .wallStress: return "set in the scene"
+            case .time, .wallStress: return "custom (edited)"
             }
         }
 
         /// Where the energy per kilogram comes from, in plain words, for the readout and notes.
         public var energySource: String {
             if let fill, let record = PocketFill(id: fill) {
-                if let e = record.energyPerKilogram, e == energyPerKilogram, record.isCategory { return "typical for the category, unchecked" }
+                if let e = record.energyPerKilogram, e == energyPerKilogram, record.isCategory { return "category preset, unchecked" }
                 if let e = record.energyPerKilogram, e == energyPerKilogram { return "materials sheet (\(record.record.status.lowercased()))" }
-                return "set in the scene"
+                return "custom (edited)"
             }
-            return energyPerKilogram == Self.typicalEnergyPerKilogram ? "typical placeholder" : "set in the scene"
+            return energyPerKilogram == Self.typicalEnergyPerKilogram ? "typical placeholder" : "custom (edited)"
         }
 
         /// One line for the readout, e.g. "Fast charge, cast type, 4.18 MJ/kg (materials sheet), 5% of the pocket".
@@ -366,11 +366,11 @@ public struct PocketFill: Sendable {
                              sourceNote: "Typical for the category, rounded; not re-sourced. Edit the knobs to suit."), gas, share, burn)
         }
         let rows = [
-            row("fast-charge", "Fast high-energy charge", 1650, 4.5, 470, 33, 0.6, 2e-5),
-            row("slow-propellant", "Slow-burn propellant", 1600, 4.0, 443, 38, 0.6, 5e-4),
-            row("thermite-type", "Thermite-type mix", 2500, 4.0, nil, 0.5, 0.05, 1e-3),
-            row("battery-pack", "Battery pack", 2200, 1.5, 413, 4, 0.2, 2e-3),
-            row("gas-generator", "Gas generator (airbag-type)", 1800, 1.0, 573, 20, 0.8, 2e-3),
+            row("fast-charge", "Fast high-pressure pulse", 1650, 4.5, 470, 33, 0.6, 2e-5),
+            row("slow-propellant", "Sustained gas push", 1600, 4.0, 443, 38, 0.6, 5e-4),
+            row("thermite-type", "High-heat, low-gas fill", 2500, 4.0, nil, 0.5, 0.05, 1e-3),
+            row("battery-pack", "Thermal-runaway cell pack", 2200, 1.5, 413, 4, 0.2, 2e-3),
+            row("gas-generator", "Rapid gas inflator", 1800, 1.0, 573, 20, 0.8, 2e-3),
         ]
         return Dictionary(uniqueKeysWithValues: rows.map { ($0.record.id, $0) })
     }()

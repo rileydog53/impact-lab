@@ -53,7 +53,7 @@ func triggeredFillCheck() throws {
     let legacy = try JSONDecoder().decode(GasPocket.Release.self, from: Data(#"{"fill": "tnt"}"#.utf8))
     require(legacy.duration == 20e-6 && legacy.energySource.hasPrefix("materials sheet"), "triggered fills: an older named fill changed")
     let explicit = try JSONDecoder().decode(GasPocket.Release.self, from: Data(#"{"fill": "tnt", "trigger": "temperature", "triggerValue": 700}"#.utf8))
-    require(explicit.triggerValue == 700 && explicit.thresholdSource == "set in the scene", "triggered fills: explicit trigger number did not win")
+    require(explicit.triggerValue == 700 && explicit.thresholdSource == "custom (edited)", "triggered fills: explicit trigger number did not win")
     require(GasPocket.Release(fill: "no-such-fill") == nil, "triggered fills: unknown fill accepted by the editor release")
     var switched = GasPocket.Release(fill: "c4")!
     switched.setTrigger(.shock)

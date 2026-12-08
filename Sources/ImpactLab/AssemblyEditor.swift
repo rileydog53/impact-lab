@@ -198,7 +198,7 @@ struct AssemblyEditor: View {
                             Button("Merge \(pair.tool.name) into \(pair.target.name)") {
                                 experiment.mergeSelection()
                             }
-                            Menu("Fill \(pair.tool.name) with a charge") {
+                            Menu("Fill \(pair.tool.name) cavity") {
                                 ForEach(PocketFill.categories, id: \.record.id) { fill in
                                     Button(fill.displayName) { experiment.fillWithCharge(target: pair.target.id, tool: pair.tool.id, fill: fill.record.id) }
                                 }
@@ -759,19 +759,21 @@ struct AssemblyEditor: View {
                 Text("Drag points on the canvas, add a point from an edge's small circle, Option-click to delete. Cut and Join (Arrange menu, two bodies selected) make notches, holes and combined shapes. Coordinates are in mm in the body's own frame, measured from its centre.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !outline.holes.isEmpty {
-                    Toggle("Sealed gas pocket in the first hole", isOn: Binding(get: { part.gasPocket?.enabled == true }, set: { on in
-                        experiment.updatePart(part.id, action: on ? "Add Gas Pocket" : "Remove Gas Pocket") { $0.gasPocket = on ? GasPocket() : nil }
+                    Toggle("Sealed cavity fill", isOn: Binding(get: { part.gasPocket?.enabled == true }, set: { on in
+                        experiment.updatePart(part.id, action: on ? "Add Cavity Fill" : "Remove Cavity Fill") { $0.gasPocket = on ? GasPocket() : nil }
                     }))
                     .toggleStyle(.checkbox).disabled(!experiment.canEdit)
-                    .hoverHelp("Fills the first hole with sealed air at room pressure. Squeezing or heating the body changes the pressure, and the pressure pushes back on the wall. Needs a free (not fixed) body. Give it an energetic fill below to make a charge.")
+                    .hoverHelp("Fills the first hole with sealed air at room pressure. Squeezing or heating the body changes the pressure, and the pressure pushes back on the wall. Needs a free (not fixed) body. Choose a fill below for a reactive cavity, or leave it as air only.")
                     if part.gasPocket?.enabled == true {
-                        Text("Air at 1 atmosphere, sealed. Gas options are under Simulation settings, Experimental.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if part.gasPocket?.release == nil, part.gasPocket?.pressure == GasPocket.ambientPressure {
+                            Text("Air only (inert): sealed at 1 atmosphere. Gas options are under Simulation settings, Experimental.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                         chargeControls(part)
                     }
                 } else {
                     chargeButton(part)
-                    Text("Or cut a hole in this body yourself (Cut in the Arrange menu), then tick the gas pocket box here.")
+                    Text("Or cut a hole in this body yourself (Cut in the Arrange menu), then tick the sealed cavity fill box here.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 DisclosureGroup("Points (mm)", isExpanded: $outlinePoints) {
@@ -842,10 +844,10 @@ struct AssemblyEditor: View {
     /// One click: a small round hole in the middle of the body, a sealed gas pocket in it, and an energetic fill that is set
     /// off by a hard hit. The body becomes an outline first if it is a block or a round body.
     @ViewBuilder private func chargeButton(_ part: AssemblyPart) -> some View {
-        Button("Add a Charge", systemImage: "bolt.circle") { addCharge(part.id) }
+        Button("Add Cavity Fill", systemImage: "bolt.circle") { addCharge(part.id) }
             .controlSize(.small)
             .disabled(!experiment.canEdit || part.bondedLayer != nil || part.support?.isFixture == true || part.gasPocket != nil)
-            .hoverHelp("Makes a small hole in the middle of this body and puts an energetic fill in it that sets off when hit hard. Change the fill, what sets it off and the hole's size afterwards. Needs a free (not fixed) body.")
+            .hoverHelp("Makes a small cavity in the middle of this body and puts a reactive fill in it (a sustained gas push, 5% of the cavity) that sets off when hit hard. Change the fill, what sets it off and the cavity afterwards. Needs a free (not fixed) body.")
     }
 
     private func addCharge(_ id: UUID) {
@@ -861,13 +863,34 @@ struct AssemblyEditor: View {
                 let a = 2 * Double.pi * Double(k) / 24
                 return middle + GeoPoint(radius * cos(a), radius * sin(a))
             }]
-            experiment.reshape(id, to: region, action: "Add Charge Hole")
+            experiment.reshape(id, to: region, action: "Add Cavity")
         }
         guard experiment.scene.parts.first(where: { $0.id == id })?.outline?.holes.isEmpty == false else { return }
-        experiment.updatePart(id, action: "Add Charge") { p in
+        experiment.updatePart(id, action: "Add Cavity Fill") { p in
             var pocket = GasPocket()
             pocket.release = GasPocket.Release(fill: "slow-propellant", trigger: .shock)
             p.gasPocket = pocket
+        }
+    }
+
+    /// "Preset values" when every number is still the fill's own preset (for the chosen trigger and share), else "Edited values".
+    private static func presetNote(_ release: GasPocket.Release) -> String {
+        guard let fill = release.fill, let preset = GasPocket.Release(fill: fill, trigger: release.trigger, fillFraction: release.fillFraction) else {
+            return "Custom values."
+        }
+        return preset == release ? "Preset values for this fill." : "Edited values: switching fill resets them to that fill's preset."
+    }
+
+    /// A temperature box in degrees Celsius that stores kelvin.
+    private func celsiusField(_ label: String, kelvin: Double, set: @escaping (Double) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            TextField(label, value: Binding(get: { kelvin - 273.15 }, set: { c in
+                if c.isFinite { set(min(9_700, max(-272, c)) + 273.15) }
+            }), format: .number.precision(.fractionLength(0...1)))
+            .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit().frame(width: 90)
+            .disabled(!experiment.canEdit)
+            .hoverHelp("Temperature in °C at which the gas in the cavity, or the heat-tracking metal wall around it, sets the fill off. Press Return to apply.")
         }
     }
 
@@ -888,7 +911,7 @@ struct AssemblyEditor: View {
                     p.gasPocket = pocket
                 }
             })) {
-                Text("Air only").tag("")
+                Text("Air only (inert)").tag("")
                 ForEach(PocketFill.categories, id: \.record.id) { Text($0.displayName).tag($0.record.id) }
                 // A scene saved with one of the older named rows keeps showing it until a category is picked.
                 if let old = release?.fill, PocketFill(id: old)?.isCategory == false, let fill = PocketFill(id: old) {
@@ -896,7 +919,8 @@ struct AssemblyEditor: View {
                 }
             }
             .disabled(!experiment.canEdit)
-            .hoverHelp("What sits in the hole besides air. An energetic fill stores energy (from the materials sheet) and gives it up once it is set off, as hot gas and heat. Engineering jobs only: a buried charge in a block, a pressure vessel, a battery pack running hot.")
+            .hoverHelp("What sits in the cavity besides air. A reactive fill stores energy and gives it up once it is set off, as hot gas. Engineering jobs only: a block split from inside, a pressure vessel, a battery pack running hot. Picking another fill resets its numbers to that fill's preset.")
+            .settingInfo("Fill")
             if let release {
                 Picker("Set off", selection: Binding(get: { release.trigger }, set: { trigger in
                     experiment.updatePart(part.id, action: "Change Trigger") { $0.gasPocket?.release?.setTrigger(trigger) }
@@ -905,10 +929,11 @@ struct AssemblyEditor: View {
                     Text("When it gets hot").tag(GasPocket.Trigger.temperature)
                     Text("When hit hard").tag(GasPocket.Trigger.shock)
                     Text("When the wall is stressed").tag(GasPocket.Trigger.wallStress)
-                    Text("When a nearby charge goes off").tag(GasPocket.Trigger.neighbor)
+                    Text("When a nearby cavity goes off").tag(GasPocket.Trigger.neighbor)
                 }
                 .disabled(!experiment.canEdit)
-                .hoverHelp("At a set time: starts after the delay you type (0 starts it at once). When it gets hot: starts once the gas in the hole, or the wall around it for a metal that tracks heat, reaches the temperature. Squeezing the gas hard heats it. When hit hard: starts once the pressure in the wall around the hole reaches the number. When the wall is stressed: starts once the wall's equivalent stress reaches the number. When a nearby charge goes off: starts once another charge within the distance has gone off and the signal (about 3 km/s, a typical value) has crossed the gap.")
+                .settingInfo("Set off")
+                .hoverHelp("At a set time: starts after the delay you type (0 starts it at once). When it gets hot: starts once the gas in the hole, or the wall around it for a metal that tracks heat, reaches the temperature. Squeezing the gas hard heats it. When hit hard: starts once the pressure in the wall around the hole reaches the number. When the wall is stressed: starts once the wall's equivalent stress reaches the number. When a nearby cavity goes off: starts once another cavity fill within the distance has gone off and the signal (about 3 km/s, a typical value) has crossed the gap.")
                 Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 7) {
                     GridRow {
                         switch release.trigger {
@@ -917,7 +942,7 @@ struct AssemblyEditor: View {
                                 experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
                             }
                         case .temperature:
-                            numeric("Sets off at (K)", value: release.triggerValue, range: 1...10_000, scale: 1) { v in
+                            celsiusField("Sets off at (°C)", kelvin: release.triggerValue) { v in
                                 experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
                             }
                         case .shock:
@@ -925,7 +950,7 @@ struct AssemblyEditor: View {
                                 experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
                             }
                         case .neighbor:
-                            numeric("Reaches charges within (cm)", value: release.triggerValue, range: 0.001...1, scale: 100) { v in
+                            numeric("Reaches cavities within (cm)", value: release.triggerValue, range: 0.001...1, scale: 100) { v in
                                 experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
                             }
                         case .wallStress:
@@ -935,32 +960,39 @@ struct AssemblyEditor: View {
                         }
                         numeric("Burns over (µs)", value: release.duration, range: 1e-7...1, scale: 1e6) { v in
                             experiment.updatePart(part.id, action: "Change Burn Time") { $0.gasPocket?.release?.duration = v }
-                        }
+                        }.settingInfo("Burns over")
                     }
                     GridRow {
                         numeric("Energy stored (MJ per kg)", value: release.energyPerKilogram, range: 0...1e9, scale: 1e-6) { v in
                             experiment.updatePart(part.id, action: "Change Stored Energy") { $0.gasPocket?.release?.energyPerKilogram = v }
-                        }
+                        }.settingInfo("Energy stored")
                         numeric("Gas made (mol per kg)", value: release.gasPerKilogram, range: 0...1000, scale: 1) { v in
                             experiment.updatePart(part.id, action: "Change Gas Made") { $0.gasPocket?.release?.gasPerKilogram = v }
-                        }
+                        }.settingInfo("Gas made")
                     }
                     GridRow {
-                        numeric("Energy that goes into the gas (%)", value: release.gasShare, range: 0...1, scale: 100) { v in
+                        numeric("Energy into gas (%)", value: release.gasShare, range: 0...1, scale: 100) { v in
                             experiment.updatePart(part.id, action: "Change Gas Share") { $0.gasPocket?.release?.gasShare = v }
-                        }
-                        numeric("Share of the hole filled (%)", value: release.fillFraction, range: 0.001...1, scale: 100) { v in
+                        }.settingInfo("Energy into gas")
+                        numeric("Share of cavity filled (%)", value: release.fillFraction, range: 0.001...1, scale: 100) { v in
                             experiment.updatePart(part.id, action: "Change Fill Share") { $0.gasPocket?.release?.fillFraction = v }
-                        }
+                        }.settingInfo("Share of cavity filled")
+                    }
+                    GridRow {
+                        numeric("Fill density (kg/m³)", value: release.fillDensity, range: 0...30000, scale: 1) { v in
+                            experiment.updatePart(part.id, action: "Change Fill Density") { $0.gasPocket?.release?.fillDensity = v }
+                        }.settingInfo("Fill density")
                     }
                 }
+                Text(Self.presetNote(release))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("\(release.fillDescription). Set off \(release.triggerDescription).")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if release.trigger == .temperature && !experiment.scene.heatSofteningOn {
                     Text("Only the gas in the hole counts for this trigger. The wall's own temperature is tracked for metals once Heat softening is on in Simulation settings.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                Text("The stored energy is the materials sheet's number and is booked in full. The gas made, the gas share and the heat and hard-hit thresholds are typical values, not checked against a source. Setting off is an illustrative trigger, not a reaction model.")
+                Text("All fills use the same simple model: an even-pressure ideal gas released at a steady rate (γ = 1.4). The stored energy is booked in full, but the part that does not go into the gas is kept in the energy balance only: it does not heat, soften or melt the wall. Preset numbers and set-off thresholds are typical values, not checked against a source. Setting off is a simple threshold, not a reaction model.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1419,8 +1451,9 @@ struct AssemblyEditor: View {
                                 }
                             )
                         }
+                        let flowOn = gasIndices.contains { experiment.scene.parts[$0].gasPocket?.flow != nil }
                         Toggle("Gas escape through real crack width", sources: ventBindings, isOn: \.self)
-                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas escape through real crack width")
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty || flowOn).settingInfo("Gas escape through real crack width")
                         Text("Lets trapped gas vent through the actual crack opening instead of a fixed timer; results may be unreliable.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
@@ -1466,7 +1499,11 @@ struct AssemblyEditor: View {
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
                         Toggle("Gas pushing on cracks", sources: crackLoadingBindings, isOn: \.self)
-                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty).settingInfo("Gas pushing on cracks")
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty || flowOn).settingInfo("Gas pushing on cracks")
+                        if flowOn {
+                            Text("Overridden by “Gas moves like real gas”, which handles gas in cracks itself.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
                         Text("Applies gas pocket pressure onto newly opened crack faces; results may be unreliable.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 

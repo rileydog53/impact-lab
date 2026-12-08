@@ -998,10 +998,11 @@ struct AssemblyLab: View {
                 if experiment.scene.parts.contains(where: { $0.gasPocket?.enabled == true }) {
                     GridRow {
                         metric("Gas pocket (gas + outside air)", e.pocketGas, "J/m")
-                        metric("Released into pocket", e.pocketReleased, "J/m")
-                        metric("Released as heat in wall", e.pocketHeat, "J/m")
+                        metric("Released into cavity", e.pocketReleased, "J/m")
+                        metric("Unmodelled heat share (ledger only)", e.pocketHeat, "J/m")
+                            .help("The part of the released energy that does not go into the gas, booked for the energy balance. It does not heat, soften or melt the solid wall.")
                         if let pocket = s.gasPocketReadings.first {
-                            metric("Pocket pressure at end", pocket.pressure / 1e6, "MPa")
+                            metric("Cavity pressure at end", pocket.pressure / 1e6, "MPa")
                         }
                     }
                     if let pocket = s.gasPocketReadings.first {
@@ -1016,7 +1017,7 @@ struct AssemblyLab: View {
                                     .help("Highest minus lowest pressure in the pocket, as a share of the average. The flowing-gas model lets pressure differ from place to place (waves, jets).")
                             }
                             if let release = experiment.scene.parts[pocket.part].gasPocket?.release {
-                                metric("Pocket fill", release.fillDescription)
+                                metric("Cavity fill", release.fillDescription)
                                     .help("Energy per kilogram and density come from the materials sheet when a fill is named. The gas it makes and the share of energy that goes into the gas are typical values, not from the sheet.")
                                 metric("Set off", release.triggerDescription + (pocket.releaseStart.map { String(format: ", started at %.3g ms", $0 * 1e3) } ?? ", never started"))
                                     .help("What set the release off and when. Heat and hard-hit thresholds are typical values for the fill, not measured; real initiation depends on more than these two numbers.")
@@ -1056,6 +1057,10 @@ struct AssemblyLab: View {
                 }
             }.padding(.top, 8)
             MeasurementHonesty.energyFootnote.padding(.top, 4)
+            if experiment.scene.parts.contains(where: { $0.gasPocket?.enabled == true }) {
+                Text("Cavity fill: ideal-gas steady release (preset values unchecked; the non-gas heat share is not coupled to the solid's temperature).")
+                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             let contacts = s.firstContactTimes.filter { $0.value <= experiment.displayTime }.sorted { $0.value < $1.value }
             if !contacts.isEmpty {
                 let names = experiment.scene.parts
