@@ -5,15 +5,18 @@ import ImpactPhysics
 /// docs/scene-ai-examples/showcases/ and opens as a scene. Opening is not a physics check: the solver runs of these scenes
 /// are recorded in research/breakup-audit/BREAKUP_AUDIT.md.
 func aiShowcasesCheck() throws {
+    setvbuf(stdout, nil, _IOLBF, 0)
     var failures = 0
     for showcase in AIShowcase.allCases {
         let path = "docs/scene-ai-examples/showcases/" + showcase.fileName
         guard let data = FileManager.default.contents(atPath: path) else {
             print("FAIL \(showcase.rawValue): \(path) not found"); failures += 1; continue
         }
-        let file = try JSONSerialization.jsonObject(with: data) as? NSDictionary
-        let embedded = try JSONSerialization.jsonObject(with: Data(showcase.json.utf8)) as? NSDictionary
-        guard let file, let embedded, file.isEqual(embedded) else {
+        // Compare canonical forms (sorted keys); `as? NSDictionary` does not bridge on Linux.
+        func canonical(_ d: Data) throws -> Data {
+            try JSONSerialization.data(withJSONObject: try JSONSerialization.jsonObject(with: d), options: [.sortedKeys])
+        }
+        guard try canonical(data) == canonical(Data(showcase.json.utf8)) else {
             print("FAIL \(showcase.rawValue): the app's copy differs from \(path); regenerate Sources/ImpactPhysics/AIShowcases.swift")
             failures += 1; continue
         }

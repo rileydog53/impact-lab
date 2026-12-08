@@ -42,7 +42,7 @@ public enum AIShowcase: String, CaseIterable, Identifiable, Sendable {
         case .copperOffCentre: return "Quick to calculate. Tearing uses the local damage rule, so where and how much the plate tears depends on the mesh. Melting and shock heating are not included." + common
         case .iceSheet: return "About 15 minutes on a cloud runner. Ice is not in the materials sheet: its stiffness, strength and crack energy are typical values. The sheet breaks into many crumbs whose size follows the mesh, the same open problem as the smaller ice example. The support is a very soft solid standing in for water, not a liquid: no floating, no flow. Uniform gas, steady 20 µs burn, no chemistry." + common
         case .concreteDrop: return "About 2 minutes on a cloud runner. The concrete crack energy (100 J/m²) is a typical value, not from the materials sheet; cracks follow mesh edges. The block starts just above the plate at 6 m/s instead of falling from 1.8 m. On the finer 'Fine' mesh this hit stops early on an energy-books warning, so the scene uses a coarser mesh." + common
-        case .tankFill: return "TANK_PENDING" + common
+        case .tankFill: return "About 11 minutes on a cloud runner. The fill was raised from the 2% Antigravity wrote to 6% of the pocket: at 2% the pressure only reached about 30 MPa and the tank simply held. A36-like structural steel from the Library; the wall tears by the local damage rule, so where it tears depends on the mesh (each tear costs a placeholder tearing energy). Uniform gas (one pressure in the whole pocket), steady burn, no chemistry, no heat flow into the wall." + common
         }
     }
 
