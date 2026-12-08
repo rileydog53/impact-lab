@@ -6,6 +6,7 @@ import SwiftUI
 
 struct AssemblyEditor: View {
     let experiment: AssemblyExperiment
+    @State private var showRepeatBodies = false
     @State private var bodySettings = false
     @State private var materialTarget: MaterialTarget?
     @State private var materialSettings = false
@@ -110,6 +111,7 @@ struct AssemblyEditor: View {
             .padding(.vertical, 15)
         }
         .background(assemblyPanel, in: RoundedRectangle(cornerRadius: 12))
+        .sheet(isPresented: $showRepeatBodies) { RepeatBodiesSheet(experiment: experiment) }
         .sheet(item: $materialTarget) { target in
             if let index = experiment.selectedIndex {
                 let part = experiment.scene.parts[index]
@@ -189,6 +191,8 @@ struct AssemblyEditor: View {
                         Button("Duplicate Selection") { experiment.duplicateSelection() }
                             .keyboardShortcut("d", modifiers: .command)
                             .disabled(experiment.selectedParts.count + experiment.scene.parts.count > AssemblyScene.maximumParts)
+                        Button("Repeat Body…") { showRepeatBodies = true }
+                            .disabled(!experiment.canEdit || experiment.selectedParts.count != 1)
                         Button("Delete Selection", role: .destructive) { experiment.removeSelection() }
                         Divider()
                         if let pair = experiment.booleanPair {
