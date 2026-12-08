@@ -45,6 +45,9 @@ public struct GasPocket: Codable, Equatable, Sendable {
         /// Start the release when the pressure in any element touching the pocket wall first reaches `triggerValue`
         /// pascals, squeezing (a "hard hit"). The value is a labelled typical for the fill, not a measured sensitivity.
         case shock
+        /// Start the release once another charge has gone off within `triggerValue` metres (centre to centre) and the
+        /// signal, travelling at `neighborSignalSpeed`, has had time to cross the gap. A distance rule, not a shock-wave model.
+        case neighbor
     }
 
     /// Simplified energy release into the pocket. Illustrative cause, real energy accounting.
@@ -56,6 +59,11 @@ public struct GasPocket: Codable, Equatable, Sendable {
         /// Typical placeholder for gas made per kilogram of fill, mol/kg. Without it a small pocket of air
         /// would reach absurd temperatures. Not a measured value.
         public static let typicalGasPerKilogram = 30.0
+        /// How fast one charge going off reaches its neighbours (m/s). Typical of the few km/s a shock runs through solids and
+        /// fast charges; illustrative and unchecked.
+        public static let neighborSignalSpeed = 3000.0
+        /// Default reach of the "nearby charge" trigger (m).
+        public static let defaultNeighborRange = 0.05
 
         public var trigger: Trigger = .time
         public var triggerValue = 0.0
@@ -89,6 +97,7 @@ public struct GasPocket: Codable, Equatable, Sendable {
             if let d = known.density { fillDensity = d }
             gasPerKilogram = known.gasPerKilogram
             gasShare = known.gasShare
+            if let burn = known.burnTime { duration = burn }
             setTrigger(trigger)
         }
 
@@ -112,6 +121,7 @@ public struct GasPocket: Codable, Equatable, Sendable {
                 if let d = typical.density { fillDensity = d }
                 gasPerKilogram = typical.gasPerKilogram
                 gasShare = typical.gasShare
+                if let burn = typical.burnTime { duration = burn }   // categories carry their own burn time; sheet rows keep the old default
             }
             triggerValue = givenTrigger ?? Self.typicalTriggerValue(trigger, fill: fill) ?? triggerValue
             energyPerKilogram = try c.decodeIfPresent(Double.self, forKey: .energyPerKilogram) ?? energyPerKilogram
@@ -127,6 +137,7 @@ public struct GasPocket: Codable, Equatable, Sendable {
             switch trigger {
             case .temperature: return fill.flatMap { PocketFill(id: $0)?.ignitionTemperature } ?? PocketFill.defaultIgnitionTemperature
             case .shock: return fill.flatMap { PocketFill(id: $0)?.shockPressure } ?? PocketFill.defaultShockPressure
+            case .neighbor: return defaultNeighborRange
             case .time, .wallStress: return nil
             }
         }
@@ -138,6 +149,7 @@ public struct GasPocket: Codable, Equatable, Sendable {
             case .wallStress: return String(format: "when wall stress reaches %.3g MPa", triggerValue / 1e6)
             case .temperature: return String(format: "when the gas or wall reaches %.0f °C (%@)", triggerValue - 273.15, thresholdSource)
             case .shock: return String(format: "when wall pressure reaches %.2g GPa (%@)", triggerValue / 1e9, thresholdSource)
+            case .neighbor: return String(format: "when a charge within %.3g cm goes off (signal %.0f m/s, typical)", triggerValue * 100, Self.neighborSignalSpeed)
             }
         }
 
@@ -146,10 +158,11 @@ public struct GasPocket: Codable, Equatable, Sendable {
             guard let fill, let record = PocketFill(id: fill) else { return "typical placeholder" }
             switch trigger {
             case .temperature:
-                if record.record.decompositionTemp == triggerValue { return "materials sheet decomposition temperature" }
+                if record.record.decompositionTemp == triggerValue { return record.isCategory ? "typical, unchecked" : "materials sheet decomposition temperature" }
                 return triggerValue == PocketFill.defaultIgnitionTemperature || triggerValue == record.ignitionTemperature ? "typical, unchecked" : "set in the scene"
             case .shock:
                 return triggerValue == record.shockPressure ? "typical, unchecked" : "set in the scene"
+            case .neighbor: return "typical, unchecked"
             case .time, .wallStress: return "set in the scene"
             }
         }
@@ -157,6 +170,7 @@ public struct GasPocket: Codable, Equatable, Sendable {
         /// Where the energy per kilogram comes from, in plain words, for the readout and notes.
         public var energySource: String {
             if let fill, let record = PocketFill(id: fill) {
+                if let e = record.energyPerKilogram, e == energyPerKilogram, record.isCategory { return "typical for the category, unchecked" }
                 if let e = record.energyPerKilogram, e == energyPerKilogram { return "materials sheet (\(record.record.status.lowercased()))" }
                 return "set in the scene"
             }
@@ -305,13 +319,18 @@ public struct PocketFill: Sendable {
     public let record: EnergeticRecord
     public let gasPerKilogram: Double
     public let gasShare: Double
+    /// Typical time to burn through (s) for the plain categories; nil for the older sheet rows (they keep the 20 µs default).
+    public let burnTime: Double?
+
+    /// True for the five plain categories, false for the older sheet rows kept so saved scenes still load.
+    public var isCategory: Bool { Self.categoryTable[record.id] != nil }
 
     public var energyPerKilogram: Double? { record.energyReleased.map { $0 * 1e6 } }
     public var density: Double? { record.density }
 
     /// The neutral name shown in the app (Joseph, 2026-12-08: no product or weapon names on screen). The sheet row and its
     /// source stay underneath (`record`), and the checks and the Credits area still name the sheet rows.
-    public var displayName: String { Self.neutralNames[record.id] ?? "Energetic fill" }
+    public var displayName: String { isCategory ? record.name : (Self.neutralNames[record.id] ?? "Energetic fill") }
     static let neutralNames: [String: String] = [
         "tnt": "Fast charge, cast type", "c4": "Fast charge, moldable type", "comp-b": "Fast charge, mixed type",
         "nitrocellulose-propellant": "Slow-burn propellant", "thermite": "Thermite-type mix", "li-ion-pack": "Battery pack",
@@ -328,10 +347,36 @@ public struct PocketFill: Sendable {
     /// lower still for a cell pack crushed into an internal short, high for thermite. Illustrative sensitivity, not a
     /// measured initiation threshold (real initiation depends on shock duration and hot spots, which this does not model).
     public var shockPressure: Double { Self.typicalShock[record.id] ?? Self.defaultShockPressure }
-    static let typicalIgnition: [String: Double] = ["thermite": 1300]
+    static let typicalIgnition: [String: Double] = ["thermite": 1300, "thermite-type": 1300]
     static let typicalShock: [String: Double] = [
         "tnt": 5e9, "c4": 3e9, "comp-b": 3e9, "nitrocellulose-propellant": 1e9, "thermite": 5e9, "li-ion-pack": 3e8,
+        "fast-charge": 3e9, "slow-propellant": 1e9, "thermite-type": 5e9, "battery-pack": 3e8, "gas-generator": 2e9,
     ]
+
+    /// The five plain categories shown in the editor (Joseph, 2026-12-08: general categories with a few knobs, not named
+    /// compounds). Each row: density kg/m³, energy MJ/kg, decomposition/ignition K (nil: use the typical table), gas mol/kg,
+    /// gas share, burn time s. ROUNDED, TYPICAL, UNCHECKED: the first four are rounded from the project materials sheet
+    /// (public handbook figures, not re-sourced against Wikipedia or a textbook); the gas generator is an order-of-magnitude
+    /// guess (azide-type airbag fuels make a lot of gas and store little energy). The knobs stay editable.
+    static let categoryTable: [String: (record: EnergeticRecord, gas: Double, share: Double, burn: Double)] = {
+        func row(_ id: String, _ name: String, _ density: Double, _ energy: Double, _ ignition: Double?, _ gas: Double, _ share: Double, _ burn: Double)
+            -> (record: EnergeticRecord, gas: Double, share: Double, burn: Double) {
+            (EnergeticRecord(id: id, name: name, density: density, energyReleased: energy, specificHeat: nil, meltingPoint: nil,
+                             decompositionTemp: ignition, thermalConductivity: nil, status: "Typical (category)",
+                             sourceNote: "Typical for the category, rounded; not re-sourced. Edit the knobs to suit."), gas, share, burn)
+        }
+        let rows = [
+            row("fast-charge", "Fast high-energy charge", 1650, 4.5, 470, 33, 0.6, 2e-5),
+            row("slow-propellant", "Slow-burn propellant", 1600, 4.0, 443, 38, 0.6, 5e-4),
+            row("thermite-type", "Thermite-type mix", 2500, 4.0, nil, 0.5, 0.05, 1e-3),
+            row("battery-pack", "Battery pack", 2200, 1.5, 413, 4, 0.2, 2e-3),
+            row("gas-generator", "Gas generator (airbag-type)", 1800, 1.0, 573, 20, 0.8, 2e-3),
+        ]
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.record.id, $0) })
+    }()
+    /// The category ids in display order.
+    public static let categoryIDs = ["fast-charge", "slow-propellant", "thermite-type", "battery-pack", "gas-generator"]
+    public static var categories: [PocketFill] { categoryIDs.compactMap { PocketFill(id: $0) } }
 
     /// Typical gas made per kilogram (mol/kg) and gas share, by sheet id. Unchecked typical values.
     static let typical: [String: (gas: Double, share: Double)] = [
@@ -344,8 +389,13 @@ public struct PocketFill: Sendable {
     ]
 
     public init?(id: String) {
+        if let c = Self.categoryTable[id] {
+            record = c.record; gasPerKilogram = c.gas; gasShare = c.share; burnTime = c.burn
+            return
+        }
         guard let record = MaterialProfile.energeticData.first(where: { $0.id == id }) else { return nil }
         self.record = record
+        burnTime = nil
         let t = Self.typical[id] ?? (GasPocket.Release.typicalGasPerKilogram, 0.3)
         gasPerKilogram = t.gas
         gasShare = t.share

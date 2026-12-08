@@ -198,6 +198,11 @@ struct AssemblyEditor: View {
                             Button("Merge \(pair.tool.name) into \(pair.target.name)") {
                                 experiment.mergeSelection()
                             }
+                            Menu("Fill \(pair.tool.name) with a charge") {
+                                ForEach(PocketFill.categories, id: \.record.id) { fill in
+                                    Button(fill.displayName) { experiment.fillWithCharge(target: pair.target.id, tool: pair.tool.id, fill: fill.record.id) }
+                                }
+                            }
                         } else {
                             Button("Cut or Merge (select two bodies)") {}.disabled(true)
                         }
@@ -861,7 +866,7 @@ struct AssemblyEditor: View {
         guard experiment.scene.parts.first(where: { $0.id == id })?.outline?.holes.isEmpty == false else { return }
         experiment.updatePart(id, action: "Add Charge") { p in
             var pocket = GasPocket()
-            pocket.release = GasPocket.Release(fill: "nitrocellulose-propellant", trigger: .shock)
+            pocket.release = GasPocket.Release(fill: "slow-propellant", trigger: .shock)
             p.gasPocket = pocket
         }
     }
@@ -884,7 +889,11 @@ struct AssemblyEditor: View {
                 }
             })) {
                 Text("Air only").tag("")
-                ForEach(PocketFill.all, id: \.record.id) { Text($0.displayName).tag($0.record.id) }
+                ForEach(PocketFill.categories, id: \.record.id) { Text($0.displayName).tag($0.record.id) }
+                // A scene saved with one of the older named rows keeps showing it until a category is picked.
+                if let old = release?.fill, PocketFill(id: old)?.isCategory == false, let fill = PocketFill(id: old) {
+                    Text(fill.displayName).tag(old)
+                }
             }
             .disabled(!experiment.canEdit)
             .hoverHelp("What sits in the hole besides air. An energetic fill stores energy (from the materials sheet) and gives it up once it is set off, as hot gas and heat. Engineering jobs only: a buried charge in a block, a pressure vessel, a battery pack running hot.")
@@ -896,9 +905,10 @@ struct AssemblyEditor: View {
                     Text("When it gets hot").tag(GasPocket.Trigger.temperature)
                     Text("When hit hard").tag(GasPocket.Trigger.shock)
                     Text("When the wall is stressed").tag(GasPocket.Trigger.wallStress)
+                    Text("When a nearby charge goes off").tag(GasPocket.Trigger.neighbor)
                 }
                 .disabled(!experiment.canEdit)
-                .hoverHelp("At a set time: starts after the delay you type (0 starts it at once). When it gets hot: starts once the gas in the hole, or the wall around it for a metal that tracks heat, reaches the temperature. Squeezing the gas hard heats it. When hit hard: starts once the pressure in the wall around the hole reaches the number. When the wall is stressed: starts once the wall's equivalent stress reaches the number.")
+                .hoverHelp("At a set time: starts after the delay you type (0 starts it at once). When it gets hot: starts once the gas in the hole, or the wall around it for a metal that tracks heat, reaches the temperature. Squeezing the gas hard heats it. When hit hard: starts once the pressure in the wall around the hole reaches the number. When the wall is stressed: starts once the wall's equivalent stress reaches the number. When a nearby charge goes off: starts once another charge within the distance has gone off and the signal (about 3 km/s, a typical value) has crossed the gap.")
                 Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 7) {
                     GridRow {
                         switch release.trigger {
@@ -912,6 +922,10 @@ struct AssemblyEditor: View {
                             }
                         case .shock:
                             numeric("Sets off at pressure (GPa)", value: release.triggerValue, range: 1e6...1e11, scale: 1e-9) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
+                            }
+                        case .neighbor:
+                            numeric("Reaches charges within (cm)", value: release.triggerValue, range: 0.001...1, scale: 100) { v in
                                 experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
                             }
                         case .wallStress:
