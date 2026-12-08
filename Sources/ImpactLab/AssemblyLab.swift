@@ -69,17 +69,21 @@ struct AssemblyLab: View {
                     paneDivider
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 10) {
+                            if !experiment.solving { AssemblyComputationStatus(experiment: experiment) }
                             indicators
                             trace
-                            if experiment.frames.count > 1 { timeline; stepStrip }
-                            if experiment.clip != nil || experiment.slowing || experiment.slowNote != nil { slowMotionBanner }
-                            if scenario != nil { scenarioBanner }
-                            AssemblyComputationStatus(experiment: experiment)
-                            status
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: lowerPaneHeight)
+                    .frame(minHeight: 40, maxHeight: lowerPaneHeight)
+                    // The picture keeps its minimum height first; the readouts then take up to their dragged height.
+                    .layoutPriority(1)
+                    // Timeline, Play, Calculate and Compare stay on screen; only the readouts above them scroll.
+                    if experiment.frames.count > 1 { timeline; stepStrip }
+                    if experiment.clip != nil || experiment.slowing || experiment.slowNote != nil { slowMotionBanner }
+                    if scenario != nil { scenarioBanner }
+                    if experiment.solving { AssemblyComputationStatus(experiment: experiment) }
+                    status
                 }
                 AssemblyEditor(experiment: experiment).frame(width: 315)
             }
