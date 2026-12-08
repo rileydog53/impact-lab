@@ -33,6 +33,8 @@ struct TriangleContact: Sendable {
     struct Workspace: Sendable {
         var origin: [Point] = []
         fileprivate var candidates: [Candidate] = []
+        fileprivate var wide = false
+        fileprivate var age = 0
     }
 
     fileprivate struct Candidate: Sendable {
@@ -157,16 +159,25 @@ struct TriangleContact: Sendable {
 
     func visit(_ state: State, stiffness: Double, workspace: inout Workspace, contact: (Contact) -> Void) {
         let positions = state.positions
+        // The margin only decides how long a pair list lasts, never which pairs touch. A list that has to be rebuilt
+        // every few steps gets a five times wider margin; a long-lived one goes back to the narrow, shorter list.
+        workspace.age += 1
+        let reach = workspace.wide ? 5 * padding : padding
+        let sameNodes = workspace.origin.count == positions.count
         // Each triangle stays inside its padded box until any node travels
         // beyond the padding. Reusing the resulting pair list cannot miss
         // an overlapping pair within that displacement bound.
-        if workspace.origin.count != positions.count
+        if !sameNodes
             || zip(workspace.origin, positions).contains(where: {
                 let delta = $1 - $0
-                return abs(delta.x) > padding || abs(delta.y) > padding
+                return abs(delta.x) > reach || abs(delta.y) > reach
             }) {
+            if sameNodes {
+                if workspace.age < 12 { workspace.wide = true } else if workspace.age > 60 { workspace.wide = false }
+            }
+            workspace.age = 0
             workspace.origin = positions
-            rebuildCandidates(state, into: &workspace.candidates)
+            rebuildCandidates(state, padding: workspace.wide ? 5 * padding : padding, into: &workspace.candidates)
         }
         for candidate in workspace.candidates {
             if !candidate.separated(at: positions),
@@ -176,7 +187,7 @@ struct TriangleContact: Sendable {
         }
     }
 
-    private func rebuildCandidates(_ state: State, into candidates: inout [Candidate]) {
+    private func rebuildCandidates(_ state: State, padding: Double, into candidates: inout [Candidate]) {
         var bounds: [Bounds] = []
         bounds.reserveCapacity(tree.count)
         let positions = state.positions
