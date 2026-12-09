@@ -1787,6 +1787,7 @@ public struct AssemblySimulation: Sendable {
         accepted = true
         if !pockets.isEmpty || !flows.isEmpty { checkPocketTriggers() }
         work?.end(\.commit)
+        work?.noteStep(at: time)
         work?.steps += 1
         return true
     }

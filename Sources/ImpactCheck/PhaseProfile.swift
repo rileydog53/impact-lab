@@ -37,6 +37,7 @@ func runPhaseProfile(_ arguments: [String]) throws {
     for i in 0..<run.simulation.bodyCount { triangles += run.simulation.body(i).mesh.elements.count }
     var replay: AssemblyReplay? = record ? AssemblyReplay(run) : nil
     let dt = run.simulation.dt
+    let logStarted = Date()
     let start = DispatchTime.now().uptimeNanoseconds
     var steps = 0
     // --trace FILE writes one hash of the gas state per step (for comparing builds; the wall time then means nothing).
@@ -86,6 +87,11 @@ func runPhaseProfile(_ arguments: [String]) throws {
         line += " triSteps=\(w.triangleSteps) splitSteps=\(w.splitSteps) edges=\(edges) gasSubsteps=\(run.simulation.gasSubsteps) laneSteps=\(w.parallelSteps)"
     }
     print(line)
+    if let file = RunLog.location(forTool: true), run.work != nil {
+        let (ending, detail) = RunLog.ending(of: run, cancelled: limit != 0 && steps >= limit)
+        RunLog.append(RunLog.record(run: run, name: label, source: "impactcheck-profile", build: "ImpactCheck", started: logStarted,
+                                    wall: wall, ending: ending, detail: detail), to: file)
+    }
     if timed {
         func stats(_ values: [Double]) -> String {
             guard !values.isEmpty else { return "n=0" }

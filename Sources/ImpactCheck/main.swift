@@ -100,6 +100,13 @@ func patchCheck() {
 // The sibling- and detachment-contact replays reproduce specific 0.8 crack
 // trajectories to test contact handoff, so they keep the element-mean
 // insertion criterion that generated those trajectories.
+if let index = CommandLine.arguments.firstIndex(of: "--run-log-summary") {
+    runLogSummaryCommand(Array(CommandLine.arguments.dropFirst(index + 1)))
+    exit(0)
+}
+if CommandLine.arguments.dropFirst().contains("--run-log-check") {
+    exit(try runLogCheck() ? 0 : 1)
+}
 if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "run" {
     headlessRun(Array(CommandLine.arguments.dropFirst(2)))
 }

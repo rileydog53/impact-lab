@@ -108,6 +108,9 @@ func headlessRun(_ arguments: [String]) -> Never {
     }
     if let issue = run.simulation.initialIssue { finish("rejected", 2, message: issue) }
 
+    // Run history: timers only (the same default threading as before, so the fingerprint is unchanged).
+    run.measureWork(parallelFEM: false)
+    let logStarted = Date(), loopClock = ProcessInfo.processInfo.systemUptime
     var replay = AssemblyReplay(run)
     var steps = 0
     var timedOut = false
@@ -116,6 +119,7 @@ func headlessRun(_ arguments: [String]) -> Never {
         if let timeout, steps % 256 == 0, ProcessInfo.processInfo.systemUptime - clock > timeout { timedOut = true; break }
     }
     replay.finish(run)
+    let loopWall = ProcessInfo.processInfo.systemUptime - loopClock
     let last = replay.frames.last!
     manifest["steps"] = steps
     manifest["frames"] = replay.frames.count
@@ -127,6 +131,12 @@ func headlessRun(_ arguments: [String]) -> Never {
     do { manifest["files"] = try writeCSVs(replay, scene: scene, to: out) + (vtk ? VTKExport.write(replay, to: out) : []) }
     catch { finish("write-failed", 2, message: error.localizedDescription) }
 
+    if let file = RunLog.location(forTool: true) {
+        let (ending, detail) = timedOut ? ("timeout", nil) : RunLog.ending(of: run, cancelled: false)
+        RunLog.append(RunLog.record(run: run, name: URL(fileURLWithPath: scenePath).deletingPathExtension().lastPathComponent,
+                                    source: "impactcheck-run", build: gitCommit(), started: logStarted,
+                                    wall: loopWall, ending: ending, detail: detail), to: file)
+    }
     if timedOut { finish("timeout", 3, message: "Stopped after \(timeout!) s wall time at t = \(last.time) s") }
     if let thin = run.simulation.thinLayerWarning { manifest["thin_layer_warning"] = thin }
     if let squeeze = run.simulation.squeezeWarning { manifest["squeeze_warning"] = squeeze }
