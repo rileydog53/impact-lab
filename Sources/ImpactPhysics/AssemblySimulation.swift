@@ -225,6 +225,13 @@ public struct AssemblySimulation: Sendable {
     public private(set) var linkReadings: [AssemblyLinkReading] = []
     public private(set) var fragmentContacts: [FragmentContactReading] = []
     package var work: AssemblyWork?
+    /// Energies, crack and piece counts at this moment, for comparing two builds. Reporting only.
+    package var resultSummary: String {
+        let e = energy
+        var line = String(format: "kinetic=%.9e elastic=%.9e hardening=%.9e plastic=%.9e fracture=%.9e cohesive=%.9e", e.kinetic, e.elastic, e.hardening, e.plastic, e.fracture, e.cohesive)
+        line += " pieces=\(fractures.map { $0?.reading.pieces ?? 0 }) insertedEdges=\(fractures.map { $0?.reading.insertedEdges ?? 0 })"
+        return line
+    }
     package var gasSubsteps: Int { flows.reduce(0) { $0 + $1.substeps } }
     /// Grid size of each flowing gas pocket, for the speed profile.
     package var gasGridSizes: [SIMD2<Int>] { flows.map { SIMD2($0.grid.nx, $0.grid.ny) } }

@@ -20,7 +20,30 @@ private struct Symmetric3: Sendable {
     }
 }
 
+/// Speed audit benchmark switches (research/perf-profile/J2_SPEEDUP.md). All off in every normal run, so then nothing changes.
+package enum J2Variant {
+    /// a: one log of the product; b: log1p for the radius; c: exp(a+h), exp(a-h) for the return; d: sqrt for hypot;
+    /// e: skip the hardening-table walk whose answer the heat path overwrites (exactly the same results).
+    /// Set from the environment for a whole process: IMPACT_J2=abcd (any letters) switches those on, e.g. to run the
+    /// existing checks against a variant.
+    private static let letters = ProcessInfo.processInfo.environment["IMPACT_J2"] ?? ""
+    nonisolated(unsafe) package static var a = letters.contains("a"), b = letters.contains("b"), c = letters.contains("c")
+    nonisolated(unsafe) package static var d = letters.contains("d"), e = letters.contains("e")
+    nonisolated(unsafe) package static var recordEvery = 0
+    nonisolated(unsafe) package static var calls = 0
+    nonisolated(unsafe) package static var samples: [Sample] = []
+    nonisolated(unsafe) package static let lock = NSLock()
+    package struct Sample {
+        package let model: J2Model
+        package let x, y: Point
+        package let history: J2History
+        package let thermal: ThermalPoint?
+        package let dt, size: Double
+    }
+}
+
 package struct J2History: Sendable {
+    package var metric: SIMD4<Double> { SIMD4(inversePlasticMetric.xx, inversePlasticMetric.yy, inversePlasticMetric.zz, inversePlasticMetric.xy) }
     fileprivate var inversePlasticMetric = Symmetric3.identity
     package fileprivate(set) var equivalentStrain = 0.0
     package init() {}
@@ -38,6 +61,7 @@ package struct J2Response {
 
 package struct J2Model: Sendable {
     let shear, bulk: Double
+    package var shearModulus: Double { shear }
     let yieldStress: Double?
     let hardening: Double
     private var table: HardeningTable?
@@ -112,7 +136,7 @@ package struct J2Model: Sendable {
     package func dissipation(at alpha: Double) -> Double { (yieldStress ?? 0) * alpha }
 
     /// True when both models give the same response (used to share one model per bonded region).
-    func sameParameters(as other: J2Model) -> Bool {
+    package func sameParameters(as other: J2Model) -> Bool {
         shear == other.shear && bulk == other.bulk && yieldStress == other.yieldStress && hardening == other.hardening
             && table == other.table
             && softening == other.softening
@@ -138,15 +162,24 @@ package struct J2Model: Sendable {
     package func update(x: Point, y: Point, from old: J2History, thermal: ThermalPoint?, dt: Double, size: Double = 0) -> J2Response? {
         let jacobian = cross2D(x, y)
         guard jacobian > 0 && jacobian.isFinite else { return nil }
+        if J2Variant.recordEvery > 0 {
+            J2Variant.lock.lock()
+            J2Variant.calls += 1
+            if J2Variant.calls % J2Variant.recordEvery == 0 && J2Variant.samples.count < 400_000 {
+                J2Variant.samples.append(.init(model: self, x: x, y: y, history: old, thermal: thermal, dt: dt, size: size))
+            }
+            J2Variant.lock.unlock()
+        }
         let trial = old.inversePlasticMetric.pushed(x: x, y: y)
         let center = (trial.xx + trial.yy) / 2
         let difference = (trial.xx - trial.yy) / 2
-        let radius = hypot(difference, trial.xy)
+        let radius = J2Variant.d ? (difference * difference + trial.xy * trial.xy).squareRoot() : hypot(difference, trial.xy)
         guard center - radius > 0, trial.zz > 0 else { return nil }
 
         // Principal elastic Hencky strains are half the logarithms of b_e.
-        let logCenter = 0.25 * (log(center + radius) + log(center - radius))
-        let logRadius = 0.5 * atanh(radius / center)
+        let logCenter = J2Variant.a ? 0.25 * log((center + radius) * (center - radius))
+                                    : 0.25 * (log(center + radius) + log(center - radius))
+        let logRadius = J2Variant.b ? 0.25 * log1p(2 * radius / (center - radius)) : 0.5 * atanh(radius / center)
         let logZZ = 0.5 * log(trial.zz)
         let mean = (2 * logCenter + logZZ) / 3
         let centeredXY = logCenter - mean
@@ -180,12 +213,32 @@ package struct J2Model: Sendable {
 
             // Exponentiate the returned elastic strains and pull b_e back
             // to the reference configuration to retain an objective history.
-            let stretch = exp(2 * (logJ / 3 + scale * centeredXY))
             let halfSpan = 2 * scale * logRadius
-            let midpoint = stretch * cosh(halfSpan)
-            let spread = radius > 0 ? stretch * sinh(halfSpan) / radius : 0
+            var midpoint: Double, spread: Double, returnedZZ: Double
+            if J2Variant.c {
+                // 2 centeredXY + centeredZZ = 0 and det b_e = J^2, so zz = J^2 / (the two in-plane eigenvalues' product).
+                let a = 2 * (logJ / 3 + scale * centeredXY)
+                let sinhPart: Double
+                if abs(halfSpan) < 1e-4 {
+                    let h2 = halfSpan * halfSpan, s = exp(a)
+                    midpoint = s * (1 + h2 * (0.5 + h2 / 24))
+                    sinhPart = s * halfSpan * (1 + h2 * (1.0 / 6 + h2 / 120))
+                    returnedZZ = jacobian * jacobian / (s * s)
+                } else {
+                    let high = exp(a + halfSpan), low = exp(a - halfSpan)
+                    midpoint = 0.5 * (high + low)
+                    sinhPart = 0.5 * (high - low)
+                    returnedZZ = jacobian * jacobian / (high * low)
+                }
+                spread = radius > 0 ? sinhPart / radius : 0
+            } else {
+                let stretch = exp(2 * (logJ / 3 + scale * centeredXY))
+                midpoint = stretch * cosh(halfSpan)
+                spread = radius > 0 ? stretch * sinh(halfSpan) / radius : 0
+                returnedZZ = exp(2 * (logJ / 3 + scale * centeredZZ))
+            }
             let returned = Symmetric3(xx: midpoint + spread * difference, yy: midpoint - spread * difference,
-                                      zz: exp(2 * (logJ / 3 + scale * centeredZZ)), xy: spread * trial.xy)
+                                      zz: returnedZZ, xy: spread * trial.xy)
             history.inversePlasticMetric = returned.pushed(x: inverseX, y: inverseY)
         }
 
@@ -286,7 +339,8 @@ package struct J2Model: Sendable {
         else { return nil }
         var response = J2Response(history: history, piolaX: columnX, piolaY: columnY, cauchyZZ: tau.zz / jacobian,
                           equivalentStress: nominalStress, elasticEnergy: elastic,
-                          hardeningEnergy: table.map { tableShortcuts && alpha == 0 ? 0 : $0.storedEnergy(at: alpha) }
+                          hardeningEnergy: (J2Variant.e && newThermal != nil) ? 0
+                              : table.map { tableShortcuts && alpha == 0 ? 0 : $0.storedEnergy(at: alpha) }
                               ?? 0.5 * hardening * alpha * alpha,
                           dissipation: (yieldStress ?? 0) * alpha)
         if let newThermal {

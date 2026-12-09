@@ -302,6 +302,11 @@ if let index = CommandLine.arguments.firstIndex(of: "--phase-profile") {
     exit(EXIT_SUCCESS)
 }
 
+if let index = CommandLine.arguments.firstIndex(of: "--j2-bench") {
+    try runJ2Bench(Array(CommandLine.arguments[(index + 1)...]))
+    exit(EXIT_SUCCESS)
+}
+
 if let index = CommandLine.arguments.firstIndex(of: "--faster-runs-bench") {
     try runFasterRunsBench(Array(CommandLine.arguments[(index + 1)...]))
     exit(EXIT_SUCCESS)

@@ -58,6 +58,7 @@ func runPhaseProfile(_ arguments: [String]) throws {
     if let tracePath {
         try trace.joined(separator: "\n").write(toFile: tracePath, atomically: true, encoding: .utf8)
     }
+    print("RESULT scene=\(label) steps=\(steps) \(run.simulation.resultSummary)")
     if GasClock.enabled {
         let split = zip(GasClock.names, GasClock.nanoseconds).map { String(format: "%@=%.4f", $0, Double($1) * 1e-9) }
         print("GAS scene=\(label) substeps=\(run.simulation.gasSubsteps) watchedTerms=\(GasClock.watchedTerms) fallbacks=\(GasClock.fallbacks) " + split.joined(separator: " "))
