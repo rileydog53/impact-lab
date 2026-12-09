@@ -104,6 +104,15 @@ if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "run" {
     headlessRun(Array(CommandLine.arguments.dropFirst(2)))
 }
 
+if CommandLine.arguments.dropFirst().contains("--multilayer-stack") {
+    try multilayerStackCheck()
+    exit(EXIT_SUCCESS)
+}
+if let index = CommandLine.arguments.firstIndex(of: "--multilayer-diagnose") {
+    try multilayerDiagnose(Array(CommandLine.arguments.dropFirst(index + 1)))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "--validate-scene" {
     validateSceneCommand(Array(CommandLine.arguments.dropFirst(2)))
 }

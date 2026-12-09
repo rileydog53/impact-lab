@@ -252,7 +252,8 @@ enum SceneDocument {
 
         mutating func scene(_ scene: Object) -> Object {
             keys(scene, "scene", allowed: ["$schema", "description", "assemblyVersion", "parts", "connections", "duration", "monitor",
-                                        "relativeTo", "gauges", "meshResolution", "bodyOrder", "groups", "gravity", "bulkViscosity", "heatSoftening", "ductileTearing"])
+                                        "relativeTo", "gauges", "meshResolution", "bodyOrder", "groups", "gravity", "bulkViscosity", "heatSoftening", "ductileTearing",
+                                        "damageSoftening", "shearTearing", "averagedCracking"])
             var out: Object = [:]
             if let version = scene["assemblyVersion"] {
                 if number(version, "assemblyVersion") != 1 { fail("assemblyVersion", "only version 1 is supported") }
@@ -299,6 +300,18 @@ enum SceneDocument {
             if let tear = scene["ductileTearing"] {
                 if let flag = tear as? Bool { if flag { out["ductileTearing"] = true } }
                 else { fail("ductileTearing", "use true or false") }
+            }
+            // The app writes these three switches (torn metal losing strength, tearing when sheared, averaged
+            // cracking), so its own saved files must reopen (Joseph's 40-plate scene could not, 2026-12-08).
+            // damageSoftening is ON when absent: only false is kept. The other two are OFF when absent.
+            if let soft = scene["damageSoftening"] {
+                if let flag = soft as? Bool { if !flag { out["damageSoftening"] = false } }
+                else { fail("damageSoftening", "use true or false") }
+            }
+            for key in ["shearTearing", "averagedCracking"] {
+                guard let value = scene[key] else { continue }
+                if let flag = value as? Bool { if flag { out[key] = true } }
+                else { fail(key, "use true or false") }
             }
             if let monitor = scene["monitor"] { out["monitor"] = reference(monitor, "monitor") }
             if let relative = scene["relativeTo"] { out["relativeTo"] = reference(relative, "relativeTo") }
