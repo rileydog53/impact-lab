@@ -165,11 +165,48 @@ package struct J2Model: Sendable {
         var factor = 1.0
         var increment: Double
         if let softening, let thermal, let table {
-            factor = softening.factor(temperature: thermal.temperature, rate: thermal.rate)
             // table stress x factor = trial - 3G d_alpha  is the plain table equation with trial/factor and 3G/factor.
-            let scaled = trialStress / factor
-            if tableShortcuts && scaled <= table.points[0].stress { increment = 0 } else {
-                increment = table.plasticIncrement(trial: scaled, oldStrain: old.equivalentStrain, threeShear: 3 * shear / factor)
+            func solve(_ f: Double) -> Double {
+                let scaled = trialStress / f
+                if tableShortcuts && scaled <= table.points[0].stress { return 0 }
+                return table.plasticIncrement(trial: scaled, oldStrain: old.equivalentStrain, threeShear: 3 * shear / f)
+            }
+            if HeatSoftening.laggedRate || dt <= 0 || softening.rateConstant <= 0 {
+                // Before 2026-12-09: the rate from the previous step. Once a step's strain increment is small, the
+                // element alternates plastic and elastic steps and gets about half the rate hardening, depending on
+                // the step size (ImpactCheck --heat-audit 1e). Kept for A/B checks only.
+                factor = softening.factor(temperature: thermal.temperature, rate: HeatSoftening.laggedRate ? thermal.rate : 0)
+                increment = solve(factor)
+            } else {
+                // Rate of THIS step (implicit). First the elastic test, against the strength the element flowed at last
+                // time it flowed (its rate is kept through elastic steps), so unloading and holding stay elastic, exactly.
+                let gate = softening.factor(temperature: thermal.temperature, rate: thermal.plasticRate)
+                let atGate = solve(gate)
+                if atGate <= 0 {
+                    factor = gate; increment = 0
+                } else {
+                    // It flows: factor = f(T, d_alpha/dt) with d_alpha = solve(factor). The temperature stays staggered
+                    // (start of step). h(f) = f - factor(T, solve(f)/dt) rises with f, so one root lies between the
+                    // factor at zero rate (h <= 0) and the factor at the rate that zero-rate factor gives (h >= 0).
+                    let low = softening.factor(temperature: thermal.temperature, rate: 0)
+                    let first = solve(low)
+                    let high = softening.factor(temperature: thermal.temperature, rate: first / dt)
+                    if high <= low { factor = low; increment = first } else {
+                        func h(_ f: Double) -> Double { f - softening.factor(temperature: thermal.temperature, rate: solve(f) / dt) }
+                        // Illinois regula falsi on [low, high].
+                        var a = low, b = high, ha = h(low), hb = h(high), side = 0
+                        var f = high
+                        for _ in 0..<60 {
+                            f = hb - ha > 0 ? (a * hb - b * ha) / (hb - ha) : 0.5 * (a + b)
+                            let hf = h(f)
+                            if abs(hf) <= 1e-12 * f || b - a <= 1e-12 * f { break }
+                            if hf > 0 { b = f; hb = hf; if side == 1 { ha *= 0.5 }; side = 1 }
+                            else { a = f; ha = hf; if side == -1 { hb *= 0.5 }; side = -1 }
+                        }
+                        factor = f
+                        increment = solve(f)
+                    }
+                }
             }
         } else {
             increment = plasticIncrement(trial: trialStress, strain: old.equivalentStrain)
@@ -227,6 +264,7 @@ package struct J2Model: Sendable {
         var newThermal: ThermalPoint?
         if let softening, var point = thermal, let table {
             point.rate = dt > 0 ? increment / dt : 0
+            if increment > 0 && dt > 0 { point.plasticRate = point.rate }
             point.factor = factor
             if DuctileDamage.nonlocalRadius > 0 {
                 // Read by nonlocal damage (check-only "gate=stress"): the element's own stress state this step.

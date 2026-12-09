@@ -24,7 +24,7 @@ public enum JobExample: String, CaseIterable, Identifiable, Sendable {
         case .iceBreakup:
             "A small propellant cartridge, the kind used for non-explosive breaking, burns in a sealed pocket inside an ice sheet, as when breaking up an ice jam. Cracks run out to the surface and the sheet splits."
         case .leadPad:
-            "A hardened steel weight is dropped at 20 m/s onto a soft lead pad, the way a crash pad soaks up energy by deforming. The lead flows and heats while the steel barely marks."
+            "A hardened steel weight is dropped at 20 m/s onto a soft lead pad, the way a crash pad soaks up energy by deforming. The lead flows for good while the steel barely marks. It warms only about 1 °C at the hottest spot: a 20 m/s drop carries little energy (about 630 J per metre of depth), and lead flows at low stress."
         }
     }
 

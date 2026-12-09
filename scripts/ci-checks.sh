@@ -30,6 +30,7 @@ CHECKS=(
   "materials|ImpactCheck --materials"
   "bulk-viscosity|ImpactCheck --bulk-viscosity"
   "heat-softening|ImpactCheck --heat-softening"
+  "heat-audit|ImpactCheck --heat-audit copper"
   "ductile-tearing|ImpactCheck --ductile-tearing"
   "contact-speed|ImpactCheck --contact-speed copper-500"
   "friction-review|ImpactCheck --friction-review"
@@ -79,6 +80,7 @@ if [ "${CI_TIER:-full}" = pr ]; then
     "thin-layers|ImpactCheck --thin-layers bend pad"
     "gas-pocket|ImpactCheck --gas-pocket quick" "pocket-fills|ImpactCheck --pocket-fills quick"
     "triggered-fills|ImpactCheck --triggered-fills"
+    "heat-softening|ImpactCheck --heat-softening" "heat-audit|ImpactCheck --heat-audit"
     "burn-front|ImpactCheck --burn-front"
     "multibody-gas|ImpactCheck --multibody-gas"
     "solid-to-gas-transfer|ImpactCheck --solid-to-gas-transfer"
@@ -123,7 +125,7 @@ est() {
   case "$1" in
     real-lab-bend) echo 490;; real-lab-bench) echo 370;; real-lab-hanging) echo 185;; real-lab-ball) echo 85;; pocket-fills-split|pocket-fills-bumper|pocket-fills-bumper-flow|pocket-fills-actuator) echo 370;; outline-fracture) echo 373;; vessel-burst) echo 332;; job-examples) echo 300;; gas-replay) echo 120;; multilayer-stack) echo 60;;
     bend-rig) echo 300;; gas-pocket) echo 275;; locking) echo 237;; legacy-replay) echo 210;; test-machine) echo 154;;
-    spall) echo 132;; regression) echo 129;; ductile-tearing) echo 102;; supports-gravity) echo 68;; contact-speed) echo 63;;
+    spall) echo 132;; heat-audit) echo 200;; regression) echo 129;; ductile-tearing) echo 102;; supports-gravity) echo 68;; contact-speed) echo 63;;
     lab-examples) echo 57;; taylor-trend) echo 38;; scene-documents) echo 24;; friction-review) echo 18;; metal-plate-vtk) echo 16;;
     plasticity) echo 13;; plate-impact) echo 11;; layered-bodies) echo 9;; assembly-replay) echo 7;; heat-softening|materials) echo 5;;
     *) echo 5;;

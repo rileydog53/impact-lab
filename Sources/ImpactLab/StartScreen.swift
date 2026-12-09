@@ -55,7 +55,7 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .spacedPlates: "A tungsten-alloy fragment hits a thin aluminium bumper; the spray spreads over a gap before the steel back wall."
         case .wearLiner: "A concrete lump falls on a wear-plate chute liner over an aluminium wall."
         case .iceBreakup: "A small propellant cartridge breaks up an ice sheet from inside, like freeing an ice jam."
-        case .leadPad: "A steel weight dropped on a soft lead pad: the pad flows and heats to soak up the energy."
+        case .leadPad: "A steel weight dropped on a soft lead pad: the pad flows for good to soak up the energy. It warms only about 1 °C."
         case .aiPlates: AIShowcase.plates.detail
         case .aiCopperOffCentre: AIShowcase.copperOffCentre.detail
         case .aiIceSheet: AIShowcase.iceSheet.detail
@@ -145,7 +145,7 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .spacedPlates: return (try JobExample.spacedPlates.scene(), JobExample.spacedPlates.rawValue, .temperature)
         case .wearLiner: return (try JobExample.wearLiner.scene(), JobExample.wearLiner.rawValue, .stress)
         case .iceBreakup: return (try JobExample.iceBreakup.scene(), JobExample.iceBreakup.rawValue, .stress)
-        case .leadPad: return (try JobExample.leadPad.scene(), JobExample.leadPad.rawValue, .temperature)
+        case .leadPad: return (try JobExample.leadPad.scene(), JobExample.leadPad.rawValue, .plasticWork)
         case .aiPlates: return (try AIShowcase.plates.scene(), AIShowcase.plates.rawValue, .stress)
         case .aiCopperOffCentre: return (try AIShowcase.copperOffCentre.scene(), AIShowcase.copperOffCentre.rawValue, .temperature)
         case .aiIceSheet: return (try AIShowcase.iceSheet.scene(), AIShowcase.iceSheet.rawValue, .stress)
