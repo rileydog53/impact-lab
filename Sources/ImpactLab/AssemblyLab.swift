@@ -30,6 +30,9 @@ struct AssemblyLab: View {
     @State private var signal = 0
     @State private var replacement: Replacement?
     @State private var confirmReplacement = false
+    @State private var pasteSheet = false
+    @State private var pasteText = ""
+    @State private var pasteProblem: String?
     @State private var scenarioLibrary = false
     @State private var scenario: ScenarioSession?
     @State private var pendingScenario: (session: ScenarioSession, calculate: Bool)?
@@ -50,6 +53,8 @@ struct AssemblyLab: View {
         let scene: AssemblyScene
         let title: String
         var url: URL? = nil
+        /// Opened from pasted text: keep the scene exactly as written, like a file (no workshop heat default).
+        var fromText = false
         var field = AssemblyField.stress
         var signal = 0
     }
@@ -152,6 +157,7 @@ struct AssemblyLab: View {
         } message: { estimate in
             Text(longRunMessage(estimate))
         }
+        .sheet(isPresented: $pasteSheet) { pasteSceneSheet }
         .confirmationDialog("Replace the unsaved assembly?", isPresented: $confirmScenario) {
             Button("Discard Changes and Continue", role: .destructive) { startScenario() }
             Button("Cancel", role: .cancel) { pendingScenario = nil }
@@ -393,7 +399,7 @@ struct AssemblyLab: View {
         guard let next = replacement else { return }
         replacement = nil
         do {
-            let builtIn = next.url == nil && !refreshFile
+            let builtIn = next.url == nil && !next.fromText && !refreshFile
             let opened = if refreshFile, let url = next.url { try AssemblyScene.open(url) } else { next.scene }
             // Examples built inside the app start with heat softening on; anything opened from a file keeps its own setting.
             let scene = builtIn ? opened.withHeatDefault() : opened
@@ -509,6 +515,9 @@ struct AssemblyLab: View {
             Menu("Open", systemImage: "folder") {
                 Button("Choose a File…") { open() }
                     .keyboardShortcut("o", modifiers: .command)
+                Button("Paste a Scene from Text…") { pasteText = ""; pasteProblem = nil; pasteSheet = true }
+                    .keyboardShortcut("v", modifiers: [.command, .shift])
+                Button("Open from Clipboard") { openClipboard() }
                 Button("All Saved Experiments…") { savedExperiments = true }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
                 let recent = SavedExperiments.recent().prefix(5)
@@ -1218,6 +1227,55 @@ struct AssemblyLab: View {
         dialog.allowedContentTypes = [.json]
         guard let url = ExperimentDirectory.run(dialog, fallback: experiment.fileURL) else { return }
         open(url)
+    }
+
+    /// Opens a scene written as text, with the same strict reader as a file. A problem is shown in plain words and nothing changes.
+    @discardableResult private func openText(_ text: String) -> Bool {
+        experiment.pause()
+        do {
+            replacement = Replacement(scene: try AssemblyScene.pasted(text), title: "Pasted scene", fromText: true)
+            applyPendingReplacement()
+            return true
+        } catch {
+            pasteProblem = error.localizedDescription
+            return false
+        }
+    }
+
+    private func openClipboard() {
+        if openText(NSPasteboard.general.string(forType: .string) ?? "") { return }
+        // Nothing usable on the clipboard: show the box with the reason, so the text can be fixed or replaced.
+        pasteText = NSPasteboard.general.string(forType: .string) ?? ""
+        pasteSheet = true
+    }
+
+    private var pasteSceneSheet: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Paste a scene from text").font(.headline)
+            Text("Paste the whole scene (it starts with { and ends with }), for example from an AI. It is read exactly like a scene file. Use Save afterwards to keep it as a file.")
+                .font(.callout).foregroundStyle(.secondary)
+            TextEditor(text: $pasteText)
+                .font(.system(.caption, design: .monospaced))
+                .frame(minWidth: 520, minHeight: 260)
+                .border(Color.secondary.opacity(0.4))
+            if let problem = pasteProblem {
+                ScrollView { Text(problem).font(.callout).foregroundStyle(.red).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                    .frame(maxHeight: 120)
+            }
+            HStack {
+                Button("Paste from Clipboard") { pasteText = NSPasteboard.general.string(forType: .string) ?? ""; pasteProblem = nil }
+                Spacer()
+                Button("Cancel", role: .cancel) { pasteSheet = false }
+                Button("Open") {
+                    pasteProblem = nil
+                    if openText(pasteText) { pasteSheet = false }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(pasteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
     }
 
     /// Opens one saved experiment, from the Open dialog or the Saved Experiments list, and remembers it.
