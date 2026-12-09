@@ -1,5 +1,5 @@
-# TEMPORARY (thread "Check why granite got slow"): times the granite block before and after the crack speed limit
-# (PR 201) on GitHub Linux runners. speed=off in the same binary is the rule exactly as it was before PR 201.
+# TEMPORARY (thread "Check why granite got slow"): times the granite block on main (before the speedup) and on this
+# branch, on the same runner, one run at a time, and checks the two give the same answer to the last digit.
 # Removed before the PR is marked ready.
 name: granite timing
 on:
@@ -12,59 +12,30 @@ concurrency:
   group: granite-timing
   cancel-in-progress: true
 jobs:
-  build:
+  compare:
     runs-on: ubuntu-24.04
     container: swift:6.2.4-noble
-    timeout-minutes: 40
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: .build
-          key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
-          restore-keys: spm-linux-6.2.4-
-      - name: Build
+        with: { fetch-depth: 0 }
+      - name: Build main (with the same check printout) and this branch
         shell: bash
         run: |
           set -o pipefail
-          swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v "^\[" | tail -60
-          mkdir -p bin && cp .build/release/ImpactCheck bin/
-      - uses: actions/upload-artifact@v4
-        with: { name: timing-tools, path: bin/, retention-days: 2 }
-  # Same runner, one run at a time: before (speed=off) then after (speed=on), the app's 2 mm mesh, full 300 µs.
-  ab-2mm:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 110
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: timing-tools, path: bin }
-      - name: Before then after
+          git config --global --add safe.directory '*'
+          git worktree add ../old origin/main
+          cp Sources/ImpactCheck/BreakupAudit.swift ../old/Sources/ImpactCheck/BreakupAudit.swift
+          (cd ../old && swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v "^\[" | tail -30)
+          swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v "^\[" | tail -30
+          mkdir -p bin && cp ../old/.build/release/ImpactCheck bin/old && cp .build/release/ImpactCheck bin/new
+      - name: 2.8 mm, main then branch
         shell: bash
         run: |
-          chmod +x bin/*; export PATH="$PWD/bin:$PATH"; nproc
-          timeout 50m ImpactCheck --breakup-audit part=count mesh=2 speed=off every=25 || echo "exit $?"
-          timeout 50m ImpactCheck --breakup-audit part=count mesh=2 speed=on every=25 || echo "exit $?"
-  # Where the time goes with the limit on, 2 mm, first 100 µs (sampling profiler, host not container).
-  profile:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        speed: [on, off]
-    name: profile-${{ matrix.speed }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: timing-tools, path: bin }
-      - name: Install perf
-        run: sudo apt-get update -qq && (sudo apt-get install -y -qq linux-tools-common linux-tools-$(uname -r) || sudo apt-get install -y -qq linux-tools-azure) >/dev/null; sudo sysctl -w kernel.perf_event_paranoid=-1
-      - name: Profile
+          for b in old new; do echo "== $b"; timeout 30m bin/$b --breakup-audit part=count mesh=2.8 every=100 | tee $b-2.8.txt || echo "exit $?"; done
+          diff <(grep EXACT old-2.8.txt) <(grep EXACT new-2.8.txt) && echo "2.8 mm IDENTICAL" || echo "2.8 mm DIFFERENT"
+      - name: 2 mm (the app's mesh), main then branch
         shell: bash
         run: |
-          chmod +x bin/*
-          timeout 40m perf record -F 199 -g -o perf.data bin/ImpactCheck --breakup-audit part=count mesh=2 speed=${{ matrix.speed }} until=100 every=25 || echo "exit $?"
-          perf report -i perf.data --no-children --percent-limit 1.5 --stdio -g none 2>/dev/null | head -70
-          echo "=== inclusive"
-          perf report -i perf.data --children --percent-limit 3 --stdio -g none 2>/dev/null | head -70
+          for b in old new; do echo "== $b"; timeout 60m bin/$b --breakup-audit part=count mesh=2 every=50 | tee $b-2.txt || echo "exit $?"; done
+          diff <(grep EXACT old-2.txt) <(grep EXACT new-2.txt) && echo "2 mm IDENTICAL" || echo "2 mm DIFFERENT"

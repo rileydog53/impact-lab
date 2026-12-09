@@ -503,6 +503,11 @@ struct AssemblyComparison {
         cancelling = false
         let (updates, continuation) = AsyncStream.makeStream(of: AssemblyComputation.self, bufferingPolicy: .bufferingNewest(1))
         let worker = Task.detached(priority: .userInitiated) {
+            // Without this, macOS App Nap throttles the solver whenever the window is hidden or behind other windows
+            // (a run started in the background ran several times slower). Ends with the run; the Mac may still sleep.
+            let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                                 reason: "Calculating an experiment")
+            defer { ProcessInfo.processInfo.endActivity(activity) }
             var solver = existing
             solver.measureWork(parallelFEM: true)
             let started = AssemblyProcessSample()

@@ -425,9 +425,24 @@ package struct MaterialFracture: Sendable {
             frame = averaging!.frame(piola, strength: minimumStrength)
             averaged = Array(repeating: nil, count: piola.count)
         }
+        // Crack speed limit on: the selection below drops every stressed face with no ready end (on a surface for at
+        // least face length / Rayleigh speed). Dropping those faces here, before their averaged stress is worked out,
+        // gives the same faces bit for bit and skips most of the averaging, which was most of a granite run's time
+        // (2026-12-09 profile: about 65% in `StressAveraging.average`). Torn faces are not dropped; they skip the rule.
+        var surface: [Bool] = []
+        if averagingLength != nil, crackSpeed != nil {
+            surface = [Bool](repeating: false, count: mesh.reference.count)
+            for e in mesh.boundary { surface[e.a] = true; surface[e.b] = true }
+            for seam in interfaces { for n in [seam.left.a, seam.left.b, seam.right.a, seam.right.b] { surface[n] = true } }
+        }
         for (i, face) in faces.enumerated() where slots[i] < 0 && face.canOpen {
             let strengthSquared = face.strength * face.strength
             let tearing = anyTorn && (torn![face.a] || torn![face.b])
+            if !surface.isEmpty && !tearing, let speed = crackSpeed {
+                let ends = edge(face.left), wait = face.length / speed
+                func ready(_ node: Int) -> Bool { surface[node] && time - exposedAt[node] >= wait }
+                if !ready(ends.a) && !ready(ends.b) { continue }
+            }
             let left = piola[face.a].traction(face.normal), right = piola[face.b].traction(face.normal)
             var mean = 0.5 * (left + right)
             // Damage softening on: a torn triangle has already lost its strength, so the new face carries only what the
