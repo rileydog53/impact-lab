@@ -77,6 +77,8 @@ struct QuickPart: Identifiable, Hashable {
         let elasticOnly = MaterialTarget.body.requiresElastic(in: part)
         // The material is applied before the body is added, so the insert is one undo step.
         profile.apply(to: &part, elasticOnly: elasticOnly)
+        part.fracture = nil  // the workshop's default aluminium start, replaced by this material's own
+        RealMaterialDefaults.startCracking(&part, profile: profile)
         let id = part.id
         edit("Add Body") { $0.parts.append(part) }
         guard scene.parts.contains(where: { $0.id == id }) else { return nil }
