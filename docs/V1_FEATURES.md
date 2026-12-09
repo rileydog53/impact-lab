@@ -9,8 +9,8 @@ Marks: **Have** = built and on the Desktop build. **Partial** = works but with a
 - Merge same-material shapes into one body: **Have**.
 - Pick materials from the Library (22 plus the new batch): **Have**.
 - Clamp several edges of a body (today the body takes one clamped edge; touching fixed supports is the workaround): **Missing**.
-- **Near-term:** AI scene writing (a published scene file format and how-to, so any AI can write scenes from exact specs instead of Joseph designing each one by hand): **Missing**, small job, worth doing soon because it speeds up everything else.
-- Repeat a part N times with spacing (for example 100 thin alternating layers): **Missing**. Quality of life, not urgent.
+- AI scene writing (a published scene file format, validator and how-to, so any AI can write scenes from exact specs): **Have** (PR 193, merged 2026-12-07).
+- Repeat a part N times with spacing (for example 100 thin alternating layers): **Have** (Repeat Body tool, PR 205, merged 2026-12-08).
 - Seam view and breakable welds between merged bodies: **Missing** (sandbox round 2).
 - Tidy the Experiments / New / Open menu list: **Missing**.
 
@@ -32,10 +32,11 @@ Marks: **Have** = built and on the Desktop build. **Partial** = works but with a
 
 ## Gas and energy release
 - Flowing 2D gas for the tank, can, bumper and actuator examples: **Have**.
+- Gas pushes every body, not just one (multi-body gas, PR 204, merged 2026-12-08): **Have**.
 - Pressure vessels that burst: **Have**.
-- Granite block on flowing gas: **Partial** (Duet may still have a little work left; not confirmed).
-- Gas view in the app (see pressure and flow as a picture): **Missing**.
-- Energetic materials: a material that releases energy when triggered, after a set time, above a temperature, or on a sudden impact or shock, chosen in the editor with no scene-file editing: **Missing**.
+- Granite block on flowing gas: **Partial** (granite speed fix PR 210 is still a draft; crack speed cap PR 201 merged 2026-12-08).
+- Gas view in the app (see pressure and flow as a picture): **Partial** (gas shows in replays, PR 192; a live view is not confirmed).
+- Energetic materials, chosen in the editor with no scene-file editing: **Partial** (energetic fills with heat and hard-hit triggers, PR 194; five categories and nearby-charge trigger, PR 199; both merged). A set-time trigger is not confirmed.
 - Gas through cracks: **Partial** (flowing gas handles it; the old crack-width venting and crack-face pushing stay off and are superseded).
 
 ## Look and compare
