@@ -9,7 +9,7 @@ Marks: **Have** = built and on the Desktop build. **Partial** = works but with a
 - Merge same-material shapes into one body: **Have**.
 - Pick materials from the Library (22 plus the new batch): **Have**.
 - Clamp several edges of a body (a main clamped edge plus tick boxes for the other sides; scene files use `extraClamps`): **Have** (2026-12-09, in the clamps-and-compare PR; checked against fixed-fixed beam theory in `ImpactCheck --supports-gravity`, awaiting CI and Joseph's hands-on test).
-- AI scene writing (a published scene file format, validator and how-to, so any AI can write scenes from exact specs): **Have** (PR 193, merged 2026-12-07).
+- AI scene writing (a published scene file format, validator and how-to, so any AI can write scenes from exact specs): **Have** (PR 193, merged 2026-12-07; brought up to date 2026-12-09 for cracking, charges, gas flow and hollow bodies, with a one-paste prompt: docs/AI_SCENE_PROMPT.md).
 - Repeat a part N times with spacing (for example 100 thin alternating layers): **Have** (Repeat Body tool, PR 205, merged 2026-12-08).
 - Seam view and breakable welds between merged bodies: **Missing** (sandbox round 2).
 - Tidy the Experiments / New / Open menu list: **Have** (2026-12-09, same PR; examples grouped in submenus, Open gains a recent-files list, duplicate Import entry removed; awaiting Joseph's look).

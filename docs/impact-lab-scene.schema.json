@@ -1034,7 +1034,50 @@
           },
           "gasPocket": {
             "type": "object",
-            "description": "Passed through as written; not documented here."
+            "description": "A sealed gas cavity in one hole of an outline body, optionally filled with a charge that releases energy. Needs shape outline with at least one hole. The app (not this schema) checks ranges; ImpactCheck --validate-scene also rejects misspelled keys in here.",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "hole": { "type": "integer", "minimum": 0, "description": "Which hole of the outline holds the gas (0 = first)." },
+              "pressure": { "type": "number", "minimum": 1, "maximum": 1e10, "description": "Starting absolute gas pressure, Pa. Default 101325." },
+              "temperature": { "type": "number", "minimum": 1, "maximum": 10000, "description": "Starting gas temperature, K. Default 293.15." },
+              "gamma": { "type": "number", "minimum": 1.01, "maximum": 1.7 },
+              "outsidePressure": { "type": "number", "minimum": 0, "maximum": 1e8 },
+              "release": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "A charge in the cavity that adds energy and gas once triggered.",
+                "properties": {
+                  "trigger": { "enum": ["time", "wallStress", "temperature", "shock", "neighbor"], "description": "time: triggerValue is seconds. wallStress: Pa. temperature: K. shock: Pa. neighbor: metres to another charge that has gone off." },
+                  "triggerValue": { "type": "number", "minimum": 0 },
+                  "fill": { "type": "string", "examples": ["fast-charge", "slow-propellant", "thermite-type", "battery-pack", "gas-generator"], "description": "One of the five neutral charge categories: fast-charge, slow-propellant, thermite-type, battery-pack, gas-generator. Write only these. (Older materials-sheet ids still open in the app, so two older showcase files carry one; ImpactCheck --validate-scene rejects them in new kit scenes.)" },
+                  "fillFraction": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Share of the cavity area packed with the charge; the rest is air." },
+                  "energyPerKilogram": { "type": "number", "minimum": 0, "maximum": 1e9 },
+                  "fillDensity": { "type": "number", "minimum": 0, "maximum": 30000 },
+                  "gasPerKilogram": { "type": "number", "minimum": 0, "maximum": 1000 },
+                  "gasShare": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "duration": { "type": "number", "minimum": 1e-7, "maximum": 1, "description": "Seconds over which the release is delivered. Each category has its own default." }
+                }
+              },
+              "flow": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Presence turns on the experimental flowing-gas model (gas moves on a grid, waves cross the cavity, gas escapes through cracks).",
+                "properties": {
+                  "cellSize": { "type": "number", "minimum": 1e-6, "maximum": 1 },
+                  "maxCells": { "type": "integer", "minimum": 1000, "maximum": 2000000 },
+                  "margin": { "type": "number", "minimum": 0.05, "maximum": 5 },
+                  "crackChannels": { "type": "boolean" },
+                  "crackViscosity": { "type": "number" },
+                  "allBodies": { "type": "boolean", "description": "Gas reaches every body in the scene (each wall is pushed by the gas next to it). Off: only the body holding the cavity." }
+                }
+              },
+              "ventTime": { "type": "number", "description": "Old uniform-gas options; leave out (they do nothing with flow on)." },
+              "ventModel": { "type": "string" },
+              "dischargeCoefficient": { "type": "number" },
+              "molarMass": { "type": "number" },
+              "crackLoading": { "type": "boolean" }
+            }
           },
           "description": {
             "type": "string"
@@ -1191,6 +1234,18 @@
     "ductileTearing": {
       "type": "boolean",
       "description": "Metals can tear. Only acts when heatSoftening is also true."
+    },
+    "damageSoftening": {
+      "type": "boolean",
+      "description": "Torn metal loses strength as it tears. ON when the key is absent; write false only to switch it off."
+    },
+    "shearTearing": {
+      "type": "boolean",
+      "description": "Experimental, off when absent. Torn metal can also split under shear and squeeze."
+    },
+    "averagedCracking": {
+      "type": "boolean",
+      "description": "Experimental, off when absent. Cracks start from stress averaged over a small patch, so crumb size follows the material rather than the mesh."
     },
     "meshResolution": {
       "description": "Mesh fineness: a name or an integer 1 to 7.",

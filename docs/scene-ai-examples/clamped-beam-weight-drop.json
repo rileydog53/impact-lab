@@ -1,0 +1,18 @@
+{
+  "description": "A 6061-T6 aluminium bar clamped at BOTH ends (support plus extraClamps) with a steel weight landing on its middle at 6 m/s. A bridge-deck style job: how far does the middle sag and does a crack start on the underside? Cracking is switched on for the bar with the Library's own starting numbers (see docs/SCENE_AI_MATERIALS.md). The weight starts 1 mm above the bar. Typical values chosen by the author: the weight size, speed, duration. Opens in the app; not run through the solver.",
+  "duration": 0.002,
+  "meshResolution": "fine",
+  "gravity": true,
+  "parts": [
+    { "name": "Bar", "size": [0.20, 0.02], "center": [0, 0],
+      "material": "aluminum-6061-t6",
+      "fracture": { "strength": 3.1e8, "energy": 10880 },
+      "support": "clampLeft", "extraClamps": ["clampRight"] },
+    { "name": "Weight", "size": [0.03, 0.03], "center": [0, 0.026], "velocity": [0, -6],
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } }
+  ],
+  "monitor": "Bar",
+  "gauges": [
+    { "name": "Underside", "body": "Bar", "location": [0, -1], "usesBodyFractions": true }
+  ]
+}

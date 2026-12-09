@@ -121,7 +121,7 @@ if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "--validate-sc
     validateSceneCommand(Array(CommandLine.arguments.dropFirst(2)))
 }
 if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "--list-materials" {
-    listMaterialsCommand()
+    listMaterialsCommand(markdown: CommandLine.arguments.contains("--markdown"))
 }
 
 if ["--legacy-insertion", "--sibling-contact", "--detachment-contact"].contains(where: CommandLine.arguments.contains) {
