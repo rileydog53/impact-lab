@@ -139,6 +139,19 @@ jobs:
           CI_PLATFORM: mac-only
           CI_PARALLEL: '2'
         run: scripts/ci-checks.sh
+      - name: "Geometry editor smoke check (app model; macOS only)"
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          mkdir -p ci-out
+          .build/release/ImpactLab --geometry-smoke ci-out/geometry-smoke.txt || echo "ImpactLab exited non-zero"
+          [ -s ci-out/geometry-smoke.txt ] || { echo "No geometry smoke report was written"; exit 1; }
+          cat ci-out/geometry-smoke.txt
+          total=$(wc -l < ci-out/geometry-smoke.txt)
+          if grep -q '=false$' ci-out/geometry-smoke.txt; then
+            echo "Failed geometry checks:"; grep '=false$' ci-out/geometry-smoke.txt; exit 1
+          fi
+          echo "Geometry smoke: all $total checks passed" >> "$GITHUB_STEP_SUMMARY"
       - name: Timings
         if: always()
         run: '[ -f ci-out/timings-sorted.txt ] && { echo "Check time, slowest first:"; echo; echo "    seconds  share  check"; cat ci-out/timings-sorted.txt; } >> "$GITHUB_STEP_SUMMARY" || true'
