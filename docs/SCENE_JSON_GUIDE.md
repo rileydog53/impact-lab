@@ -244,6 +244,37 @@ This follows `docs/scene-examples/layered-panel.json` (gauges dropped). Layers c
 - **Gas.** One `gasPocket` per body, in one chosen `hole`. Other holes of the same body stay empty and open to nothing. Several cavities need several bodies, each with its own pocket (a `neighbor` trigger links charges between bodies). Flowing gas (`flow`) is experimental.
 - **Opening versus checking.** The app rejects unknown keys everywhere except inside `gasPocket`, where it silently drops them. `ImpactCheck --validate-scene` checks both. If you cannot run it, spell gas keys exactly as in the table above.
 
+## How long runs take (real runs, not the validator's guess)
+
+`ImpactCheck --validate-scene` prints a rough run-time estimate, good to about a factor of 2 for plain contact and cracking scenes and **well too low for gas scenes** (the ice-sheet charge below is estimated at 0.5 to 2 minutes and took about 15). Measured wall-clock times from the app's own example scenes, run on a cloud Linux runner (a different Mac may be faster or slower; no element counts were recorded):
+
+| Scene | Bodies | Mesh | Simulated time | Physics switched on | Validator estimate | Measured |
+|---|---|---|---|---|---|---|
+| 40 thin plates hit at 300 m/s (`showcases/alternating-aluminium-rubber-40-plates`) | 41 | standard (thin plates get finer triangles) | 0.3 ms | contact only | 2 to 6 min | about 6 min |
+| Notched concrete drop (`showcases/notched-concrete-drop-on-wear-plate`) | 2 | x4 | 0.4 ms | cracking | 46 s to 3 min | about 2 min |
+| Ice sheet split by a charge (`showcases/ice-sheet-split-over-water`) | 2 | fine | 0.5 ms | cracking, uniform gas | 30 s to 2 min | about 15 min |
+| Sealed tank, slow-burn fill (`showcases/sealed-tank-slow-burn-fill`) | 1 | x4 | 2.6 ms | tearing, uniform gas | 4 to 17 min | about 11 min |
+| Granite block on flowing gas, 300 µs (an app example, not a kit file) | 1 | 2.8 mm triangles | 0.3 ms | cracking, flowing gas | not printed | about 3.5 min; about 19 min at 2 mm triangles |
+| Copper plate hit at 400 m/s (`showcases/copper-plate-off-centre-400ms`) | 2 | fine | 0.3 ms | heating, tearing | about 4 s | quick (not timed) |
+
+What drives cost, from these runs: refining the mesh (more triangles and a shorter step: the granite block took about 5.5 times longer going from 2.8 mm to 2 mm triangles), the number of bodies (every pair is checked for touching), thin bodies (their triangles are made smaller to fit), flowing or uniform gas, and cracking. Plan scenes to finish in minutes, not hours; if a scene needs a fine mesh, say so and shorten the simulated time.
+
+## What a gauge reads
+
+A gauge is a point inside one body, placed with `location` (and `usesBodyFractions`). It is anchored to the material element that contains the point, so it **moves with the material as the body deforms** (it is not a fixed spot in space). At every output time it reports, for that element and point:
+
+| Quantity | Meaning |
+|---|---|
+| position | where the point is now (m) |
+| velocity | its velocity (m/s) |
+| strain | a strain measure of the element it sits in |
+| pressure | the element's pressure (mean stress, Pa; sign convention as the app shows it) |
+| equivalent stress | von Mises stress of the element (Pa) |
+| plastic strain | permanent strain so far, for bodies that bend for good (0 for springs-back materials) |
+| damage | how far the element has cracked, 0 to 1 |
+
+Not reported by a gauge: temperature (the heat colour view shows it for the whole body), gas pressure, force. Because the gauge stays with its element, a gauge in a body that cracks keeps following whichever piece that element ends up in; this is how the code is built, but it has not been tested through a break-up, so do not rely on it for a quantity that matters. Up to 8 gauges per scene. A scene with no gauge still shows motion, stress and heat fields in the app.
+
 ## Common mistakes
 
 - Expecting a body to crack without a `fracture` setting (the app does that for new bodies; files do not), or putting `fracture` on a round body or a fixed support.

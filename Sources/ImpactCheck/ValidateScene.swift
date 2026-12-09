@@ -63,8 +63,10 @@ private func validateOneScene(_ path: String) -> [String: Any] {
     if let issue = run.simulation.initialIssue { report["errors"] = [issue]; return report }
 
     var notes: [String] = scene.sceneAdvisories
-    for part in scene.parts where part.fracture == nil && part.fractureUnavailableReason == nil {
-        notes.append("\(part.name): cracking is OFF because the file has no \"fracture\" setting for it (the app switches cracking on for new bodies; a file must say so). Add \"fracture\": { \"strength\": Pa, \"energy\": J/m2 } if this body should crack; see docs/SCENE_AI_MATERIALS.md for starting numbers.")
+    let uncracked = scene.parts.filter { $0.fracture == nil && $0.fractureUnavailableReason == nil }.map(\.name)
+    if !uncracked.isEmpty {
+        let shown = uncracked.prefix(5).joined(separator: ", ") + (uncracked.count > 5 ? ", and \(uncracked.count - 5) more" : "")
+        notes.append("Cracking is OFF for \(uncracked.count) bod\(uncracked.count == 1 ? "y" : "ies") (\(shown)) because the file has no \"fracture\" setting for \(uncracked.count == 1 ? "it" : "them") (the app switches cracking on for new bodies; a file must say so). Add \"fracture\": { \"strength\": Pa, \"energy\": J/m2 } to any that should crack; see docs/SCENE_AI_MATERIALS.md for starting numbers.")
     }
     for part in scene.parts {
         for note in scene.advisories(for: part) { notes.append("\(part.name): \(note)") }
