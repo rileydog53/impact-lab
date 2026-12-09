@@ -9,6 +9,8 @@ struct AssemblyComparison {
     let replay: AssemblyReplay?
     let scene: AssemblyScene
     var label = ""
+    /// Name shown on screen: "Run 3" for a kept run, "Current run" for the one on screen that is not in the list yet.
+    var displayName: String { label.isEmpty ? "Current run" : label }
 }
 
 /// The on/off switch and rate bound for the live preview, shared with the calculation thread.

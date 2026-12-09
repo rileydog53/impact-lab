@@ -666,7 +666,7 @@ public struct AssemblySimulation: Sendable {
                                 recordsTraction: part.fracture != nil || tears(part), elementJ2: elementJ2)
             if let support = part.support {
                 step.fixture = support.isFixture
-                if !support.isFixture { step.clamped = part.clampedNodes(body, support) }
+                if !support.isFixture { step.clamped = part.clampedNodes(body, edges: part.clampEdges) }
             }
             if let grip = part.grip {
                 let nodes = part.clampedNodes(body, grip.edge.support)

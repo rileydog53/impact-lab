@@ -34,7 +34,7 @@ struct AssemblyFieldComparison: View {
         let bounds = ViewBounds(ref, now)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Compare Recorded Runs").font(.title2.weight(.semibold))
+                Text("Compare two runs").font(.title2.weight(.semibold))
                 Spacer()
                 if !hardeningCurves.isEmpty { Button("Flow Curves…") { curves = true } }
                 Button("Trace Comparison…") { histories = true }
@@ -51,8 +51,11 @@ struct AssemblyFieldComparison: View {
                 AssemblyFieldLegend(field: field, limit: limit)
             }
             HStack(alignment: .top, spacing: 12) {
-                panel("Reference", comparison: reference, frame: ref, bounds: bounds, limit: limit)
-                panel("Current", comparison: current, frame: now, bounds: bounds, limit: limit)
+                panel(reference.displayName, comparison: reference, frame: ref, bounds: bounds, limit: limit)
+                panel(current.displayName, comparison: current, frame: now, bounds: bounds, limit: limit)
+            }
+            if let changes = RunDifferences.summary(reference.scene, current.scene) {
+                Text("What you changed: " + changes).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Slider(value: $time, in: 0...max(horizon, 1e-12)) { Text("Comparison time") }
                 .accessibilityValue(replayTime(time))
@@ -74,7 +77,7 @@ struct AssemblyFieldComparison: View {
     }
 
     private var hardeningCurves: [FlowCurve] {
-        [("Reference", reference.scene), ("Current", current.scene)].compactMap { title, scene in
+        [(reference.displayName, reference.scene), (current.displayName, current.scene)].compactMap { title, scene in
             guard let part = monitored(scene), part.plasticity.response == .elastoplastic,
                   let table = part.plasticity.table else { return nil }
             return FlowCurve(id: title, name: part.material.provenance?.name ?? part.name, points: table.points)

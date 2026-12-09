@@ -148,6 +148,49 @@ func supportsGravityCheck() throws {
         require(worstEnergy / peakEnergy < 0.01, "cantilever energy balance")
     }
 
+    // 3b. The same beam clamped on BOTH ends (support clampLeft plus extraClamps [clampRight], 2026-12-09):
+    //     both end columns must stay exactly put and the midspan sag must follow fixed-fixed beam theory,
+    //     w L^4 / (384 E I) + w L^2 / (8 κ G A), within a wide band (plane-stress edge effects and a coarse mesh).
+    do {
+        let L = 0.15, h = 0.025, E = 1e7, rho = 1000.0
+        var scene = AssemblyScene()
+        var beam = AssemblyPart("Clamped-clamped beam", size: Point(L, h))
+        beam.material = Material(young: E, density: rho, poisson: 0)
+        beam.support = .clampLeft
+        beam.extraClamps = [.clampRight]
+        beam.refinement = .x4
+        scene.parts = [beam]
+        scene.gravity = g
+        scene.duration = 0.30
+        require(beam.clampEdges == [.clampLeft, .clampRight] && beam.supportConflict == nil, "two clamped edges are accepted")
+        var midNodes: [Int] = [], endNodes: [Int] = []
+        var series: [(t: Double, v: Double)] = []
+        var worstEndMove = 0.0
+        _ = try runScene(scene, every: 10) { sim in
+            let body = sim.body(0)
+            let ref = body.mesh.reference
+            if midNodes.isEmpty {
+                let closest = ref.map { abs($0.x) }.min()!
+                midNodes = ref.indices.filter { abs(abs(ref[$0].x) - closest) < 1e-9 }
+                endNodes = ref.indices.filter { abs(abs(ref[$0].x) - L / 2) < 1e-9 }
+            }
+            let mid = midNodes.reduce(0) { $0 + body.position[$1].y - ref[$1].y } / Double(midNodes.count)
+            series.append((sim.time, -mid))
+            for i in endNodes {
+                worstEndMove = max(worstEndMove, hypot(body.position[i].x - ref[i].x, body.position[i].y - ref[i].y))
+            }
+        }
+        let w = rho * g * h, I = h * h * h / 12, G = E / 2, kappa = 5.0 / 6
+        let analytic = w * pow(L, 4) / (384 * E * I) + w * L * L / (8 * kappa * G * h)
+        let cantilever = w * pow(L, 4) / (8 * E * I) + w * L * L / (2 * kappa * G * h)
+        let (mean, end, _) = meanToLastTrough(series)
+        print(String(format: "  Beam clamped on both ends, L %.0f mm, h %.0f mm: mean midspan sag %.5f mm (0 to %.3f s), fixed-fixed beam theory %.5f mm, error %+.1f%%; one-end cantilever would sag %.4f mm; end nodes moved at most %.1e mm",
+                     L * 1000, h * 1000, mean * 1000, end, analytic * 1000, (mean / analytic - 1) * 100, cantilever * 1000, worstEndMove * 1000))
+        require(worstEndMove < 1e-9, "both clamped ends stay exactly in place")
+        require(mean > 0 && mean < 0.1 * cantilever, "holding both ends cuts the sag to a small fraction of the one-end case")
+        require(abs(mean / analytic - 1) < 0.30, "two-end clamp sag differs from fixed-fixed beam theory by more than 30%")
+    }
+
     // 4. Simply supported bar resting on two fixed rollers, with overhangs a:
     //    midspan deflection relative to the supports w L^2 (5 L^2 - 24 a^2) / (384 E I).
     do {

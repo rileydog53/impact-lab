@@ -31,7 +31,7 @@ struct SceneFormatGuide: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Write a scene in any editor or script, then use Open or Import Scene JSON. Everything you leave out takes the workshop default. Save and Export write the complete form, which opens again unchanged.")
+                    Text("Write a scene in any editor or script, then use Open. Everything you leave out takes the workshop default. Save and Export write the complete form, which opens again unchanged.")
                     Text("Units: metres, seconds, m/s, pascals, kg/m³ and degrees. Positions are body centres; x points right and y points up.")
                         .foregroundStyle(.secondary)
                     Text(Self.example)
@@ -42,7 +42,7 @@ struct SceneFormatGuide: View {
                         .background(assemblyPanel, in: RoundedRectangle(cornerRadius: 8))
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
                         row("Scene", "parts, connections, gauges, duration (0.0001–2 s), gravity (m/s², downward), bulkViscosity (true or { linear, quadratic }), meshResolution (standard, fine, extraFine, x4–x7), monitor, relativeTo, groups")
-                        row("Body", "name, shape (block, enclosure, round, outline), outline {outer, holes, meshSize}, size [w, h] 0.0005–10 m (advice outside 25 mm÷n–0.30 m), center, angle, velocity [vx, vy] ±1000 m/s (notes above 150 and 300), wall, refinement, material, plasticity, fracture, notch, bondedLayer, support (fixed, clampLeft, clampRight, clampBottom, clampTop)")
+                        row("Body", "name, shape (block, enclosure, round, outline), outline {outer, holes, meshSize}, size [w, h] 0.0005–10 m (advice outside 25 mm÷n–0.30 m), center, angle, velocity [vx, vy] ±1000 m/s (notes above 150 and 300), wall, refinement, material, plasticity, fracture, notch, bondedLayer, support (fixed, clampLeft, clampRight, clampBottom, clampTop), extraClamps (more clamp edges, for example [clampRight, clampTop])")
                         row("Layers", "bondedLayer { interfaceFraction, material, plasticity, fracture, bond, third { … } }: each layer can yield and crack, and bond is a weaker cohesive interface with the layer before it")
                         row("Material", "a profile id, { \"profile\": id, \"elasticOnly\": true }, or { young, density, poisson }")
                         row("Profiles", MaterialProfile.references.map(\.id).joined(separator: ", "))

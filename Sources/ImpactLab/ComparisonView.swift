@@ -11,11 +11,16 @@ struct ComparisonView: View {
     private let preset: Preset?
     private let samples: [SceneTrace.Match]
     private let tracksFracture: Bool
+    private let firstName: String, secondName: String
+    private let setupChanges: String?
 
     init(reference: SceneTrace, current: SceneTrace) {
         title = current.preset.rawValue
         preset = current.preset
         tracksFracture = false
+        firstName = "Reference"
+        secondName = "Current"
+        setupChanges = nil
         referenceDetails = Self.details(reference)
         currentDetails = Self.details(current)
         referenceResidual = reference.residualLength
@@ -28,6 +33,9 @@ struct ComparisonView: View {
         title = "Assembly laboratory"
         preset = nil
         tracksFracture = reference.tracksFracture || current.tracksFracture
+        firstName = reference.displayName
+        secondName = current.displayName
+        setupChanges = RunDifferences.summary(reference.scene, current.scene)
         referenceDetails = reference.details
         currentDetails = current.details
         referenceResidual = nil
@@ -75,7 +83,7 @@ struct ComparisonView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 VStack(alignment: .leading) {
-                    Text("Compare runs").font(.title2.bold())
+                    Text("Compare two runs").font(.title2.bold())
                     Text(title).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -84,10 +92,13 @@ struct ComparisonView: View {
             if samples.count > 1 {
                 let selected = samples[Int(cursor)]
                 HStack(spacing: 18) {
-                    runLegend("Reference", details: referenceDetails, symbol: "line.diagonal")
-                    runLegend("Current", details: currentDetails, symbol: "line.horizontal")
+                    runLegend(firstName + " (dashed line)", details: referenceDetails, symbol: "line.diagonal")
+                    runLegend(secondName + " (solid line)", details: currentDetails, symbol: "line.horizontal")
                 }
                 .font(.caption).foregroundStyle(.secondary)
+                if let setupChanges {
+                    Text("What you changed: " + setupChanges).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
                 if choosesSignal {
                     Picker("Comparison signal", selection: $selectedSignal) {
                         ForEach(series.indices, id: \.self) { index in
@@ -109,9 +120,9 @@ struct ComparisonView: View {
                 }
                 Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
                     GridRow {
-                        Text("Signal")
-                        Text("Reference")
-                        Text("Current")
+                        Text("What is measured")
+                        Text(firstName)
+                        Text(secondName)
                         Text("Change")
                     }
                     .font(.subheadline.weight(.medium))
@@ -124,7 +135,7 @@ struct ComparisonView: View {
                                 .foregroundStyle(signal.color)
                             reading(reference, unit: signal.unit)
                             reading(current, unit: signal.unit)
-                            reading(current - reference, unit: signal.unit)
+                            change(from: reference, to: current, unit: signal.unit)
                         }
                     }
                     if let referenceLength = referenceResidual, let currentLength = currentResidual {
@@ -132,7 +143,7 @@ struct ComparisonView: View {
                             Text("Residual length")
                             reading(1000 * referenceLength, unit: "mm")
                             reading(1000 * currentLength, unit: "mm")
-                            reading(1000 * (currentLength - referenceLength), unit: "mm")
+                            change(from: 1000 * referenceLength, to: 1000 * currentLength, unit: "mm")
                         }
                     }
                 }
@@ -159,6 +170,15 @@ struct ComparisonView: View {
             Label(title, systemImage: symbol)
             if !details.isEmpty { Text(details) }
         }
+    }
+
+    /// The difference and, when the first value is not zero, how big it is compared with the first value.
+    private func change(from first: Double, to second: Double, unit: String) -> some View {
+        let difference = second - first
+        let percent = abs(first) > 1e-9 ? String(format: " (%+.0f%%)", 100 * difference / abs(first)) : ""
+        return Text(String(format: "%+.4f", difference) + (unit == "%" || unit == "°" ? "" : " ") + unit + percent)
+            .monospacedDigit()
+            .gridColumnAlignment(.trailing)
     }
 
     private func reading(_ value: Double, unit: String) -> some View {
@@ -216,6 +236,6 @@ struct ComparisonView: View {
             context.draw(Text(String(format: "%.1f ms", 1000 * time)).font(.caption2.monospaced()),
                          at: CGPoint(x: right, y: size.height - 8), anchor: .trailing)
         }
-        .accessibilityLabel("Reference and current traces aligned by simulated time")
+        .accessibilityLabel("Both runs' traces aligned by simulated time")
     }
 }
