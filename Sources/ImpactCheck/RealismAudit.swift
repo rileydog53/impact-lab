@@ -75,7 +75,8 @@ func realismAudit(arguments: [String]) throws {
             let yield = base.flowStress(at: 0)
             let gammaYield = yield / (3.0.squareRoot() * shear)
             struct Curve { var alpha: [Double] = []; var flow: [Double] = []; var onsetTau = 0.0; var unloadSlope = 0.0
-                var unloadAlphaChange = 0.0; var failure: String? }
+                var unloadAlphaChange = 0.0; var failure: String?
+                var plasticSteps = 0, loadingSteps = 0, lowFactor = Double.infinity, highFactor = 0.0 }
             func shearRun(rate: Double, hold: Double, unload: Bool) -> Curve {
                 var c = Curve()
                 var history = J2History()
@@ -102,6 +103,12 @@ func realismAudit(arguments: [String]) throws {
                     let dt = increment / (3.0.squareRoot() * rate)
                     guard let r = advance(to: next, dt: dt) else { c.failure = "update failed at shear \(next)"; return c }
                     let t = tau(r, next)
+                    if onsetFound {
+                        // Diagnostics: how often a loading step flowed plastically, and the strength factor the step used.
+                        c.loadingSteps += 1
+                        if history.equivalentStrain > c.alpha.last ?? 0 { c.plasticSteps += 1 }
+                        c.lowFactor = min(c.lowFactor, thermal.factor); c.highFactor = max(c.highFactor, thermal.factor)
+                    }
                     if !onsetFound && history.equivalentStrain > 0 {
                         onsetFound = true
                         c.onsetTau = 0.5 * (t + lastTau)
@@ -156,7 +163,7 @@ func realismAudit(arguments: [String]) throws {
                     let expectHot = 1 - pow(star, law.exponent)
                     let e3 = pct(f1 / f0, expectRate)
                     line("2c", "rate hardening ratio at plastic strain 0.05, 1e3 /s vs reference", run,
-                         String(format: "measured %.4f vs Johnson-Cook %.4f (C %.4g); reference flow %.1f MPa vs table %.1f MPa", f1 / f0, expectRate, law.rateConstant, f0 / 1e6, tableFlow / 1e6),
+                         String(format: "measured %.4f vs Johnson-Cook %.4f (C %.4g); reference flow %.1f MPa vs table %.1f MPa; fast run: %.0f%% of loading steps flowed, factor used %.4f to %.4f", f1 / f0, expectRate, law.rateConstant, f0 / 1e6, tableFlow / 1e6, 100 * Double(fast.plasticSteps) / Double(max(1, fast.loadingSteps)), fast.lowFactor, fast.highFactor),
                          error: e3, tolerance: "5%", pass: e3 <= 0.05, kind: f1 < f0 ? "quiet, reversed rate effect" : "quiet")
                     let e4 = pct(f2 / f0, expectHot)
                     line("2d", "heat softening ratio at plastic strain 0.05, held \(Int(hot)) K vs \(Int(law.referenceTemperature)) K", run,
@@ -240,7 +247,7 @@ func realismAudit(arguments: [String]) throws {
             }
             let gamma = start.gamma
             let invariant0 = start.pressure * pow(start.volume, gamma)
-            var worstInvariant = 0.0, worstLedger = 0.0
+            var worstInvariant = 0.0, worstResidual = 0.0
             var gasWork = 0.0
             var lastP = start.pressure, lastV = start.volume
             var steps = 0
@@ -252,12 +259,14 @@ func realismAudit(arguments: [String]) throws {
                 gasWork -= 0.5 * (r.pressure + lastP) * (r.volume - lastV)
                 lastP = r.pressure; lastV = r.volume
                 let e = sim.energies
-                if abs(e.gripWork) > 1e-12 { worstLedger = max(worstLedger, abs(e.total - sim.initialEnergy) / abs(e.gripWork)) }
+                worstResidual = max(worstResidual, abs(e.total - sim.initialEnergy))
                 if Date().timeIntervalSince(clock) > 1500 { stopped = true; break }
             }
             let e = sim.energies
             let end = sim.gasPocketReadings.first ?? start
             let ledger = abs(e.gripWork) > 0 ? abs(e.total - sim.initialEnergy) / abs(e.gripWork) : .nan
+            // The table's measure: worst residual over the run as a share of the whole stroke's work.
+            let worstLedger = abs(e.gripWork) > 0 ? worstResidual / abs(e.gripWork) : .nan
             let gasEnergyChange = (end.pressure * end.volume - start.pressure * start.volume) / (gamma - 1)
             let numbers = String(format: "%d steps to %.2f ms, %.0f s, volume %.1f%% of start, pressure %.3f bar, spread %.1f%%",
                                  steps, sim.time * 1e3, Date().timeIntervalSince(clock), 100 * end.volume / start.volume,
