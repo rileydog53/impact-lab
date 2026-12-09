@@ -219,9 +219,14 @@ func sceneDocumentsCheck(examples directory: URL) throws {
     do {
         let kit = try String(contentsOf: URL(fileURLWithPath: "docs/scene-ai-examples/rubber-ball-drop.json"), encoding: .utf8)
         let fromFile = try AssemblyScene.document(Data(kit.utf8))
-        require(try AssemblyScene.pasted(kit) == fromFile, "pasted kit example equals the same scene opened as a file")
-        require(try AssemblyScene.pasted("```json\n" + kit + "\n```\n") == fromFile, "a chat-style fenced paste opens too")
-        require(try AssemblyScene.pasted("Here is the scene:\n" + kit + "\nEnjoy!") == fromFile, "text around the braces is ignored")
+        // Bodies get fresh ids on every read, so compare what the scene says rather than the whole value.
+        func same(_ a: AssemblyScene, _ b: AssemblyScene) -> Bool {
+            a.parts.count == b.parts.count && a.duration == b.duration && a.gravity == b.gravity
+                && zip(a.parts, b.parts).allSatisfy { $0.name == $1.name && $0.size == $1.size && $0.center == $1.center && $0.material == $1.material }
+        }
+        require(same(try AssemblyScene.pasted(kit), fromFile), "pasted kit example equals the same scene opened as a file")
+        require(same(try AssemblyScene.pasted("```json\n" + kit + "\n```\n"), fromFile), "a chat-style fenced paste opens too")
+        require(same(try AssemblyScene.pasted("Here is the scene:\n" + kit + "\nEnjoy!"), fromFile), "text around the braces is ignored")
         func refused(_ text: String, _ expect: String, _ label: String) {
             do { _ = try AssemblyScene.pasted(text); require(false, "\(label) must be refused") }
             catch let error as SceneDocumentError {
