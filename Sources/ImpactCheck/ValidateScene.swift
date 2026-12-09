@@ -72,6 +72,9 @@ private func validateOneScene(_ path: String) -> [String: Any] {
         for note in scene.advisories(for: part) { notes.append("\(part.name): \(note)") }
     }
     notes += legacyFillNotes(data)
+    if scene.parts.contains(where: { $0.gasPocket != nil }) {
+        notes.append("Run time: this scene has a gas pocket. The estimate above is a rough guess for plain contact scenes; runs with gas have taken 1 to 15 times longer than it, and flowing gas with cracking longer still. Plan for the long end, and shorten the simulated time if you need quick answers.")
+    }
     var bodies: [[String: Any]] = []
     var fastest = 0.0
     for part in scene.parts {

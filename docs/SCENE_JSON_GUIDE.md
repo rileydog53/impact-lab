@@ -244,9 +244,25 @@ This follows `docs/scene-examples/layered-panel.json` (gauges dropped). Layers c
 - **Gas.** One `gasPocket` per body, in one chosen `hole`. Other holes of the same body stay empty and open to nothing. Several cavities need several bodies, each with its own pocket (a `neighbor` trigger links charges between bodies). Flowing gas (`flow`) is experimental.
 - **Opening versus checking.** The app rejects unknown keys everywhere except inside `gasPocket`, where it silently drops them. `ImpactCheck --validate-scene` checks both. If you cannot run it, spell gas keys exactly as in the table above.
 
-## How long runs take (real runs, not the validator's guess)
+## How long runs take (rule of thumb)
 
-`ImpactCheck --validate-scene` prints a rough run-time estimate, good to about a factor of 2 for plain contact and cracking scenes and **well too low for gas scenes** (the ice-sheet charge below is estimated at 0.5 to 2 minutes and took about 15). Measured wall-clock times from the app's own example scenes, run on a cloud Linux runner (a different Mac may be faster or slower; no element counts were recorded):
+Nobody knows exactly until it runs, and that is part of the point. Use these as a plan, not a promise. Any estimate here, and the one `ImpactCheck --validate-scene` prints, can be **2 times off either way, and for scenes with gas it can be 5 to 15 times too low**.
+
+| Size of scene | What it looks like | Typical wall-clock |
+|---|---|---|
+| Small | 1 to 3 bodies, standard or fine mesh, up to 0.5 ms, contact and bending, maybe heating or tearing | a few seconds to 2 minutes |
+| Typical | 2 to 10 bodies, fine to x4 mesh, cracking on, 0.3 to 1 ms | 1 to 10 minutes |
+| Large | 40 or more bodies, or a gas charge or pressurised tank, or cracking at a mesh near the crack zone | 5 to 20 minutes |
+| Extreme | flowing gas with cracking at a fine mesh, x6 or x7 mesh, several ms of gas burn, more than 40 thin bodies at a fine mesh | tens of minutes to hours |
+
+How resizing changes it:
+- **Mesh:** halving the triangle size means about 4 times the triangles and about 2 times the steps, so **about 8 times slower** in a plain contact scene. One cracking and flowing-gas run got 5.5 times slower with triangles only 1.4 times smaller, so refine in small steps and read the new estimate.
+- **Simulated time:** doubling `duration` doubles the time.
+- **Bodies:** every pair of bodies is checked for touching, so doubling the bodies costs more than double. Thin bodies get smaller triangles than the mesh level, which costs more again.
+- **Gas, cracking:** each adds cost on top; gas scenes also stop early more often, with a message, which is the safe outcome.
+- **Fast is possible:** a 2-body metal impact can finish in seconds, so start small and enlarge.
+
+Measured anchors from the app's own example scenes (cloud Linux runner; a Mac may be faster or slower; no element counts were recorded):
 
 | Scene | Bodies | Mesh | Simulated time | Physics switched on | Validator estimate | Measured |
 |---|---|---|---|---|---|---|
@@ -256,8 +272,6 @@ This follows `docs/scene-examples/layered-panel.json` (gauges dropped). Layers c
 | Sealed tank, slow-burn fill (`showcases/sealed-tank-slow-burn-fill`) | 1 | x4 | 2.6 ms | tearing, uniform gas | 4 to 17 min | about 11 min |
 | Granite block on flowing gas, 300 µs (an app example, not a kit file) | 1 | 2.8 mm triangles | 0.3 ms | cracking, flowing gas | not printed | about 3.5 min; about 19 min at 2 mm triangles |
 | Copper plate hit at 400 m/s (`showcases/copper-plate-off-centre-400ms`) | 2 | fine | 0.3 ms | heating, tearing | about 4 s | quick (not timed) |
-
-What drives cost, from these runs: refining the mesh (more triangles and a shorter step: the granite block took about 5.5 times longer going from 2.8 mm to 2 mm triangles), the number of bodies (every pair is checked for touching), thin bodies (their triangles are made smaller to fit), flowing or uniform gas, and cracking. Plan scenes to finish in minutes, not hours; if a scene needs a fine mesh, say so and shorten the simulated time.
 
 ## What a gauge reads
 
