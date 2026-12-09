@@ -92,7 +92,16 @@ func sceneDocumentsCheck(examples directory: URL) throws {
     require(outlined.parts[0].shape == .outline && abs(outlined.parts[0].size.x - 0.04) < 1e-15 && abs(outlined.parts[0].size.y - 0.03) < 1e-15
             && outlined.parts[0].outline?.meshSize == 0.004 && outlined.parts[0].center == Point(0.1, 0),
             "An outline body loads with shape Outline, size from its box and its mesh size")
+    let held = try load(#"{"parts": [{"name": "A", "size": [0.1, 0.05], "support": "clampLeft", "extraClamps": ["clampRight", "Clamp top edge"]}]}"#)
+    require(held.parts[0].clampEdges == [.clampLeft, .clampRight, .clampTop], "extraClamps loads: three held edges")
+    let heldFile = FileManager.default.temporaryDirectory.appendingPathComponent("extra-clamps-roundtrip.json")
+    try held.save(to: heldFile)
+    let heldAgain = try AssemblyScene.open(heldFile)
+    try? FileManager.default.removeItem(at: heldFile)
+    require(heldAgain == held, "extra clamped edges survive export and re-import")
     let cases: [(String, String)] = [
+        (#"{"parts": [{"name": "A", "size": [0.05, 0.05], "extraClamps": ["clampTop"]}]}"#, "need a clamped edge to start from"),
+        (#"{"parts": [{"name": "A", "size": [0.05, 0.05], "support": "clampLeft", "extraClamps": ["clampBack"]}]}"#, "extraClamps[0]"),
         (#"{"parts": [{"name": "A", "size": [0.05, 0.05], "fixed": true}]}"#, "use support: \"fixed\""),
         (#"{"gravity": [0, -9.81], "parts": [{"name": "A", "size": [0.05, 0.05]}]}"#, "gravity: expected a number"),
         (#"{"parts": [{"name": "A", "size": [0.05, 0.05], "support": "fixed"}]}"#, "every body is a fixed support"),

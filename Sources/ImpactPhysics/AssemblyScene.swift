@@ -242,6 +242,9 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
     public var bondedLayer: BondedLayer?
     /// nil keeps every node free, exactly as in scenes saved before supports existed.
     public var support: Support?
+    /// More held edges beside `support` (which must then be a clamp, not a fixed support), so a body can be held on
+    /// two, three or all four sides. nil for every body saved before 2026-12-09; the body is then held exactly as before.
+    public var extraClamps: [Support]?
     /// nil for every body saved before grips existed.
     public var grip: Grip?
     /// The body's geometry when `shape` is `.outline`: outer boundary and holes in the body frame. Its bounding
@@ -265,8 +268,19 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
 
     public var widthRange: ClosedRange<Double> { support == .fixed ? Self.fixtureWidthRange : Self.sizeRange }
 
+    /// Every held edge: the main clamp plus the extra ones, each once. Empty for free bodies and fixed supports.
+    public var clampEdges: [Support] {
+        guard let support, !support.isFixture else { return [] }
+        var edges = [support]
+        for extra in extraClamps ?? [] where !extra.isFixture && !edges.contains(extra) { edges.append(extra) }
+        return edges
+    }
+
     /// Why a support cannot be used with the body's other settings, or nil when it can.
     public var supportConflict: String? {
+        if support == nil, !(extraClamps ?? []).isEmpty { return "Extra clamped edges need a clamped edge to start from; choose the first held edge too." }
+        if support?.isFixture == true, !(extraClamps ?? []).isEmpty { return "A fixed support is held everywhere already; remove the extra clamped edges." }
+        if (extraClamps ?? []).contains(where: \.isFixture) { return "Extra held edges must be clamped edges, not a fixed support." }
         guard let support else { return nil }
         if velocity != .zero { return "A supported body starts at rest; set its velocity to zero." }
         if support.isFixture {
@@ -289,6 +303,7 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
         if let support, support != grip.edge.opposite.support {
             return "Clamp the edge opposite the grip (\(grip.edge.opposite.rawValue)), so the two never share a node."
         }
+        if clampEdges.contains(grip.edge.support) { return "The grip edge (\(grip.edge.rawValue)) cannot also be clamped, so the two never share a node." }
         if !grip.isValid { return "Grip speed must be at most 10 m/s and its ramp between 0.1 µs and 10 s." }
         return nil
     }
@@ -400,6 +415,11 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
             case .clampTop: return p.y >= size.y / 2 - tolerance
             }
         }
+    }
+
+    /// Nodes on all of the given held edges, each once, in increasing order.
+    func clampedNodes(_ body: Body, edges: [Support]) -> [Int] {
+        Array(Set(edges.flatMap { clampedNodes(body, $0) })).sorted()
     }
 
     private func partitionedBlock(rows: Int, refinement: Int, staggered: Bool) -> (Mesh, [Material]?, [Int]?) {

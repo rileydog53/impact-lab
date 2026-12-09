@@ -2,7 +2,7 @@
 
 You can describe an experiment as a plain text file, by hand or with a script, then open it in Impact Lab. From there you can see it, change it in the workshop, run it, and save or export the revised version. The app's own saved files use this same format. There is only one scene format.
 
-- **Open:** Assembly → **Open** (⌘O), or **⋯ → Import Scene JSON…**
+- **Open:** Assembly → **Open** (⌘O)
 - **Save the revised scene:** **Save** / **Save As…**, or **⋯ → Export Scene JSON Copy…**, which writes a copy and keeps the current file open.
 - **Edit outside, then refresh:** **⋯ → Reload from Disk** (⇧⌘R) re-reads the open file, for example after a script rewrote it.
 - **Quick reference inside the app:** **⋯ → Scene JSON Format…**
@@ -65,6 +65,7 @@ The timestep is not a setting. The solver chooses the largest stable step from t
 | `fracture` (real units) | `{ "strength": 3.1e8, "energy": 10877 }`: strength in pascals, energy in J/m² up to 1000000, both required. Allowed on library metal profiles. Optional `energySource` `{status, citation, url, caution}` records where an estimated energy came from. Files that use `strengthFraction` behave exactly as before. | off |
 | `notch` | V-notch on a block's local bottom edge: `{ "depthFraction": 0.2, "widthFraction": 0.2, "centerFraction": 0 }` | none |
 | `support` | `fixed` (rigid bench, floor, roller or fixture: never moves or deforms, ignores gravity, its material sets only contact stiffness) or `clampLeft`, `clampRight`, `clampBottom`, `clampTop` (that local edge is held, the rest deforms). Supported bodies start at rest. A clamped body can use fracture (a crack that reaches the held edge stays held on both sides); a fixed support cannot; fixed supports are elastic and may be up to 1.0 m wide. | free |
+| `extraClamps` | A list of more held edges besides `support`, for example `["clampRight", "clampTop"]` with `support: "clampLeft"` holds three sides. `support` must be a clamp (not `fixed`). A grip's own edge cannot also be clamped. | none |
 | `friction` | Sliding friction coefficient of this body's surface, 0 (frictionless) to 2. Between two bodies that both set it the pair uses √(a·b); if one sets it, that value is used. Friction falls off at fast sliding either way (docs/CONTACT_FAST_HITS.md). | typical dry value for the two materials (0.3 to 0.7) |
 | `grip` | `{ "edge": "right", "velocity": [0.4, 0], "ramp": 0.0002 }`: a moving grip, the crosshead of a virtual test machine. Every node on that local edge (`left`, `right`, `bottom`, `top`) moves together; the velocity (m/s, at most 10) is reached smoothly over `ramp` seconds and then held. The grip force, its displacement and the work it does are recorded, and the work enters the energy ledger. The body starts at rest; a clamp, if any, must be on the opposite edge. `ImpactCheck --test-machine` checks tension and compression coupons against theory. | none |
 | `bondedLayer` | Bonded second (and `third`) material along the block: `{ "interfaceFraction": 0.5, "material": …, "third": { "interfaceFraction": 0.75, "material": … } }`. Each layer may also take `plasticity`, `fracture` and `bond`, see [Layered blocks](#layered-blocks). | none |

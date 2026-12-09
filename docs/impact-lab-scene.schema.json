@@ -954,6 +954,13 @@
             ],
             "description": "Fixed = rigid bench that never moves. Clamp = one edge held."
           },
+          "extraClamps": {
+            "type": "array",
+            "items": {
+              "enum": ["clampLeft", "clampRight", "clampBottom", "clampTop", "clampLeftEdge", "clampRightEdge", "clampBottomEdge", "clampTopEdge"]
+            },
+            "description": "More held edges besides support (which must be a clamp), so a body can be held on two, three or four sides."
+          },
           "grip": {
             "type": "object",
             "additionalProperties": false,

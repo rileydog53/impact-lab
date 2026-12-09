@@ -50,7 +50,7 @@ import SwiftUI
             if part.velocity != first.velocity {
                 return "\(first.name) and \(part.name) start at different speeds. Give them the same starting speed first."
             }
-            if part.support != first.support || part.grip != first.grip {
+            if part.support != first.support || Set(part.clampEdges) != Set(first.clampEdges) || part.grip != first.grip {
                 return "\(first.name) and \(part.name) are held differently (support or grip). Make them the same first."
             }
         }
@@ -82,7 +82,7 @@ import SwiftUI
                     material = true
                 }
                 if part.velocity != first.velocity { reasons.append("it starts at a different speed") }
-                if part.support != first.support || part.grip != first.grip {
+                if part.support != first.support || Set(part.clampEdges) != Set(first.clampEdges) || part.grip != first.grip {
                     reasons.append("it is held differently (support or grip)")
                 }
             }

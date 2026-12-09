@@ -1576,6 +1576,16 @@ struct AssemblyEditor: View {
         }
     }
 
+    private static func edgeWord(_ edge: AssemblyPart.Support) -> String {
+        switch edge {
+        case .clampLeft: "Left"
+        case .clampRight: "Right"
+        case .clampBottom: "Bottom"
+        case .clampTop: "Top"
+        case .fixed: "All"
+        }
+    }
+
     @ViewBuilder
     private func supportEditor(_ part: AssemblyPart) -> some View {
         let links = experiment.scene.connections.filter { $0.first == part.id || $0.second == part.id }
@@ -1583,6 +1593,8 @@ struct AssemblyEditor: View {
             Picker("Support", selection: Binding(get: { part.support }, set: { support in
                 experiment.updatePart(part.id, action: "Set Support") { body in
                     body.support = support
+                    if support == nil || support?.isFixture == true { body.extraClamps = nil }
+                    else if let kept = body.extraClamps?.filter({ $0 != support }) { body.extraClamps = kept.isEmpty ? nil : kept }
                     if support != nil { body.velocity = .zero }
                     if support == .fixed {
                         body.plasticity.response = .elastic
@@ -1596,6 +1608,28 @@ struct AssemblyEditor: View {
                 }
             }
             .disabled(!experiment.canEdit)
+            if let first = part.support, !first.isFixture {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Also hold these edges").font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(AssemblyPart.Support.allCases.filter { !$0.isFixture && $0 != first }, id: \.self) { edge in
+                            Toggle(Self.edgeWord(edge), isOn: Binding(
+                                get: { (part.extraClamps ?? []).contains(edge) },
+                                set: { held in
+                                    experiment.updatePart(part.id, action: held ? "Hold Another Edge" : "Release an Edge") { body in
+                                        var edges = body.extraClamps ?? []
+                                        edges.removeAll { $0 == edge }
+                                        if held { edges.append(edge) }
+                                        body.extraClamps = edges.isEmpty ? nil : edges
+                                    }
+                                }))
+                            .toggleStyle(.checkbox)
+                        }
+                    }
+                    .disabled(!experiment.canEdit)
+                }
+                .hoverHelp("Hold more than one side of the body still, for example a plate fixed along three sides. Pick the first held side above.")
+            }
             Group {
                 switch part.support {
                 case nil:
@@ -1603,7 +1637,7 @@ struct AssemblyEditor: View {
                 case .fixed?:
                     Text("Fixed support: a rigid bench, floor or fixture. It never moves or deforms and ignores gravity; its material sets only the contact stiffness. The force it exerts is reported as the support reaction.")
                 case .some:
-                    Text("Clamped edge: the nodes on that local edge are held in place (no movement, no rotation of the edge). The rest of the body deforms freely. The holding force is reported as the support reaction.")
+                    Text("Clamped edge\(part.clampEdges.count > 1 ? "s" : ""): the nodes on \(part.clampEdges.count > 1 ? "those local edges" : "that local edge") are held in place (no movement, no rotation of the edge). The rest of the body deforms freely. The holding force is reported as the support reaction.")
                 }
             }
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

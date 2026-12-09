@@ -21,6 +21,7 @@ struct AssemblyLab: View {
     @State private var showMeshReport = false
     @State private var showPieces = false
     @State private var compare = false
+    @State private var chooseRuns = false
     @State private var sceneGuide = false
     @State private var study = false
     @State private var library = false
@@ -104,13 +105,11 @@ struct AssemblyLab: View {
         .task { await startup() }
         .sheet(isPresented: $compare) {
             if let reference = experiment.reference {
-                let current = experiment.current
-                if let first = reference.replay, let second = current.replay {
-                    AssemblyFieldComparison(reference: reference, current: current, first: first, second: second, field: field)
-                } else {
-                    ComparisonView(reference: reference, current: current)
-                }
+                comparisonView(reference, experiment.current)
             }
+        }
+        .sheet(isPresented: $chooseRuns) {
+            ChooseRunsSheet(runs: experiment.history) { first, second in AnyView(comparisonView(first, second)) }
         }
         .sheet(isPresented: $showMeshReport) { meshReport }
         .sheet(isPresented: $sceneGuide) { SceneFormatGuide() }
@@ -237,6 +236,16 @@ struct AssemblyLab: View {
             view.smokeResult = { studySmokeResult = $0 }
         }
         return view
+    }
+
+    /// Side by side when both runs kept their pictures, otherwise the traces only.
+    @ViewBuilder
+    private func comparisonView(_ first: AssemblyComparison, _ second: AssemblyComparison) -> some View {
+        if let firstReplay = first.replay, let secondReplay = second.replay {
+            AssemblyFieldComparison(reference: first, current: second, first: firstReplay, second: secondReplay, field: field)
+        } else {
+            ComparisonView(reference: first, current: second)
+        }
     }
 
     // MARK: Scenarios
@@ -437,7 +446,7 @@ struct AssemblyLab: View {
                 study = true
             }
             .disabled(experiment.scene.parts.isEmpty || experiment.simulation.initialIssue != nil)
-            Button("Experiments", systemImage: "books.vertical") {
+            Button("Browse Examples", systemImage: "books.vertical") {
                 experiment.pause()
                 experiment.placingGauge = false
                 experiment.linkPlacement = nil
@@ -446,7 +455,8 @@ struct AssemblyLab: View {
             // The Scenarios button is hidden (2026-11-26): its solver tests use the simplified soft material, which
             // Joseph asked not to see. They still run in the automatic checks and the app's scenario smoke test.
             .disabled(experiment.solving)
-            Menu("New / Examples", systemImage: "doc.badge.plus") {
+            .hoverHelp("Read about each ready-made example, see its picture and settings, then load it.")
+            Menu("New", systemImage: "doc.badge.plus") {
                 Button("Blank Assembly") { loadPreset(AssemblyScene(), title: "Untitled assembly") }
                 Button("Example Gallery…", systemImage: "square.grid.2x2") {
                     experiment.pause()
@@ -455,7 +465,8 @@ struct AssemblyLab: View {
                 }
                 .disabled(experiment.solving)
                 .hoverHelp("The picture gallery of ready-made jobs from the start screen. Pick one and press Launch.")
-                Section("Ready-made showcases (real materials)") {
+                Divider()
+                Menu("Showcases") {
                     ForEach(ShowcasePreset.allCases) { preset in
                         Button(preset.rawValue) {
                             do {
@@ -465,13 +476,14 @@ struct AssemblyLab: View {
                         }
                         .help(preset.description)
                     }
+                    Divider()
+                    Button("Metal Impact Example") {
+                        replacement = Replacement(scene: .metalImpactExample(), title: "Metal impact example",
+                                                  field: .plastic, signal: 7)
+                        applyPendingReplacement()
+                    }
                 }
-                Button("Metal Impact Example") {
-                    replacement = Replacement(scene: .metalImpactExample(), title: "Metal impact example",
-                                              field: .plastic, signal: 7)
-                    applyPendingReplacement()
-                }
-                Section("Layered examples (laminates)") {
+                Menu("Layered materials") {
                     ForEach(LayeredExample.allCases, id: \.self) { example in
                         Button(example.rawValue) {
                             do {
@@ -482,7 +494,7 @@ struct AssemblyLab: View {
                         .help(example.description)
                     }
                 }
-                Section("Everyday lab examples (real materials)") {
+                Menu("Everyday rubber examples") {
                     ForEach(RealLabExample.allCases, id: \.self) { example in
                         Button(example.rawValue) {
                             do {
@@ -494,19 +506,30 @@ struct AssemblyLab: View {
                     }
                 }
             }.fixedSize()
-            Button("Open", systemImage: "folder") { open() }
-                .keyboardShortcut("o", modifiers: .command)
-            Button("Saved Experiments", systemImage: "clock.arrow.circlepath") { savedExperiments = true }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                .hoverHelp("Every experiment you opened or saved recently, and every saved experiment Spotlight finds on this Mac")
+            Menu("Open", systemImage: "folder") {
+                Button("Choose a File…") { open() }
+                    .keyboardShortcut("o", modifiers: .command)
+                Button("All Saved Experiments…") { savedExperiments = true }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                let recent = SavedExperiments.recent().prefix(5)
+                if !recent.isEmpty {
+                    Divider()
+                    Section("Recent") {
+                        ForEach(Array(recent), id: \.self) { url in
+                            Button(SavedExperiments.title(url)) { open(url) }
+                        }
+                    }
+                }
+            } primaryAction: { open() }
+            .fixedSize()
+            .hoverHelp("Open a saved experiment. Click for the file chooser, or use the arrow for recent and all saved experiments.")
             Button("Save", systemImage: "square.and.arrow.down") { save() }
                 .keyboardShortcut("s", modifiers: .command)
             Menu {
                 Button("Save As…") { save(asNewFile: true) }
                     .keyboardShortcut("s", modifiers: [.command, .shift])
                 Divider()
-                Button("Import Scene JSON…") { open() }
-                Button("Export Scene JSON Copy…") { exportCopy() }
+                Button("Export a Copy…") { exportCopy() }
                 Button("Reload from Disk") { reloadFromDisk() }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                     .disabled(experiment.fileURL == nil)
@@ -665,10 +688,10 @@ struct AssemblyLab: View {
                 }
                 .fixedSize()
                 .disabled(experiment.samples.count < 2 || experiment.solving)
-                .hoverHelp("Keep this run pinned, change every moving body's speed, and calculate again. Then press Compare to see the two side by side. Speeds stop at 1000 m/s.")
+                .hoverHelp("Keep this run, change every moving body's speed, and calculate again. Then press Compare Runs… to see the two side by side. Speeds stop at 1000 m/s.")
                 Button("Edit a Copy", systemImage: "square.and.pencil", action: experiment.editCopy)
                     .disabled(experiment.samples.count < 2)
-                    .hoverHelp("Keep this result as the comparison reference and return to editing a copy of its setup. Nothing is lost.")
+                    .hoverHelp("Keep this result and return to editing a copy of its setup. Calculate again, then press Compare Runs… Nothing is lost.")
             } else {
                 Button("Calculate", systemImage: "play.fill", action: requestCalculate)
                     .buttonStyle(.borderedProminent)
@@ -683,19 +706,11 @@ struct AssemblyLab: View {
             Spacer()
             Button("Measurements", systemImage: "chart.xyaxis.line") { experiment.pause(); measurements = true }
                 .disabled(experiment.frames.count < 2 || experiment.solving)
-            Button("Pin", systemImage: "pin", action: experiment.pin)
-                .disabled(experiment.samples.count < 2 || experiment.solving)
-            Menu("History") {
-                ForEach(Array(experiment.history.enumerated()).reversed(), id: \.offset) { index, entry in
-                    Button("Use \(entry.label) as reference · \(entry.details)") { experiment.useAsReference(index) }
-                }
-                if experiment.history.isEmpty { Text("Completed runs appear here.") }
-            }
-            .fixedSize()
-            .hoverHelp("Completed runs this session (up to \(AssemblyExperiment.historyLimit)). Choose one to compare against.")
-            Button("Compare Two Runs") { experiment.pause(); compare = true }
-                .disabled(experiment.reference == nil || experiment.samples.count < 2 || experiment.solving)
-                .hoverHelp(experiment.reference.map { "Compare against \($0.label.isEmpty ? "the pinned run" : $0.label)" } ?? "Needs two runs: calculate once, pin that run (or press Edit a Copy), change something, calculate again, then compare. Nothing to compare yet.")
+            Button("Compare Runs…", systemImage: "rectangle.split.2x1") { experiment.pause(); chooseRuns = true }
+                .disabled(experiment.history.count < 2 || experiment.solving)
+                .hoverHelp(experiment.history.count >= 2
+                    ? "Pick any two runs you have calculated here and see them next to each other, with what you changed between them."
+                    : "Needs two finished runs. Calculate once, change something (or use Run Again, which changes the speed for you), then calculate again.")
             Button("Refine", systemImage: "square.grid.3x3", action: experiment.refine)
                 .labelStyle(.iconOnly)
                 .hoverHelp("Pin this run and refine bodies that use the assembly mesh")
