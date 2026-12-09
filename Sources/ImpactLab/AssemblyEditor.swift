@@ -765,6 +765,7 @@ struct AssemblyEditor: View {
                 .controlSize(.small)
                 Text("Drag points on the canvas, add a point from an edge's small circle, Option-click to delete. Cut and Join (Arrange menu, two bodies selected) make notches, holes and combined shapes. Coordinates are in mm in the body's own frame, measured from its centre.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HollowBodyControls(experiment: experiment, part: part)
                 if !outline.holes.isEmpty {
                     Toggle("Sealed cavity fill", isOn: Binding(get: { part.gasPocket?.enabled == true }, set: { on in
                         experiment.updatePart(part.id, action: on ? "Add Cavity Fill" : "Remove Cavity Fill") { $0.gasPocket = on ? GasPocket() : nil }
@@ -817,7 +818,7 @@ struct AssemblyEditor: View {
                     .controlSize(.small)
                     .disabled(!experiment.canEdit || part.bondedLayer != nil)
                 Text(part.bondedLayer != nil
-                     ? "Bonded-layer blocks cannot become outlines yet (region materials are not part of the outline model)."
+                     ? "A glued-layer block cannot become ONE outline yet, because one outline holds one material. Use \u{201C}Turn each layer into its own outline body\u{201D} under Glued-on layers: each layer keeps its material."
                      : "Turns this body into an editable outline with the same shape. The mesh is regenerated, so results will differ slightly from the structured mesh; pin a result first to compare.\(part.fracture?.meshPattern != nil ? " Material fracture stays on; the staggered interior mesh setting is dropped, because the outline has its own mesh." : "")")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -1063,6 +1064,7 @@ struct AssemblyEditor: View {
     private func bondedLayerEditor(_ part: AssemblyPart) -> some View {
         let minimum = AssemblyPart.BondedLayer.minimumFraction
         return VStack(alignment: .leading, spacing: 7) {
+            LayerListControls(experiment: experiment, part: part)
             Toggle("Glued-on second material", isOn: Binding(get: { part.bondedLayer != nil }, set: { enabled in
                 experiment.updatePart(part.id) {
                     $0.bondedLayer = enabled ? AssemblyPart.BondedLayer.realDefault() : nil
@@ -1668,6 +1670,10 @@ struct AssemblyNumberField: View {
     let scale: Double
     let enabled: Bool
     let set: (Double) -> Void
+    /// Explicit so other files can build one (the memberwise initialiser is private because of the private State below).
+    init(label: String, value: Double, range: ClosedRange<Double>, scale: Double, enabled: Bool, set: @escaping (Double) -> Void) {
+        self.label = label; self.value = value; self.range = range; self.scale = scale; self.enabled = enabled; self.set = set
+    }
     @State private var note: String?
     /// The value the note was written about; any other change of the value clears the note.
     @State private var noteValue: Double?

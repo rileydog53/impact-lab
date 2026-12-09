@@ -196,6 +196,82 @@ import simd
         check("wide gap refused", experiment.scene.parts.count == 3 && (experiment.error ?? "").contains("10.00 mm away"))
         experiment.shapeMode = false
         experiment.error = nil
+        checks.append(contentsOf: hollowAndLayerChecks(experiment))
+        return checks
+    }
+
+    /// Hollow-body sizes, outline thinning and layer editing (IL-07, IL-11).
+    static func hollowAndLayerChecks(_ experiment: AssemblyExperiment) -> [String] {
+        var checks: [String] = []
+        func check(_ name: String, _ ok: Bool) { checks.append("\(name)=\(ok)") }
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+        try? experiment.load(AssemblyScene(), title: "Hollow and layer smoke")
+        experiment.error = nil
+        let box = experiment.insertOutline(.holedPlate)!
+        func region() -> PolygonRegion { experiment.scene.parts.first { $0.id == box }!.outline!.region }
+        experiment.setWallThickness(box, wall: 0.010)
+        var r = region()
+        check("wall sets the inside", near(HollowGeometry.size(r.holes[0]).x, 0.100) && near(HollowGeometry.size(r.holes[0]).y, 0.040))
+        check("wall measured", near(HollowGeometry.thinnestWall(r) ?? 0, 0.010))
+        experiment.setOutsideSize(box, width: 0.140, keepWall: true)
+        r = region()
+        check("outside resize keeps the wall", near(HollowGeometry.size(r.outer).x, 0.140) && near(HollowGeometry.size(r.holes[0]).x, 0.120)
+              && near(HollowGeometry.thinnestWall(r) ?? 0, 0.010))
+        experiment.setInsideSize(box, height: 0.020)
+        check("inside height", near(HollowGeometry.size(region().holes[0]).y, 0.020))
+        experiment.error = nil
+        experiment.setWallThickness(box, wall: 0.040)
+        check("too-thick wall refused and nothing changes", experiment.error != nil && near(HollowGeometry.size(region().holes[0]).x, 0.120))
+        experiment.error = nil
+        experiment.undo()
+        check("undo inside resize", near(HollowGeometry.size(region().holes[0]).y, 0.040))
+        let disc = experiment.insertOutline(.disc)!
+        let before = experiment.scene.parts.first { $0.id == disc }!.outline!.region
+        experiment.simplifyOutline(disc, tolerance: 0.0005)
+        let after = experiment.scene.parts.first { $0.id == disc }!.outline!.region
+        check("simplify drops points", after.outer.count >= 3 && after.outer.count < before.outer.count && experiment.error == nil)
+        check("simplify keeps the area", abs(after.area - before.area) / before.area < 0.05)
+        checks.append("  (disc points \(before.outer.count) -> \(after.outer.count))")
+        experiment.undo()
+        check("undo simplify", experiment.scene.parts.first { $0.id == disc }!.outline!.region.outer.count == before.outer.count)
+        // Layers.
+        try? experiment.load(AssemblyScene(), title: "Layer smoke")
+        experiment.error = nil
+        let block = experiment.insert(.block, at: Point(0, 0.1))!
+        func part() -> AssemblyPart { experiment.scene.parts.first { $0.id == block }! }
+        func total(_ s: [LayerSlice]) -> Double { s.reduce(0) { $0 + $1.thickness } }
+        experiment.addLayer(block, after: 0)
+        var slices = LayerStack.slices(part())
+        check("layer added", slices.count == 2 && near(slices[0].thickness, 0.5) && part().bondedLayer != nil)
+        experiment.addLayer(block, after: 1)
+        slices = LayerStack.slices(part())
+        check("third layer added", slices.count == 3 && near(slices[1].thickness, 0.25) && near(total(slices), 1))
+        experiment.error = nil
+        experiment.addLayer(block, after: 2)
+        check("fourth layer refused", LayerStack.slices(part()).count == 3 && experiment.error != nil)
+        experiment.error = nil
+        let second = slices[1].material
+        experiment.moveLayer(block, 1, by: 1)
+        slices = LayerStack.slices(part())
+        check("layer moves with its settings", slices[2].material == second && near(total(slices), 1))
+        experiment.resizeLayer(block, 0, to: 0.3)
+        slices = LayerStack.slices(part())
+        check("layer resized", near(slices[0].thickness, 0.3) && near(total(slices), 1) && slices.allSatisfy { $0.thickness >= LayerStack.minimum - 1e-9 })
+        experiment.resizeLayer(block, 0, to: 0.95)
+        slices = LayerStack.slices(part())
+        check("resize keeps every layer thick enough", slices.allSatisfy { $0.thickness >= LayerStack.minimum - 1e-9 } && near(total(slices), 1))
+        experiment.deleteLayer(block, 1)
+        slices = LayerStack.slices(part())
+        check("layer deleted", slices.count == 2 && near(total(slices), 1))
+        let materials = slices.map(\.material)
+        experiment.convertLayersToOutlines(block)
+        let pieces = experiment.scene.parts
+        check("layers become outline bodies with their materials", pieces.count == 2 && pieces.allSatisfy { $0.shape == .outline && $0.bondedLayer == nil }
+              && pieces[0].material == materials[0] && pieces[1].material == materials[1])
+        check("layer bodies meshed", experiment.simulation.bodyCount == 2)
+        experiment.undo()
+        check("undo conversion", experiment.scene.parts.count == 1 && part().bondedLayer != nil)
+        experiment.error = nil
         return checks
     }
 
