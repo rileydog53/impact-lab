@@ -456,6 +456,10 @@ if CommandLine.arguments.dropFirst().contains("--multibody-gas") {
     try multiBodyGasCheck()
     exit(0)
 }
+if CommandLine.arguments.dropFirst().contains("--consumed-charge") {
+    try consumedChargeCheck()
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().contains("--burn-front") {
     try burnFrontCheck()
     exit(0)
