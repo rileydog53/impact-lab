@@ -140,6 +140,11 @@ func breakupAuditCheck(arguments: [String]) throws {
         print("  " + sizeCurves(s, part: index))
         print(String(format: "RESULT %@ %.2f mm: %@ at %.1f µs, %.0f s", label, mesh, pieceLine(s, part: index, density: density, cutoff: cutoff),
                      1e6 * s.time, Date().timeIntervalSince(clock)))
+        // Full digits, so two builds can be compared bit for bit (a speedup must not move these).
+        let final = s.energies
+        print(String(format: "EXACT %.2f mm: kinetic %.17g, elastic %.17g, fracture %.17g, crack length %.17g, faces %d, steps %.0f",
+                     mesh, final.kinetic, final.elastic, final.fracture, s.fractureReading(index)?.crackLength ?? 0,
+                     s.crackFaces(index).count, (s.time / s.dt).rounded()))
         return pressures
     }
 
