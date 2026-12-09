@@ -330,9 +330,10 @@ struct AssemblyCanvas: View {
         return Canvas { context, size in
             drawGrid(context, size: size, projection: projection)
             if gasView != .off, let frame = experiment.frame { drawGas(frame.gas, context: context, projection: projection) }
+            let labels = LabelPlacer()
             for i in drawOrder {
                 let part = experiment.scene.parts[i]
-                drawBody(i, context: context, projection: projection, preview: preview[part.id])
+                drawBody(i, context: context, projection: projection, preview: preview[part.id], labels: labels)
             }
             if showInitial, let first = experiment.frames.first {
                 for body in first.bodies {
@@ -972,7 +973,7 @@ struct AssemblyCanvas: View {
         }, with: .color(assemblyInk), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
 
-    private func drawBody(_ i: Int, context: GraphicsContext, projection: AssemblyProjection, preview: AssemblyPart?) {
+    private func drawBody(_ i: Int, context: GraphicsContext, projection: AssemblyProjection, preview: AssemblyPart?, labels: LabelPlacer) {
         let part = experiment.scene.parts[i]
         let body = experiment.displayedBody(i)
         let positions = body.position.map { previewPosition($0, relativeTo: part, preview: preview) }
@@ -1062,6 +1063,10 @@ struct AssemblyCanvas: View {
         let topLabel = i.isMultiple(of: 2) && !(selected && experiment.canEdit)
         var labelPosition = projection.screen(Point(center.x, interior ? center.y : topLabel ? top : bottom))
         if !interior { labelPosition.y += topLabel ? -14 : 14 }
+        // Neighbouring bodies (a stack of plates, a bench under a block) used to print their names on top of each
+        // other. Slide this label away from names already drawn this frame (IL-01, 2026-12-09).
+        labelPosition = labels.place(near: labelPosition, width: Double(part.name.count) * 6.6 + 8,
+                                     height: selected ? 28 : 14, preferUp: topLabel)
         let label = Text(part.name).font(.caption.weight(.semibold)).foregroundStyle(color)
         context.draw(label, at: labelPosition)
         if selected {
@@ -1288,5 +1293,28 @@ private struct AssemblyCanvasInput: NSViewRepresentable {
         private func route(_ event: NSEvent) {
             handle?(event, convert(event.locationInWindow, from: nil))
         }
+    }
+}
+
+
+/// Keeps body names from printing on top of each other in one drawn frame. Names are placed in drawing order; a name
+/// that would overlap one already placed is moved up or down in 14-point steps until it fits (or gives up after a few
+/// steps and stays where it started). Purely a drawing aid: it does not touch the scene.
+final class LabelPlacer {
+    private var placed: [CGRect] = []
+
+    func place(near point: CGPoint, width: Double, height: Double, preferUp: Bool) -> CGPoint {
+        let step = 14.0
+        let order: [Double] = preferUp ? [0, -1, 1, -2, 2, -3, 3] : [0, 1, -1, 2, -2, 3, -3]
+        for k in order {
+            let candidate = CGPoint(x: point.x, y: point.y + k * step)
+            let rect = CGRect(x: candidate.x - width / 2, y: candidate.y - height / 2, width: width, height: height)
+            if !placed.contains(where: { $0.intersects(rect) }) {
+                placed.append(rect)
+                return candidate
+            }
+        }
+        placed.append(CGRect(x: point.x - width / 2, y: point.y - height / 2, width: width, height: height))
+        return point
     }
 }

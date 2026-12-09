@@ -13,6 +13,16 @@ enum RealMaterialDefaults {
     static func apply(to part: inout AssemblyPart) {
         let profile = part.support == nil ? body : support
         profile.apply(to: &part, elasticOnly: part.support == .fixed)
+        startCracking(&part, profile: profile)
+    }
+
+    /// New bodies that can crack start with cracking ON (IL-08, Joseph 2026-12-09): a run with cracking silently off
+    /// wasted calculations and gave misleading results. The starting numbers are the Library's sourced estimate, or the
+    /// labelled typed-in start where it has none. Only new bodies: a saved scene's own settings are never touched, and
+    /// the body's "Can crack" box still turns it off.
+    static func startCracking(_ part: inout AssemblyPart, profile: MaterialProfile) {
+        guard part.fracture == nil, part.fractureUnavailableReason == nil else { return }
+        part.fracture = AssemblyPart.startingFracture(for: profile)
     }
 
     static func plasticity(of profile: MaterialProfile) -> ImpactPlasticity? {

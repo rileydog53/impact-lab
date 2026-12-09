@@ -62,6 +62,8 @@ struct AssemblyComparison {
     var gridStep = 0.0
     /// Shape mode: a plain click on a body adds it to the picked set, ready to merge (ShapeMode.swift).
     var shapeMode = false
+    /// The "why the merge is blocked" dialog (ShapeMode.swift) is showing.
+    var showMergeBlocked = false
     /// Points (world, metres) of an outline being drawn on the canvas, or nil when not drawing.
     var outlineDraft: [Point]?
     /// The outline body whose points are being edited on the canvas.

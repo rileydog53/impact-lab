@@ -168,6 +168,24 @@ import simd
         experiment.error = nil
         experiment.mergeSelection()
         check("different materials refused", experiment.scene.parts.count == 3 && (experiment.error ?? "").contains("same material"))
+        // The refusal now opens the blocked-merge dialog and names who blocks and why (IL-01); the rule is unchanged.
+        experiment.error = nil
+        experiment.showMergeBlocked = false
+        experiment.mergeSelection()
+        let blockers = experiment.mergeBlockers(experiment.mergeCandidates)
+        check("blocked merge lists the blocker", blockers.count == 1 && blockers[0].id == arm.id && blockers[0].materialDiffers)
+        check("blocked merge opens the dialog", experiment.showMergeBlocked && experiment.error == nil)
+        experiment.showMergeBlocked = false
+        experiment.makePickedBodiesMatch(upright)
+        check("make same material clears the block", experiment.mergeProblem(experiment.mergeCandidates) == nil)
+        experiment.undo()
+        experiment.excludeFromMerge([arm.id])
+        check("exclude leaves the compatible pick", experiment.selectedParts == [upright.id])
+        experiment.selectParts([upright.id, arm.id], primary: upright.id)
+        // New bodies start with cracking on; the body setting still turns it off (IL-08).
+        let fresh = experiment.insertOutline(.plate)!
+        check("new body cracks by default", experiment.scene.parts.first { $0.id == fresh }?.fracture != nil)
+        experiment.edit("Remove Fresh") { $0.removePart(fresh) }
         // A real gap is refused with its size.
         experiment.updatePart(arm.id) { $0.material = upright.material; $0.center = Point(0.05, 0.03) }
         experiment.error = nil
