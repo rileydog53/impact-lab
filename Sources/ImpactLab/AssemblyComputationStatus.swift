@@ -86,6 +86,16 @@ struct AssemblyComputationStatus: View {
                     Text(why).foregroundStyle(run.state == .failed ? assemblyAmber : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if experiment.solving {
+                    Toggle("Watch the run while it calculates", isOn: Binding(get: { experiment.livePreview },
+                                                                             set: { experiment.livePreview = $0 }))
+                        .toggleStyle(.checkbox)
+                        .hoverHelp("Shows the newest calculated picture about twice a second, so you do not have to cancel to look. It is the same calculation, only displayed: switching it off does not change what is recorded or how fast it runs.")
+                    if experiment.livePreview, experiment.liveFrame != nil {
+                        Text("Live picture from the calculation so far (updates about twice a second; the full replay and the timeline appear when it ends).")
+                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if experiment.solving, let remaining = experiment.remainingWallTime(run) {
                     Text("Time left: \(RunCostEstimate.range(remaining, spread: 1.5)), judged from the last few seconds. It moves as the run goes, and touching or cracking bodies slow it down.\(experiment.simulation.timestep.cause == .material ? "" : " Step size is limited by \(experiment.simulation.timestep.cause.rawValue).")")
                         .foregroundStyle(remaining > RuntimeWarnings.thresholds.long ? assemblyAmber : .secondary)

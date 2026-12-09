@@ -11,7 +11,20 @@ struct AssemblyComparison {
     var label = ""
 }
 
-@MainActor @Observable final class AssemblyExperiment {
+/// The on/off switch and rate bound for the live preview, shared with the calculation thread.
+final class LivePreviewControl: @unchecked Sendable {
+    /// Wall seconds between published snapshots: at most two a second.
+    static let interval = 0.5
+    private let lock = NSLock()
+    private var on = true
+    var enabled: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return on }
+        set { lock.lock(); defer { lock.unlock() }; on = newValue }
+    }
+}
+
+@MainActor @Observable
+final class AssemblyExperiment {
     private struct Edit {
         let scene: AssemblyScene
         let part: UUID?
@@ -28,6 +41,12 @@ struct AssemblyComparison {
     private(set) var computation: AssemblyComputation?
     @ObservationIgnored private var solveTask: Task<(AssemblyRun, AssemblyReplay, SlowMotionRewind, AssemblyComputation), Never>?
     @ObservationIgnored private var solveID: UUID?
+    /// Live preview of the calculation in progress (IL-02, Joseph 2026-12-09). Display only: the worker copies the newest
+    /// recorded frame at most twice a second, the main thread draws it, and nothing here feeds back into the solver.
+    /// Switching it off never changes what is recorded.
+    var livePreview = true { didSet { livePreviewControl.enabled = livePreview } }
+    private(set) var liveFrame: AssemblyReplayFrame?
+    @ObservationIgnored private let livePreviewControl = LivePreviewControl()
     /// A recalculated, slowed-down stretch of the run being played instead of the whole run, or nil.
     private(set) var clip: SlowMotionClip?
     /// True while a stretch is being recalculated for slow motion.
@@ -112,6 +131,8 @@ struct AssemblyComparison {
     /// What the timeline plays: the slowed-down clip when one is shown, otherwise the whole recorded run.
     var playbackFrames: [AssemblyReplayFrame] { clip?.frames ?? frames }
     var frame: AssemblyReplayFrame? {
+        // While a calculation runs, the newest published snapshot stands in for the replay (IL-02).
+        if solving, livePreview, let live = liveFrame { return live }
         guard replay != nil else { return nil }
         let list = playbackFrames
         guard list.indices.contains(frameIndex) else { return nil }
@@ -134,6 +155,9 @@ struct AssemblyComparison {
     /// Largest warming above room (°C) of any triangle in any recorded frame, so the heat colours keep one scale
     /// from the first frame to the last. At least 1 °C so a barely-warmed run is not blown up into noise.
     var runHeatPeak: Double {
+        if solving, livePreview, let live = liveFrame {
+            return live.bodies.reduce(1.0) { max($0, AssemblyField.temperature.values($1).max() ?? 0) }
+        }
         let list = frames
         if let cache = heatPeakCache, cache.frames == list.count { return cache.value }
         var peak = 1.0
@@ -224,6 +248,7 @@ struct AssemblyComparison {
         cancelling = false
         computation = nil
         replay = nil
+        liveFrame = nil
         dropSlowMotion()
         frameIndex = 0
         probeBody = nil
@@ -504,6 +529,9 @@ struct AssemblyComparison {
         solving = true
         cancelling = false
         let (updates, continuation) = AsyncStream.makeStream(of: AssemblyComputation.self, bufferingPolicy: .bufferingNewest(1))
+        let (previews, previewContinuation) = AsyncStream.makeStream(of: AssemblyReplayFrame.self, bufferingPolicy: .bufferingNewest(1))
+        let previewControl = livePreviewControl
+        liveFrame = nil
         let worker = Task.detached(priority: .userInitiated) {
             var solver = existing
             solver.measureWork(parallelFEM: true)
@@ -523,9 +551,18 @@ struct AssemblyComparison {
             }
             continuation.yield(snapshot(.calculating, process: started, cpu: nil))
             var lastCPU: Double?
+            var lastPreview = 0.0, lastPreviewTime = -Double.infinity
             while !Task.isCancelled && solver.step(recording: &next) {
                 checkpoints.capture(solver, next)
                 let now = ProcessInfo.processInfo.systemUptime
+                // Live preview: at most one copy of the newest frame per interval; frames are value types, so this is
+                // a reference copy and costs the solver almost nothing. Off means nothing is published at all.
+                if now - lastPreview >= LivePreviewControl.interval, previewControl.enabled,
+                   let newest = next.frames.last, newest.time > lastPreviewTime {
+                    previewContinuation.yield(newest)
+                    lastPreview = now
+                    lastPreviewTime = newest.time
+                }
                 if now - previous.time >= 0.25 {
                     let process = AssemblyProcessSample()
                     lastCPU = process.utilization(since: previous)
@@ -548,9 +585,16 @@ struct AssemblyComparison {
             let cpu = process.time - previous.time >= 0.10 || lastCPU == nil
                 ? process.utilization(since: previous) : lastCPU
             continuation.finish()
+            previewContinuation.finish()
             return (solver, next, checkpoints, snapshot(state, process: process, cpu: cpu))
         }
         solveTask = worker
+        Task { [weak self] in
+            for await frame in previews {
+                guard let self, solveID == id, solving else { return }
+                liveFrame = frame
+            }
+        }
         Task { [weak self] in
             for await update in updates {
                 guard let self, solveID == id else { return }
@@ -564,6 +608,7 @@ struct AssemblyComparison {
             guard let self, solveID == id else { return }
             solveID = nil
             solveTask = nil
+            liveFrame = nil
             run = solved
             replay = solved.simulation.time == 0 && solved.simulation.failure == nil ? nil : recorded
             rewind = replay == nil ? nil : checkpoints
