@@ -99,16 +99,19 @@ func heatSofteningCheck() throws {
                  100 * a.history.equivalentStrain, dT, roundOff, a.thermal.storedWork / 1e6, a.thermal.heatWork / 1e6, 100 * coarseGap, 100 * fineGap))
 
     // 4. Hot elements are weaker, fast ones stronger, by the formula; past melting the run continues at the floor.
-    func flow(_ T: Double, _ rate: Double) -> (got: Double, want: Double) {
-        let pre = ThermalPoint(temperature: T)
-        var p = pre; p.rate = rate
-        let r = model.update(x: Point(1.01, 0), y: Point(0, 1), from: J2History(), thermal: p, dt: 1e-6)!
+    //    Since 2026-12-09 the rate is the step's own plastic strain rate (solved with the step, not taken from the step
+    //    before), so the rate is set by the step length: a 1% stretch flows about 0.0095, so dt = 0.0095 / rate. "0/s"
+    //    means a 1 s step (rate below the 1/s reference, no rate strengthening). Same tolerance as before.
+    func flow(_ T: Double, _ rate: Double) -> (got: Double, want: Double, rate: Double) {
+        let dt = rate > 0 ? 0.0095 / rate : 1.0
+        let r = model.update(x: Point(1.01, 0), y: Point(0, 1), from: J2History(), thermal: ThermalPoint(temperature: T), dt: dt)!
         let alpha = r.history.equivalentStrain
-        return (r.equivalentStress, law.factor(temperature: T, rate: rate) * table.flowStress(at: alpha))
+        return (r.equivalentStress, law.factor(temperature: T, rate: alpha / dt) * table.flowStress(at: alpha), alpha / dt)
     }
     for (T, rate) in [(294.0, 0.0), (600, 0), (900, 0), (294, 1e4), (600, 1e5), (1300, 0), (1500, 100)] {
         let f = flow(T, rate)
         require(abs(f.got - f.want) / f.want < 1e-9, "Flow stress at \(T) K, \(rate)/s: \(f.got) vs table x factor \(f.want)")
+        require(rate == 0 ? f.rate < 1 : f.rate > 0.4 * rate && f.rate < rate, "Step rate \(f.rate)/s is not near the intended \(rate)/s")
     }
     require(model.update(x: Point(1.05, 0), y: Point(0, 1), from: J2History(), thermal: ThermalPoint(temperature: 3000), dt: 1e-6) != nil,
             "A past-melting element must keep running")

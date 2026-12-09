@@ -987,8 +987,14 @@ struct AssemblyLab: View {
                 }
                 if experiment.scene.heatSofteningOn {
                     let hottest = (frame?.bodies.flatMap(\.temperature).max()) ?? s.peakTemperature
+                    let patch = frame?.hottestPatch(diameter: AssemblySimulation.hotPatchDiameter)
+                        ?? s.hottestPatch(diameter: AssemblySimulation.hotPatchDiameter)
                     GridRow {
                         metric("Hottest spot", hottest.map { String(format: "%.0f °C", $0 - 273.15) } ?? "no metal that bends and heats")
+                            .help("The single hottest triangle. It climbs as the mesh gets finer, because the heat lands in a thinner band. No heat flows away during the run.")
+                        metric(String(format: "Hottest %.0f mm patch", 1000 * AssemblySimulation.hotPatchDiameter),
+                               patch.map { String(format: "%.0f °C", $0 - 273.15) } ?? "–")
+                            .help(String(format: "Temperature averaged over a %.0f mm wide disk around the hottest place. Steadier than the single hottest triangle when the mesh changes. No heat flows away during the run.", 1000 * AssemblySimulation.hotPatchDiameter))
                         metric("Heat softening", HeatSofteningNote.status(scene: experiment.scene, pastMelting: s.anyPastMelting))
                     }
                 }

@@ -467,6 +467,53 @@ public struct AssemblySimulation: Sendable {
         let elements = steps[index].body.mesh.elements
         return zip(elements, density).reduce(0) { $0 + $1.0.area * $1.1 }
     }
+    /// Check-only (heat audit): each element's temperature state of body `index` (empty when it does not track
+    /// temperature) and the heat law of one element. Read-only; the time step never calls them.
+    package func thermalPoints(_ index: Int) -> [ThermalPoint] { steps[index].history?.thermal ?? [] }
+    package func heatLaw(_ index: Int, element: Int) -> HeatSoftening? { steps[index].history?.model(for: element)?.softening }
+    /// Hottest patch: the highest area-averaged temperature (K) over a disk of fixed physical `diameter` (m), centred on
+    /// each element of a body that tracks temperature in turn, counting the elements of that body (same material
+    /// region) whose reference centres lie inside it. Unlike the single hottest element, this does not climb just
+    /// because the mesh got finer. nil when no body tracks temperature. Read-only.
+    /// Disk size the app shows the hottest patch over (m). Chosen from the copper tear mesh trend (ImpactCheck
+    /// --heat-audit trend, research/heat-audit/HEAT_AUDIT.md).
+    public static let hotPatchDiameter = 0.002
+    public func hottestPatch(diameter: Double) -> Double? {
+        var best: Double?
+        for index in steps.indices {
+            guard let history = steps[index].history, !history.thermal.isEmpty else { continue }
+            let field = history.thermal.map(\.temperature)
+            let mesh = steps[index].body.mesh
+            best = [best, Self.patchPeak(mesh: mesh, temperature: field, diameter: diameter,
+                                         region: { history.elementModel?[$0] ?? 0 })].compactMap { $0 }.max()
+        }
+        return best
+    }
+
+    /// Highest disk average of a per-element field (see `hottestPatch`). Elements are binned on a grid of the disk's
+    /// size so each disk looks only at nearby elements.
+    package static func patchPeak(mesh: Mesh, temperature: [Double], diameter: Double, region: (Int) -> Int32) -> Double? {
+        let elements = mesh.elements
+        guard !elements.isEmpty, temperature.count == elements.count, diameter > 0 else { return nil }
+        let centre = elements.map { (mesh.reference[$0.a] + mesh.reference[$0.b] + mesh.reference[$0.c]) / 3 }
+        let radius = diameter / 2, r2 = radius * radius
+        var grid: [SIMD2<Int>: [Int]] = [:]
+        func cell(_ p: Point) -> SIMD2<Int> { SIMD2(Int((p.x / diameter).rounded(.down)), Int((p.y / diameter).rounded(.down))) }
+        for i in elements.indices { grid[cell(centre[i]), default: []].append(i) }
+        var best = -Double.infinity
+        for i in elements.indices {
+            let c = cell(centre[i]), mine = region(i)
+            var heat = 0.0, area = 0.0
+            for dx in -1...1 { for dy in -1...1 {
+                for j in grid[c &+ SIMD2(dx, dy)] ?? [] where region(j) == mine && simd_length_squared(centre[j] - centre[i]) <= r2 {
+                    heat += elements[j].area * temperature[j]; area += elements[j].area
+                }
+            } }
+            if area > 0 { best = max(best, heat / area) }
+        }
+        return best.isFinite ? best : nil
+    }
+
     /// Hottest element (K) over all bodies, nil when heat softening is off or no body can heat.
     public var peakTemperature: Double? {
         steps.compactMap { $0.history?.temperatures.max() }.max()
