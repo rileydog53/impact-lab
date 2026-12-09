@@ -1517,6 +1517,21 @@ struct AssemblyEditor: View {
                         Text("Experimental, off. Needs “Gas moves like real gas”. Lets gas creep into cracks too thin for the gas grid, slowed by the gas’s stickiness, and push them open. Checked against a hand sum on a straight slot only.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
+                        let allBodiesBindings = flowIndices.map { idx in
+                            Binding(
+                                get: { experiment.scene.parts[idx].gasPocket?.flow?.allBodies == true },
+                                set: { on in
+                                    experiment.edit(on ? "Turn On Gas Around Every Body" : "Turn Off Gas Around Every Body") { scene in
+                                        scene.parts[idx].gasPocket?.flow?.allBodies = on ? true : nil
+                                    }
+                                }
+                            )
+                        }
+                        Toggle("Gas reaches every body", sources: allBodiesBindings, isOn: \.self)
+                            .toggleStyle(.checkbox).disabled(!experiment.canEdit || flowIndices.isEmpty).settingInfo("Gas reaches every body")
+                        Text("Experimental, off. Needs “Gas moves like real gas”. Lets the gas flow around, and push on, every other body in the scene, not only the one holding the gas. Checked for its energy books only.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+
                         Toggle("Gas pushing on cracks", sources: crackLoadingBindings, isOn: \.self)
                             .toggleStyle(.checkbox).disabled(!experiment.canEdit || gasIndices.isEmpty || flowOn).settingInfo("Gas pushing on cracks")
                         if flowOn {
