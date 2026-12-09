@@ -225,6 +225,29 @@ public struct AssemblySimulation: Sendable {
     public private(set) var linkReadings: [AssemblyLinkReading] = []
     public private(set) var fragmentContacts: [FragmentContactReading] = []
     package var work: AssemblyWork?
+    /// FNV-1a over every body's positions, velocities and forces, the energies, the active contact list in order, the
+    /// contact loads and the crack counts, for comparing two settings step by step. Never part of a timed run.
+    package var contactStateHash: UInt64 {
+        var hash: UInt64 = 0xcbf29ce484222325
+        func mix(_ value: Double) { hash = (hash ^ value.bitPattern) &* 0x100000001b3 }
+        for step in steps {
+            for list in [step.body.position, step.body.velocity, step.internalForce, step.appliedForce] {
+                for p in list { mix(p.x); mix(p.y) }
+            }
+        }
+        let e = energy
+        for v in [e.kinetic, e.elastic, e.contact, e.contactLoss, e.cohesive, e.fracture, e.plastic] { mix(v) }
+        mix(peakRelativePenetration); mix(peakPenetrationDepth)
+        for pair in activeContacts { mix(Double(pair.x)); mix(Double(pair.y)) }
+        for key in normalLoads.keys.sorted(by: { ($0.x, $0.y) < ($1.x, $1.y) }) { mix(Double(key.x)); mix(Double(key.y)); mix(normalLoads[key]!) }
+        for fracture in fractures { mix(Double(fracture?.reading.insertedEdges ?? 0)); mix(Double(fracture?.reading.pieces ?? 0)) }
+        mix(Double(fragmentContacts.count))
+        for c in fragmentContacts {
+            for v in [c.parts.x, c.parts.y, c.pieces.x, c.pieces.y] { mix(Double(v)) }
+            for v in [c.time, c.lastTime, c.firstExposedTime ?? -1, c.normalImpulse] { mix(v) }
+        }
+        return hash
+    }
     package var gasSubsteps: Int { flows.reduce(0) { $0 + $1.substeps } }
     /// Grid size of each flowing gas pocket, for the speed profile.
     package var gasGridSizes: [SIMD2<Int>] { flows.map { SIMD2($0.grid.nx, $0.grid.ny) } }

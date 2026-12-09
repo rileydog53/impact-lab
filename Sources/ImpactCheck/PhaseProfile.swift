@@ -52,7 +52,7 @@ func runPhaseProfile(_ arguments: [String]) throws {
             if run.work!.splitSteps == before { ordinary.append(ms) } else { splitting.append(ms) }
         }
         steps += 1
-        if tracePath != nil { trace.append(String(run.simulation.gasStateHash, radix: 16)) }
+        if tracePath != nil { trace.append(String(run.simulation.gasStateHash, radix: 16) + ":" + String(run.simulation.contactStateHash, radix: 16)) }
     }
     if record { replay!.finish(run) }
     if let tracePath {

@@ -14,6 +14,7 @@ Updated 2026-12-09 (drift check; covers PRs 186-213). One line per item; PR numb
 - Measured on the M4 (PR 198, [research/perf-profile/PROFILE.md](research/perf-profile/PROFILE.md)): no single phase dominates every scene. Real time is far out of reach (about 0.33 ns per triangle-step allowed at a 2 us step); shorter waits are the goal.
 - Ranked targets (time shares measured; speedup sizes are guesses): (1) fragment self-contact in tearing, 46% of copper tear, maybe 23-35% off; (2) gas grid, one core, 66% of the gas actuator, maybe 33-44% off; (3) element forces on mid-size metal scenes that run on one core, maybe 20-46% off.
 - Done (2026-12-07, [research/perf-profile/GAS_SPEEDUP.md](research/perf-profile/GAS_SPEEDUP.md)): gas actuator 1.42x on an idle Mac (about 1.2x with other apps busy), bit-identical (faster breach check plus threaded sweeps); bend/chain slowdown traced to PR 198 contact counters, removed. Next gas candidate: the rebuild/remap part.
+- Done (2026-12-08, [research/perf-profile/SELF_CONTACT.md](research/perf-profile/SELF_CONTACT.md)): copper tear about 1.25x, bit-identical at every step on nine scenes (wider pair-list margin only where lists rebuild constantly); other scenes unchanged in speed.
 - Open: profile the scene behind the 8.8 ms per step, 4.6 GB snapshot (needs the saved scene file).
 
 ## Done: energetic fills and categories (2026-12-08)
