@@ -114,6 +114,9 @@ struct AssemblyLab: View {
         }
         .sheet(isPresented: $showMeshReport) { meshReport }
         .sheet(isPresented: $sceneGuide) { SceneFormatGuide() }
+        .sheet(isPresented: Binding(get: { experiment.showMergeBlocked }, set: { experiment.showMergeBlocked = $0 })) {
+            MergeBlockedSheet(experiment: experiment)
+        }
         .sheet(isPresented: $addByNumbers) { AddByNumbersSheet(experiment: experiment) }
         // The Build menu (AboutCredits.swift) reaches this window's experiment and the Add by numbers sheet through these.
         .focusedSceneValue(\.assemblyExperiment, experiment)
@@ -1019,7 +1022,7 @@ struct AssemblyLab: View {
                             if let release = experiment.scene.parts[pocket.part].gasPocket?.release {
                                 metric("Cavity fill", release.fillDescription)
                                     .help("Energy per kilogram and density come from the materials sheet when a fill is named. The gas it makes and the share of energy that goes into the gas are typical values, not from the sheet.")
-                                metric("Set off", release.triggerDescription + (pocket.releaseStart.map { String(format: ", started at %.3g ms", $0 * 1e3) } ?? ", never started"))
+                                metric("Set off", release.triggerDescription + ", " + ReactionTiming.outcome(started: pocket.releaseStart, runLength: experiment.scene.duration))
                                     .help("What set the release off and when. Heat and hard-hit thresholds are typical values for the fill, not measured; real initiation depends on more than these two numbers.")
                             }
                         }

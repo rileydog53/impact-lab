@@ -475,8 +475,11 @@ struct AssemblyEditor: View {
                            let original = MaterialProfile.libraryProfile(for: provenance) {
                             Text("Started from \(original.plainName). Numbers you have not changed are still the Library's.")
                                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                            Link("Original source: \(original.provenance.sourceName)", destination: original.provenance.source)
-                                .font(.caption)
+                            DisclosureGroup("Original source") {
+                                Link(original.provenance.sourceName, destination: original.provenance.source)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .font(.caption)
                         }
                         if part.bondedLayer != nil {
                             Text("These are the first layer's numbers. Each bonded layer below has its own.")
@@ -942,7 +945,7 @@ struct AssemblyEditor: View {
                     GridRow {
                         switch release.trigger {
                         case .time:
-                            numeric("Delay (ms)", value: release.triggerValue, range: 0...1000, scale: 1e3) { v in
+                            numeric("Delay (µs)", value: release.triggerValue, range: 0...1000, scale: 1e6) { v in
                                 experiment.updatePart(part.id, action: "Change Trigger Value") { $0.gasPocket?.release?.triggerValue = v }
                             }
                         case .temperature:
@@ -988,6 +991,10 @@ struct AssemblyEditor: View {
                         }.settingInfo("Fill density")
                     }
                 }
+                let timing = ReactionTiming.plan(release, runLength: experiment.scene.duration)
+                Label(timing.text, systemImage: timing.warning ? "exclamationmark.triangle" : "clock")
+                    .font(.caption).foregroundStyle(timing.warning ? assemblyAmber : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(Self.presetNote(release))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text("\(release.fillDescription). Set off \(release.triggerDescription).")
@@ -1215,10 +1222,16 @@ struct AssemblyEditor: View {
         VStack(alignment: .leading, spacing: 4) {
             MaterialNumbers(material: material).font(.caption)
             if let provenance = material.provenance {
-                Text(provenance.condition)
-                if provenance.isCustom { Text("Your version of a Library material. The source describes the original.") }
-                Text(provenance.evidence)
-                Link(provenance.sourceName, destination: provenance.source)
+                // Provenance stays one click away (IL-12, 2026-12-09): the full condition, evidence and link sit in a
+                // collapsed section so routine screens are not crowded with citations.
+                DisclosureGroup("Where these numbers come from") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(provenance.condition)
+                        if provenance.isCustom { Text("Your version of a Library material. The source describes the original.") }
+                        Text(provenance.evidence)
+                        Link(provenance.sourceName, destination: provenance.source)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }.font(.caption).foregroundStyle(.secondary)
     }

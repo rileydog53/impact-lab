@@ -54,7 +54,10 @@ enum WorkshopGeometry: String, CaseIterable {
         } else {
             RealMaterialDefaults.apply(to: &part)
         }
-        if self == .layered { part.bondedLayer = .realDefault() }
+        if self == .layered {
+            part.bondedLayer = .realDefault()
+            if part.fracture != nil { part.alignLayerFracture(fillMissing: true) }
+        }
         return part
     }
 }

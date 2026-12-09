@@ -12,6 +12,10 @@ struct AssemblyRunSummary: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 6) {
+                let failure = failureLine
+                Label(failure.text, systemImage: failure.warning ? "exclamationmark.triangle" : "checkmark.circle")
+                    .font(.caption.weight(.semibold)).foregroundStyle(failure.warning ? assemblyAmber : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 ForEach(Array(experiment.scene.parts.enumerated()), id: \.element.id) { index, part in
                     bodyRow(index, part)
                 }
@@ -28,6 +32,22 @@ struct AssemblyRunSummary: View {
         }
         .padding(8)
         .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// Which ways a body can fail are switched on (IL-08): cracking per body, metal tearing for the scene. A warning
+    /// when bodies could crack but none is set to, since that run can only bend and never break.
+    private var failureLine: (text: String, warning: Bool) {
+        let scene = experiment.scene
+        let free = scene.parts.filter { $0.fractureUnavailableReason == nil }
+        let cracking = free.filter { $0.fracture != nil }.count
+        let tearing = scene.ductileTearingOn
+        var pieces: [String] = []
+        if !free.isEmpty { pieces.append("cracking on for \(cracking) of \(free.count) bodies that can crack") }
+        pieces.append(tearing ? "metal tearing on" : "metal tearing off")
+        let nothing = cracking == 0 && !tearing && !free.isEmpty
+        let text = "Ways to fail: " + pieces.joined(separator: " · ") + "."
+            + (nothing ? " Nothing can break in this run: bodies can only bend. Turn on \"Can crack\" in a body's settings if you expect breakage." : "")
+        return (text, nothing)
     }
 
     private var runLine: String {
