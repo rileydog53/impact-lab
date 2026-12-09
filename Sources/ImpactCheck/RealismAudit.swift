@@ -1,7 +1,7 @@
 import Foundation
 import ImpactPhysics
 
-/// `--realism-audit [only=1,2,4,5] [quick]`: realism audit checks 1 to 5 (research/realism-audit/AUDIT_PLAN.md, the
+/// `--realism-audit [only=1,2,4,5,6,7,8,10] [quick]`: realism audit checks 1 to 5 (research/realism-audit/AUDIT_PLAN.md, the
 /// ranked table of 2026-12-09). AUDIT-ONLY: a check that misses its tolerance is a RESULT, printed as FAIL with what
 /// kind of failure it is, and the command still exits 0. Only a crash of the tool itself exits non-zero. Tolerances
 /// are the table's proposed game-quality bands, fixed before the first run; do not loosen them here.
@@ -287,6 +287,10 @@ func realismAudit(arguments: [String]) throws {
                  String(format: "work %.4g J/m vs energy rise %.4g J/m (both from the mean pocket pressure)", gasWork, gasEnergyChange),
                  error: gasGap, tolerance: "info (3%)", pass: gasGap <= 0.03, kind: "quiet, work applied twice or lost")
         }
+    }
+
+    realismAuditUpper(wanted: wanted, quick: quick) { id, what, run, values, error, tolerance, pass, kind in
+        line(id, what, run, values, error: error, tolerance: tolerance, pass: pass, kind: kind)
     }
 
     print(String(format: "Realism audit summary: %d pass, %d fail, %d stopped. Audit-only: failures are results, not CI errors.", tally.pass, tally.fail, tally.stop))

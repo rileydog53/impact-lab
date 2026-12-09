@@ -7,7 +7,7 @@ on:
   pull_request:
     paths:
       - 'Sources/ImpactPhysics/**'
-      - 'Sources/ImpactCheck/RealismAudit.swift'
+      - 'Sources/ImpactCheck/RealismAudit*.swift'
       - 'research/realism-audit/**'
       - '.github/workflows/realism-audit.yml'
   schedule:
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   audit:
-    name: realism audit checks 1-5 (report only)
+    name: realism audit checks 1-10 (report only)
     runs-on: ubuntu-24.04
     container: swift:6.2.4-noble   # same pinned compiler as CI
     timeout-minutes: 75
@@ -40,7 +40,7 @@ jobs:
         run: |
           set +e   # a failed or crashed check is a result here, not a reason to stop the loop
           mkdir -p audit-out
-          for n in 1 2 4 5; do
+          for n in 1 2 4 5 6 7 8 9 10; do
             start=$SECONDS
             .build/release/ImpactCheck --realism-audit only=$n > audit-out/check-$n.log 2>&1
             status=$?
