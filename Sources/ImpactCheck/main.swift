@@ -577,6 +577,12 @@ if CommandLine.arguments.dropFirst().contains("--playback-blend") {
     exit(EXIT_SUCCESS)
 }
 
+if CommandLine.arguments.dropFirst().contains("--realism-audit") {
+    // Audit-only: missed tolerances are printed as results and the command still exits 0.
+    try realismAudit(arguments: Array(CommandLine.arguments.dropFirst()))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--heat-audit") {
     try heatAudit(arguments: Array(CommandLine.arguments.dropFirst()))
     print("Heat audit checks passed.")

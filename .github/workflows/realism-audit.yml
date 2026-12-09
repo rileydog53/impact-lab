@@ -1,0 +1,69 @@
+# Realism audit (research/realism-audit/AUDIT_PLAN.md): REPORT ONLY. Missed tolerances are results, printed in the job
+# summary; they never fail this workflow, and this workflow is not part of the "build and checks" status that merges wait
+# for. Only a build failure or the tool crashing shows red. Joseph decides later whether any audit check becomes blocking.
+name: realism audit (report only)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Sources/ImpactPhysics/**'
+      - 'Sources/ImpactCheck/RealismAudit.swift'
+      - 'research/realism-audit/**'
+      - '.github/workflows/realism-audit.yml'
+  schedule:
+    - cron: '47 9 * * 1'   # weekly on main, Monday
+permissions:
+  contents: read
+concurrency:
+  group: realism-audit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    name: realism audit checks 1-5 (report only)
+    runs-on: ubuntu-24.04
+    container: swift:6.2.4-noble   # same pinned compiler as CI
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
+          restore-keys: spm-linux-6.2.4-
+      - name: Build ImpactCheck (release)
+        shell: bash
+        run: |
+          set -o pipefail
+          swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v '^\[' | tail -80
+      - name: Run checks (each separately, so one crash does not hide the others)
+        shell: bash
+        run: |
+          set +e   # a failed or crashed check is a result here, not a reason to stop the loop
+          mkdir -p audit-out
+          for n in 1 2 4 5; do
+            start=$SECONDS
+            .build/release/ImpactCheck --realism-audit only=$n > audit-out/check-$n.log 2>&1
+            status=$?
+            echo "check $n: exit $status, $(( SECONDS - start )) s" | tee -a audit-out/exits.txt
+            [ $status -ne 0 ] && echo "AUDIT $n | tool | - | crashed or stopped with exit $status | - | - | STOP (crash)" >> audit-out/check-$n.log
+            cat audit-out/check-$n.log
+          done
+          # Check 3 lives in the heat thread's test (ImpactCheck --heat-audit); run it when the flag exists on this branch.
+          if grep -q -- '--heat-audit' Sources/ImpactCheck/main.swift; then
+            .build/release/ImpactCheck --heat-audit > audit-out/check-3.log 2>&1; echo "check 3 (--heat-audit): exit $?" | tee -a audit-out/exits.txt
+            cat audit-out/check-3.log
+          else
+            echo "check 3: --heat-audit is not on this branch yet" | tee -a audit-out/exits.txt
+          fi
+          {
+            echo "## Realism audit (report only)"; echo
+            echo "Numerical results on this solver; PASS is not proof of real-world behaviour. FAIL = missed the proposed tolerance (a result). STOP = the run stopped."; echo
+            echo '```'; cat audit-out/exits.txt; echo; grep -h '^AUDIT\|summary' audit-out/check-*.log || true; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: realism-audit-logs
+          path: audit-out/
+          if-no-files-found: ignore
