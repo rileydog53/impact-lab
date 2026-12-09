@@ -791,8 +791,23 @@ struct AssemblyLab: View {
             }
             if let reason = experiment.simulation.initialIssue ?? experiment.simulation.failure {
                 Label(reason, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(assemblyAmber)
+                if let report = experiment.simulation.stopReport {
+                    DisclosureGroup("Stop details") {
+                        Text(report).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }.font(.caption)
+                    .hoverHelp("What the solver measured at the step that stopped the run: which bodies, how deep they overlapped, the most squashed triangle, what set the time step, and where the energy was. Measurements, not a diagnosis.")
+                }
             } else if let note = experiment.initialMotionNote {
                 Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(assemblyAmber)
+            }
+            if experiment.simulation.failure == nil, let squeeze = experiment.simulation.squeezeWarning {
+                Label(squeeze, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(assemblyAmber)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if experiment.simulation.time == 0, let thin = experiment.simulation.thinLayerWarning {
+                Label(thin, systemImage: "info.circle").font(.caption).foregroundStyle(assemblyAmber)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .hoverHelp("Measured on the actual mesh: the line straight across each thin body's thinnest part, and how many rows of triangles it crosses. Never blocks a run.")
             }
             if let frame = experiment.frame {
                 playbackIndicator(frame)
