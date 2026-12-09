@@ -182,13 +182,17 @@ private func editDistance(_ a: String, _ b: String) -> Int {
 /// The materials table of docs/SCENE_AI_MATERIALS.md, from the live library (`--list-materials --markdown`). `--ai-showcases`
 /// fails when the committed file differs, so the table an AI reads cannot go stale.
 func materialsMarkdown() -> String {
-    var lines = ["| Material id | Name | E (GPa) | Density (kg/m3) | Poisson | Crack start strength (Pa) | Crack start energy (J/m2) |",
-                 "|---|---|---|---|---|---|---|"]
+    var lines = ["| Material id | Name | E (GPa) | Density (kg/m3) | Poisson | Crack start strength (Pa) | Crack start energy (J/m2) | What the app does with it | Heating and rate data |",
+                 "|---|---|---|---|---|---|---|---|---|"]
     for profile in MaterialProfile.library {
         let m = profile.material
         let crack = AssemblyPart.startingFracture(for: profile)
         let strength = crack.strength.map { String(format: "%.4g", $0) } ?? "none"
-        lines.append(String(format: "| `%@` | %@ | %.3g | %.0f | %.2f | %@ | %.4g |", profile.id, profile.name, m.young / 1e9, m.density, m.poisson, strength, crack.energy))
+        let behaviour: String
+        if profile.springsBackOnly { behaviour = "springs back, cracks; never bends for good" }
+        else { behaviour = String(format: "bends for good; flow stress %.0f MPa at start, %.0f MPa at %.0f%% strain", (profile.hardening.points.first?.stress ?? 0) / 1e6, (profile.hardening.points.last?.stress ?? 0) / 1e6, (profile.hardening.points.last?.strain ?? 0) * 100) }
+        let heat = profile.heat == nil ? "none" : "yes, when heatSoftening is true (warms, softens, strengthens at speed)"
+        lines.append(String(format: "| `%@` | %@ | %.3g | %.0f | %.2f | %@ | %.4g | %@ | %@ |", profile.id, profile.name, m.young / 1e9, m.density, m.poisson, strength, crack.energy, behaviour, heat))
     }
     return lines.joined(separator: "\n") + "\n"
 }

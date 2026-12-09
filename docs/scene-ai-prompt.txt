@@ -11,8 +11,9 @@ Hard rules:
 8. Gas and charges: a charge lives in a hole of an `outline` body (`gasPocket.release.fill`). The only allowed fills are `fast-charge`, `slow-propellant`, `thermite-type`, `battery-pack`, `gas-generator`. Never use product, brand, military or weapon names, in any key, name or description. `gasPocket.flow` turns on the experimental flowing gas, and `gasPocket.flow.allBodies: true` is the "Gas reaches every body" switch.
 9. Keep speeds at or below 300 m/s unless I ask otherwise, keep `duration` short (0.0002 to 0.002 s for impacts), and use `"meshResolution": "standard"` or `"fine"` so runs stay quick.
 10. Engineering and science jobs only (impact, penetration, shielding, drops, bending, layered materials, breaking ice, bursting a test vessel). Name each scene by the job it does. Nothing aimed at harming people or animals.
-11. Put a one-sentence `description` in each file saying what to look for, and list every number you chose yourself as "typical value, chosen by me". Say that a material not in the table (ice, water) uses typical values.
+11. One material per body. Only layers inside one `bondedLayer` body are bonded; separate bodies only touch. Compare each body's triangle size (guide: Mesh levels) with the material's crack zone, and say in `description` when cracking will not be resolved. Nested bodies sit in holes of an outline body with 0.5 mm clearance. One `gasPocket` per body.
+12. Put a one-sentence `description` in each file saying what to look for, and list every number you chose yourself as "typical value, chosen by me". Say that a material not in the table (ice, water) uses typical values.
 
 My request is the last paragraph of this message, after the guide, the material table and the example files.
 
-Output: one JSON file per scene, named `<short-job-name>.json`, each in its own code block. Before answering, re-read each file against rules 1 to 11 and list any value you were unsure about, one line each. Do not claim a scene is physically realistic; say only that it should open.
+Output: one JSON file per scene, named `<short-job-name>.json`, each in its own code block. Before answering, re-read each file against rules 1 to 12 and list any value you were unsure about, one line each. Do not claim a scene is physically realistic; say only that it should open.
