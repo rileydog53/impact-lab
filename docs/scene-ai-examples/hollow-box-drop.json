@@ -1,0 +1,15 @@
+{
+  "description": "A hollow aluminium box (shape enclosure, 6 mm walls) dropped at 5 m/s onto a rigid steel bench. A packaging-test style job: do the walls buckle or crack where the corners land? The box starts 1 mm above the bench. Cracking is switched on with the Library's starting numbers for 6061-T6 (docs/SCENE_AI_MATERIALS.md). Typical values chosen by the author: box size, wall, drop speed. Opens in the app; not run through the solver.",
+  "duration": 0.001,
+  "meshResolution": "fine",
+  "gravity": true,
+  "parts": [
+    { "name": "Bench", "size": [0.20, 0.02], "center": [0, -0.01], "support": "fixed",
+      "material": { "profile": "steel-4340-hardened", "elasticOnly": true } },
+    { "name": "Hollow box", "shape": "enclosure", "size": [0.08, 0.06], "wall": 0.006, "center": [0, 0.031],
+      "velocity": [0, -5],
+      "material": "aluminum-6061-t6",
+      "fracture": { "strength": 3.1e8, "energy": 10880 } }
+  ],
+  "monitor": "Hollow box"
+}

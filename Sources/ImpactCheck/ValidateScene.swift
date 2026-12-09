@@ -46,6 +46,11 @@ private func validateOneScene(_ path: String) -> [String: Any] {
     do { data = try Data(contentsOf: URL(fileURLWithPath: path)) }
     catch { report["errors"] = ["The file could not be read: \(error.localizedDescription)"]; return report }
 
+    // The reader checks every key except those inside a gas pocket (they are decoded later and a misspelling is silently
+    // dropped), so check those here: a typo such as "fillFraction" must not quietly turn into a default.
+    let pocketProblems = gasPocketKeyProblems(data)
+    if !pocketProblems.isEmpty { report["errors"] = pocketProblems; return report }
+
     let scene: AssemblyScene
     do { scene = try AssemblyScene.document(data) }
     catch let error as SceneDocumentError { report["errors"] = error.issues; return report }
@@ -58,9 +63,13 @@ private func validateOneScene(_ path: String) -> [String: Any] {
     if let issue = run.simulation.initialIssue { report["errors"] = [issue]; return report }
 
     var notes: [String] = scene.sceneAdvisories
+    for part in scene.parts where part.fracture == nil && part.fractureUnavailableReason == nil {
+        notes.append("\(part.name): cracking is OFF because the file has no \"fracture\" setting for it (the app switches cracking on for new bodies; a file must say so). Add \"fracture\": { \"strength\": Pa, \"energy\": J/m2 } if this body should crack; see docs/SCENE_AI_MATERIALS.md for starting numbers.")
+    }
     for part in scene.parts {
         for note in scene.advisories(for: part) { notes.append("\(part.name): \(note)") }
     }
+    notes += legacyFillNotes(data)
     var bodies: [[String: Any]] = []
     var fastest = 0.0
     for part in scene.parts {
@@ -85,6 +94,45 @@ private func validateOneScene(_ path: String) -> [String: Any] {
     return report
 }
 
+/// Allowed keys inside a body's `gasPocket`, its `release` and its `flow` (the CodingKeys of GasPocket, GasPocket.Release, GasFlow).
+let gasPocketKeys: Set<String> = ["enabled", "hole", "pressure", "temperature", "gamma", "outsidePressure", "release", "ventTime", "ventModel",
+                                  "dischargeCoefficient", "molarMass", "crackLoading", "flow"]
+let gasReleaseKeys: Set<String> = ["trigger", "triggerValue", "fill", "fillFraction", "energyPerKilogram", "fillDensity", "gasPerKilogram", "gasShare", "duration"]
+let gasFlowKeys: Set<String> = ["cellSize", "maxCells", "margin", "crackChannels", "crackViscosity", "allBodies"]
+
+func gasPocketKeyProblems(_ data: Data) -> [String] {
+    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let parts = root["parts"] as? [Any] else { return [] }
+    var problems: [String] = []
+    func check(_ object: Any?, _ path: String, _ allowed: Set<String>) {
+        guard let object = object as? [String: Any] else { return }
+        for key in object.keys.sorted() where !allowed.contains(key) {
+            let near = allowed.min { editDistance($0, key) < editDistance($1, key) }
+            let hint = near.map { "; did you mean \"\($0)\"? Allowed: " } ?? "; allowed: "
+            problems.append("\(path).\(key): unknown gas pocket setting\(hint)\(allowed.sorted().joined(separator: ", "))")
+        }
+    }
+    for (index, raw) in parts.enumerated() {
+        guard let part = raw as? [String: Any], let pocket = part["gasPocket"] as? [String: Any] else { continue }
+        let path = "parts[\(index)] \"\(part["name"] as? String ?? "")\".gasPocket"
+        check(pocket, path, gasPocketKeys)
+        check(pocket["release"], path + ".release", gasReleaseKeys)
+        check(pocket["flow"], path + ".flow", gasFlowKeys)
+    }
+    return problems
+}
+
+/// A note (not an error) for a fill id that is not one of the five neutral categories: older saved scenes still open.
+func legacyFillNotes(_ data: Data) -> [String] {
+    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let parts = root["parts"] as? [Any] else { return [] }
+    var notes: [String] = []
+    for raw in parts {
+        guard let part = raw as? [String: Any], let release = (part["gasPocket"] as? [String: Any])?["release"] as? [String: Any],
+              let fill = release["fill"] as? String, !PocketFill.categoryIDs.contains(fill) else { continue }
+        notes.append("\(part["name"] as? String ?? "?"): the charge fill \"\(fill)\" is an older materials-sheet id. It still opens, but write one of the five neutral categories in new scenes: \(PocketFill.categoryIDs.joined(separator: ", ")).")
+    }
+    return notes
+}
+
 private func printSceneReport(_ report: [String: Any]) {
     let file = report["file"] as? String ?? "?"
     if report["ok"] as? Bool == true {
@@ -101,11 +149,46 @@ private func printSceneReport(_ report: [String: Any]) {
 }
 
 /// `ImpactCheck --list-materials`: every material name a scene file may use, with its basic numbers.
-func listMaterialsCommand() -> Never {
+func listMaterialsCommand(markdown: Bool = false) -> Never {
+    if markdown { print(materialsMarkdown(), terminator: ""); exit(0) }
     print("Use the id in a scene file: \"material\": \"<id>\". Values are Young's modulus (GPa) and density (kg/m3).")
+    print("Crack start = what the app gives a new body of this material when cracking is on. To get the same in a file, write")
+    print("\"fracture\": { \"strength\": <Pa>, \"energy\": <J/m2> } on the body (library materials need this real-unit form; a file with no fracture key does not crack).")
     for profile in MaterialProfile.library {
         let m = profile.material
-        print(String(format: "%@  |  %@  |  E %.3g GPa  |  %.0f kg/m3  |  nu %.2f", profile.id, profile.name, m.young / 1e9, m.density, m.poisson))
+        let crack = AssemblyPart.startingFracture(for: profile)
+        let crackText = crack.strength.map { String(format: "crack start strength %.4g Pa, energy %.4g J/m2", $0, crack.energy) } ?? "crack start: none"
+        print(String(format: "%@  |  %@  |  E %.3g GPa  |  %.0f kg/m3  |  nu %.2f  |  ", profile.id, profile.name, m.young / 1e9, m.density, m.poisson) + crackText)
     }
     exit(0)
+}
+
+/// Edit distance, for "did you mean" hints.
+private func editDistance(_ a: String, _ b: String) -> Int {
+    let a = Array(a), b = Array(b)
+    var row = Array(0...b.count)
+    for i in 0..<a.count {
+        var previous = row[0]
+        row[0] = i + 1
+        for j in 0..<b.count {
+            let current = row[j + 1]
+            row[j + 1] = min(row[j + 1] + 1, row[j] + 1, previous + (a[i] == b[j] ? 0 : 1))
+            previous = current
+        }
+    }
+    return row[b.count]
+}
+
+/// The materials table of docs/SCENE_AI_MATERIALS.md, from the live library (`--list-materials --markdown`). `--ai-showcases`
+/// fails when the committed file differs, so the table an AI reads cannot go stale.
+func materialsMarkdown() -> String {
+    var lines = ["| Material id | Name | E (GPa) | Density (kg/m3) | Poisson | Crack start strength (Pa) | Crack start energy (J/m2) |",
+                 "|---|---|---|---|---|---|---|"]
+    for profile in MaterialProfile.library {
+        let m = profile.material
+        let crack = AssemblyPart.startingFracture(for: profile)
+        let strength = crack.strength.map { String(format: "%.4g", $0) } ?? "none"
+        lines.append(String(format: "| `%@` | %@ | %.3g | %.0f | %.2f | %@ | %.4g |", profile.id, profile.name, m.young / 1e9, m.density, m.poisson, strength, crack.energy))
+    }
+    return lines.joined(separator: "\n") + "\n"
 }

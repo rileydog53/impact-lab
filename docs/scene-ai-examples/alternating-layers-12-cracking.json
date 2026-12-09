@@ -1,0 +1,219 @@
+{
+  "description": "12 alternating thin layers hit at 60.0 m/s (generated, cracking on). Typical values chosen by the author: speed, layer size, gap. Opens in the app; not run through the solver",
+  "duration": 0.0003,
+  "parts": [
+    {
+      "name": "Layer 01",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.0,
+        0
+      ],
+      "material": "aluminum-6061-t6",
+      "fracture": {
+        "strength": 310000000.0,
+        "energy": 10880
+      }
+    },
+    {
+      "name": "Layer 02",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.0035,
+        0
+      ],
+      "material": "copper-c11000-annealed",
+      "fracture": {
+        "strength": 225000000.0,
+        "energy": 1000
+      }
+    },
+    {
+      "name": "Layer 03",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.007,
+        0
+      ],
+      "material": "aluminum-6061-t6",
+      "fracture": {
+        "strength": 310000000.0,
+        "energy": 10880
+      }
+    },
+    {
+      "name": "Layer 04",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.0105,
+        0
+      ],
+      "material": "copper-c11000-annealed",
+      "fracture": {
+        "strength": 225000000.0,
+        "energy": 1000
+      }
+    },
+    {
+      "name": "Layer 05",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.014,
+        0
+      ],
+      "material": "aluminum-6061-t6",
+      "fracture": {
+        "strength": 310000000.0,
+        "energy": 10880
+      }
+    },
+    {
+      "name": "Layer 06",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.0175,
+        0
+      ],
+      "material": "copper-c11000-annealed",
+      "fracture": {
+        "strength": 225000000.0,
+        "energy": 1000
+      }
+    },
+    {
+      "name": "Layer 07",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.021,
+        0
+      ],
+      "material": "aluminum-6061-t6",
+      "fracture": {
+        "strength": 310000000.0,
+        "energy": 10880
+      }
+    },
+    {
+      "name": "Layer 08",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.0245,
+        0
+      ],
+      "material": "copper-c11000-annealed",
+      "fracture": {
+        "strength": 225000000.0,
+        "energy": 1000
+      }
+    },
+    {
+      "name": "Layer 09",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.028,
+        0
+      ],
+      "material": "aluminum-6061-t6",
+      "fracture": {
+        "strength": 310000000.0,
+        "energy": 10880
+      }
+    },
+    {
+      "name": "Layer 10",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.0315,
+        0
+      ],
+      "material": "copper-c11000-annealed",
+      "fracture": {
+        "strength": 225000000.0,
+        "energy": 1000
+      }
+    },
+    {
+      "name": "Layer 11",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.035,
+        0
+      ],
+      "material": "aluminum-6061-t6",
+      "fracture": {
+        "strength": 310000000.0,
+        "energy": 10880
+      }
+    },
+    {
+      "name": "Layer 12",
+      "size": [
+        0.003,
+        0.08
+      ],
+      "center": [
+        0.0385,
+        0
+      ],
+      "material": "copper-c11000-annealed",
+      "fracture": {
+        "strength": 225000000.0,
+        "energy": 1000
+      }
+    },
+    {
+      "name": "Striker",
+      "shape": "round",
+      "size": [
+        0.02,
+        0.02
+      ],
+      "center": [
+        -0.012,
+        0
+      ],
+      "velocity": [
+        60.0,
+        0
+      ],
+      "material": {
+        "profile": "structural-steel-a36",
+        "elasticOnly": true
+      }
+    }
+  ],
+  "monitor": "Layer 01"
+}

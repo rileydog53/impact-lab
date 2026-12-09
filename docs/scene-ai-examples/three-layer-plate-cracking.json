@@ -1,0 +1,26 @@
+{
+  "description": "One block made of three glued layers (acrylic, then aluminium 6061, then 4340 steel, left to right) hit on the acrylic face by a steel ball at 60 m/s. A layered-panel job: where does the first crack start and does a layer peel off? Each layer carries its own cracking numbers (Library starting values, docs/SCENE_AI_MATERIALS.md) and the glue between layers is half as strong as the weaker neighbour (the app's starting bond; a typical value, not a measured adhesive). The ball starts 1 mm from the face. Honest limit: the validator notes that on this mesh the triangles (about 1.8 mm) are much larger than the acrylic crack zone (about 0.2 mm), so cracks may start late, stop early or not appear, and the run will not say so; the layer interfaces and the bond settings are what this file demonstrates. Opens in the app; not run through the solver.",
+  "duration": 0.0004,
+  "meshResolution": "x5",
+  "parts": [
+    { "name": "Layered panel", "size": [0.03, 0.04], "center": [0, 0],
+      "material": "acrylic-pmma",
+      "fracture": { "strength": 7.2e7, "energy": 326.4 },
+      "bondedLayer": {
+        "interfaceFraction": 0.35,
+        "material": "aluminum-6061-t6",
+        "fracture": { "strength": 3.1e8, "energy": 10880 },
+        "bond": { "strength": 3.6e7, "energy": 163.2 },
+        "third": {
+          "interfaceFraction": 0.7,
+          "material": "steel-4340-hardened",
+          "fracture": { "strength": 9.5e8, "energy": 28590 },
+          "bond": { "strength": 1.55e8, "energy": 5440 }
+        }
+      },
+      "support": "clampRight" },
+    { "name": "Ball", "shape": "round", "size": [0.01, 0.01], "center": [-0.0205, 0], "velocity": [60, 0],
+      "material": { "profile": "structural-steel-a36", "elasticOnly": true } }
+  ],
+  "monitor": "Layered panel"
+}
