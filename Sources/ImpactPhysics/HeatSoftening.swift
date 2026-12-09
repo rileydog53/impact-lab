@@ -40,6 +40,10 @@ package struct HeatSoftening: Equatable, Sendable {
         return copy
     }
 
+    /// Check-only A/B switch: true uses the previous step's plastic strain rate for rate hardening (the rule before
+    /// 2026-12-09), false (the app) solves for this step's own rate. See J2Model.update.
+    package nonisolated(unsafe) static var laggedRate = false
+
     package static let defaultReferenceRate = 1.0
     package static let defaultFloor = 0.03
 
@@ -60,6 +64,9 @@ package struct ThermalPoint: Equatable, Sendable {
     package var temperature: Double
     /// Equivalent plastic strain rate of the previous step, 1/s (the rate used is lagged by one step).
     package var rate = 0.0
+    /// Plastic strain rate (1/s) of the last step that flowed, kept through elastic steps: the rate hardening an
+    /// element must exceed to flow again (see J2Model.update). 0 until it first flows.
+    package var plasticRate = 0.0
     /// Strength multiplier used in the last step.
     package var factor = 1.0
     /// Equivalent stress at the end of the previous step (Pa), used for the work of the next step.
@@ -106,5 +113,18 @@ extension HeatSoftening {
     package static func isNotYetEnabled(_ material: Material) -> Bool {
         guard let fit = MaterialProfile.libraryProfile(for: material.provenance)?.heat?.softening else { return true }
         return !fit.isEnabled
+    }
+}
+
+extension HeatSoftening {
+    /// Check-only: a law with every constant given (one-element tests in ImpactCheck --heat-audit).
+    package static func check(referenceTemperature: Double, meltingTemperature: Double, exponent: Double, rateConstant: Double,
+                              referenceRate: Double, libraryMelting: Double, density: Double, specificHeat: Double,
+                              strengthFloor: Double, heatShare: Double) -> HeatSoftening {
+        var law = HeatSoftening(referenceTemperature: referenceTemperature, meltingTemperature: meltingTemperature, exponent: exponent,
+                                rateConstant: rateConstant, referenceRate: referenceRate, libraryMelting: libraryMelting,
+                                density: density, specificHeat: specificHeat, strengthFloor: strengthFloor)
+        law.heatShare = heatShare
+        return law
     }
 }

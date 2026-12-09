@@ -352,3 +352,14 @@ struct InteriorCrackWatch: Sendable {
         }
     }
 }
+
+extension AssemblyReplayFrame {
+    /// Hottest patch (K) of this frame: the highest temperature averaged over a disk of `diameter` (m), per body (see
+    /// `AssemblySimulation.hottestPatch`). Display only. A layered body is averaged as one region here.
+    public func hottestPatch(diameter: Double) -> Double? {
+        bodies.compactMap { item in
+            item.temperature.isEmpty ? nil
+                : AssemblySimulation.patchPeak(mesh: item.body.mesh, temperature: item.temperature, diameter: diameter, region: { _ in 0 })
+        }.max()
+    }
+}
