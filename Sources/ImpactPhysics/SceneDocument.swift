@@ -113,7 +113,7 @@ enum SceneDocument {
 
     /// Settings people often expect but the solver cannot represent.
     static let unsupported: [String: String] = {
-        let constraint = "use support: \"fixed\" (a rigid, immovable bench or fixture) or \"clampLeft\", \"clampRight\", \"clampBottom\", \"clampTop\" (one edge held), or grip { edge, velocity, ramp } (one edge moved at a set speed); pinned points and partial constraints are not supported"
+        let constraint = "use support: \"fixed\" (a rigid, immovable bench or fixture) or \"clampLeft\", \"clampRight\", \"clampBottom\", \"clampTop\" (one edge held; hold more edges with extraClamps, a list of clamp names), or grip { edge, velocity, ramp } (one edge moved at a set speed); pinned points and partial constraints are not supported"
         var map: [String: String] = [:]
         for key in ["fixed", "anchored", "pinned", "clamped", "constraint", "constraints", "boundaryCondition", "boundaryConditions", "static"] {
             map[key] = constraint
@@ -340,7 +340,7 @@ enum SceneDocument {
             guard let part = object(raw, path) else { return [:] }
             if let name = part["name"] as? String { path += " \"\(name)\"" }
             keys(part, path, allowed: ["id", "name", "shape", "center", "size", "wall", "angle", "velocity", "material",
-                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "grip", "outline", "gasPocket", "description", "friction"])
+                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "extraClamps", "grip", "outline", "gasPocket", "description", "friction"])
             var out: Object = ["id": id]
             // Passed through as written; its fields are checked when the part is decoded and validated.
             if let pocket = object(part["gasPocket"], path + ".gasPocket") { out["gasPocket"] = pocket }
@@ -402,6 +402,17 @@ enum SceneDocument {
                     "bench": "Fixed support", "ground": "Fixed support", "clampleft": "Clamp left edge", "clampleftedge": "Clamp left edge",
                     "clampright": "Clamp right edge", "clamprightedge": "Clamp right edge", "clampbottom": "Clamp bottom edge",
                     "clampbottomedge": "Clamp bottom edge", "clamptop": "Clamp top edge", "clamptopedge": "Clamp top edge"])
+            }
+            if let extras = array(part["extraClamps"], path + ".extraClamps") {
+                let names = ["clampleft": "Clamp left edge", "clampleftedge": "Clamp left edge",
+                             "clampright": "Clamp right edge", "clamprightedge": "Clamp right edge",
+                             "clampbottom": "Clamp bottom edge", "clampbottomedge": "Clamp bottom edge",
+                             "clamptop": "Clamp top edge", "clamptopedge": "Clamp top edge"]
+                var chosen: [String] = []
+                for (index, value) in extras.enumerated() {
+                    if let edge = choice(value, path + ".extraClamps[\(index)]", names) { chosen.append(edge) }
+                }
+                out["extraClamps"] = chosen
             }
             if let grip = object(part["grip"], path + ".grip") {
                 let gripPath = path + ".grip"

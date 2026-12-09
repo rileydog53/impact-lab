@@ -8,11 +8,11 @@ Marks: **Have** = built and on the Desktop build. **Partial** = works but with a
 - Drag and drop parts, shape mode, quick parts, construction shortcuts: **Have** (sandbox feel, PRs 153-158, 167).
 - Merge same-material shapes into one body: **Have**.
 - Pick materials from the Library (22 plus the new batch): **Have**.
-- Clamp several edges of a body (today the body takes one clamped edge; touching fixed supports is the workaround): **Missing**.
+- Clamp several edges of a body (a main clamped edge plus tick boxes for the other sides; scene files use `extraClamps`): **Have** (2026-12-09, in the clamps-and-compare PR; checked against fixed-fixed beam theory in `ImpactCheck --supports-gravity`, awaiting CI and Joseph's hands-on test).
 - AI scene writing (a published scene file format, validator and how-to, so any AI can write scenes from exact specs): **Have** (PR 193, merged 2026-12-07).
 - Repeat a part N times with spacing (for example 100 thin alternating layers): **Have** (Repeat Body tool, PR 205, merged 2026-12-08).
 - Seam view and breakable welds between merged bodies: **Missing** (sandbox round 2).
-- Tidy the Experiments / New / Open menu list: **Missing**.
+- Tidy the Experiments / New / Open menu list: **Have** (2026-12-09, same PR; examples grouped in submenus, Open gains a recent-files list, duplicate Import entry removed; awaiting Joseph's look).
 
 ## Run it
 - Impact with speed up to 1000 m/s, contact and friction: **Have**.
@@ -41,7 +41,7 @@ Marks: **Have** = built and on the Desktop build. **Partial** = works but with a
 
 ## Look and compare
 - Real experiments tab with measured next to simulated: **Have** (copper rod, pipe burst); other cases not run.
-- Compare two runs, made intuitive: **Missing**.
+- Compare two runs, made intuitive: **Have** (2026-12-09, same PR; one Compare Runs button, pick any two runs from this session, plain run names, what-you-changed line, percent change; saved-to-disk runs are not included, so only runs from the current session can be compared).
 - Examples and scenario start screen: **Have**.
 
 ## Honesty and housekeeping

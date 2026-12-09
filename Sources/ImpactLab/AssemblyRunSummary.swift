@@ -117,7 +117,7 @@ struct AssemblyRunSummary: View {
     private func motion(_ part: AssemblyPart) -> String {
         if part.support == .fixed { return "Fixed support: never moves" }
         let speed = simd_length(part.velocity)
-        let held = part.support == nil ? "" : " · one edge clamped"
+        let held = part.support == nil ? "" : part.clampEdges.count > 1 ? " · \(part.clampEdges.count) edges clamped" : " · one edge clamped"
         return (speed > 0 ? String(format: "Starts at %.3g m/s", speed) : "Starts at rest") + held
     }
 }

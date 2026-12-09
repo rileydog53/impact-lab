@@ -218,6 +218,17 @@ public struct AssemblySimulation: Sendable {
         fractures[part]?.contactTrack(corners, at: steps[part].body.position)
     }
     public private(set) var peakRelativePenetration = 0.0
+    /// Thinnest section of each body on its real mesh (nil for a fixture or a body that is not slender), measured
+    /// once at setup. Reporting only; see ThinLayers.swift.
+    public private(set) var thinSections: [ThinSection?] = []
+    /// Set once, the first time a contact overlap goes deeper than `ThinSection.squeezeWarningShare` of a thin
+    /// layer's thickness: a warning in plain words. The 10%-of-an-edge stop is unchanged; this only speaks earlier.
+    public private(set) var squeezeWarning: String?
+    /// When a run stops on overlap, energy books or an inverted element: what the solver saw at the first bad step
+    /// (which bodies, overlap on each side of the thinner one, smallest element, time-step limit, energy shares).
+    /// Diagnostics for checking, not a cause; the stop message itself is unchanged.
+    public private(set) var stopReport: String?
+    private var squeezeCheckedDepth = 0.0
     /// Deepest absolute contact overlap (m) on any accepted step. Reporting only.
     public private(set) var peakPenetrationDepth = 0.0
     public private(set) var firstContactTimes: [SIMD2<Int>: Double] = [:]
@@ -225,6 +236,29 @@ public struct AssemblySimulation: Sendable {
     public private(set) var linkReadings: [AssemblyLinkReading] = []
     public private(set) var fragmentContacts: [FragmentContactReading] = []
     package var work: AssemblyWork?
+    /// FNV-1a over every body's positions, velocities and forces, the energies, the active contact list in order, the
+    /// contact loads and the crack counts, for comparing two settings step by step. Never part of a timed run.
+    package var contactStateHash: UInt64 {
+        var hash: UInt64 = 0xcbf29ce484222325
+        func mix(_ value: Double) { hash = (hash ^ value.bitPattern) &* 0x100000001b3 }
+        for step in steps {
+            for list in [step.body.position, step.body.velocity, step.internalForce, step.appliedForce] {
+                for p in list { mix(p.x); mix(p.y) }
+            }
+        }
+        let e = energy
+        for v in [e.kinetic, e.elastic, e.contact, e.contactLoss, e.cohesive, e.fracture, e.plastic] { mix(v) }
+        mix(peakRelativePenetration); mix(peakPenetrationDepth)
+        for pair in activeContacts { mix(Double(pair.x)); mix(Double(pair.y)) }
+        for key in normalLoads.keys.sorted(by: { ($0.x, $0.y) < ($1.x, $1.y) }) { mix(Double(key.x)); mix(Double(key.y)); mix(normalLoads[key]!) }
+        for fracture in fractures { mix(Double(fracture?.reading.insertedEdges ?? 0)); mix(Double(fracture?.reading.pieces ?? 0)) }
+        mix(Double(fragmentContacts.count))
+        for c in fragmentContacts {
+            for v in [c.parts.x, c.parts.y, c.pieces.x, c.pieces.y] { mix(Double(v)) }
+            for v in [c.time, c.lastTime, c.firstExposedTime ?? -1, c.normalImpulse] { mix(v) }
+        }
+        return hash
+    }
     package var gasSubsteps: Int { flows.reduce(0) { $0 + $1.substeps } }
     /// Grid size of each flowing gas pocket, for the speed profile.
     package var gasGridSizes: [SIMD2<Int>] { flows.map { SIMD2($0.grid.nx, $0.grid.ny) } }
@@ -713,7 +747,7 @@ public struct AssemblySimulation: Sendable {
                                 recordsTraction: part.fracture != nil || tears(part), elementJ2: elementJ2)
             if let support = part.support {
                 step.fixture = support.isFixture
-                if !support.isFixture { step.clamped = part.clampedNodes(body, support) }
+                if !support.isFixture { step.clamped = part.clampedNodes(body, edges: part.clampEdges) }
             }
             if let grip = part.grip {
                 let nodes = part.clampedNodes(body, grip.edge.support)
@@ -877,6 +911,7 @@ public struct AssemblySimulation: Sendable {
         initialEnergy = pockets.isEmpty && flows.isEmpty ? kinetic + stored : kinetic + stored + pocketStored
         energy = AssemblyEnergy(kinetic: kinetic, elastic: 0, contact: 0, connection: stored, hardening: 0, plastic: 0, fracture: 0)
         energy.pocketGas = pocketStored
+        thinSections = steps.map { $0.fixture ? nil : $0.body.mesh.thinnestSection() }
         if !pockets.isEmpty || !flows.isEmpty { checkPocketTriggers() }
         // Start the velocity-Verlet sequence with the loads already present at t = 0
         // (gravity and spring preload), so the first half kick is not missing them.
@@ -1404,6 +1439,7 @@ public struct AssemblySimulation: Sendable {
             for (i, element) in preparationEnergies.enumerated() {
                 guard let element else {
                     failure = "An element inverted or became non-finite in \(scene.parts[i].name)."
+                    recordStopReport("inverted element", trial: nil, fractures: fractures, deepest: nil)
                     return false
                 }
                 trial.elastic += element.elastic
@@ -1419,6 +1455,7 @@ public struct AssemblySimulation: Sendable {
                 work?.end(\.drift)
                 guard drifted, let element = steps[i].assemble(timing: &timing) else {
                     failure = "An element inverted or became non-finite in \(scene.parts[i].name)."
+                    recordStopReport("inverted element", trial: nil, fractures: fractures, deepest: nil)
                     return false
                 }
                 trial.elastic += element.elastic
@@ -1548,6 +1585,8 @@ public struct AssemblySimulation: Sendable {
                 rejectedContactDomains = deepest
                 rejectedContactEnergy = trial.contact
                 failure = overlapFailure(deepest: deepest)
+                recordStopReport("overlap", trial: nil, fractures: nextFractures, deepest: deepest,
+                                 overlap: (penetration, penetrationDepth))
                 return false
             }
         } else {
@@ -1710,10 +1749,12 @@ public struct AssemblySimulation: Sendable {
                 rejectedContactDomains = deepest
                 rejectedContactEnergy = trial.contact
                 failure = "Stopped: the energy books stopped adding up (off by more than 2%, energy imbalance), so the results after this point could not be trusted. Try a finer mesh or a slower speed."
+                recordStopReport("energy books", trial: trial, fractures: nextFractures, deepest: deepest)
                 return false
             }
         }
         work?.end(\.energy)
+        if penetrationDepth > 0, squeezeWarning == nil { checkSqueeze(active: active, depth: penetrationDepth, fractures: nextFractures) }
         for i in steps.indices { steps[i].accept() }
         frictionForce = nextFrictionForce
         if !nextContactNodes.isEmpty || !bornOverlap.isEmpty || !nextBornOverlap.isEmpty {
@@ -1748,5 +1789,138 @@ public struct AssemblySimulation: Sendable {
         work?.end(\.commit)
         work?.steps += 1
         return true
+    }
+}
+
+// MARK: - Thin layers and stop diagnostics (Astra review of the 40-plate stack, 2026-12-09). Reporting only: nothing
+// below changes a force, a step or a stop threshold.
+extension AssemblySimulation {
+    /// The pair of bodies with the deepest overlap at the trial step: the fracture contact's deepest hit when there is
+    /// one, otherwise the pair with the largest overlap as a share of an edge (the same choice as the stop message).
+    private func offendingPair(deepest: SIMD4<Int>?) -> (Int, Int)? {
+        if let deepest { return (deepest.x, deepest.z) }
+        var worst = 0.0, pair: (Int, Int)?
+        for candidate in pairs {
+            let pa = steps[candidate.a].nextPosition, pb = steps[candidate.b].nextPosition
+            let value = BoundaryContact.relativePenetration(
+                surfaces[candidate.a], at: pa, bounds: ContactBounds(surface: surfaces[candidate.a], position: pa),
+                surfaces[candidate.b], at: pb, bounds: ContactBounds(surface: surfaces[candidate.b], position: pb))
+            if value > worst { worst = value; pair = (candidate.a, candidate.b) }
+        }
+        return pair
+    }
+
+    /// Deepest overlap (m) between bodies `a` and `b` at the trial positions, through their crack surfaces when they
+    /// have cracked. Measured with a throwaway force buffer; the step's forces are untouched.
+    private func overlapDepth(_ a: Int, _ b: Int, fractures: [MaterialFracture?]) -> Double {
+        let pa = steps[a].nextPosition, pb = steps[b].nextPosition
+        guard pa.count == steps[a].body.mesh.reference.count, pb.count == steps[b].body.mesh.reference.count else { return 0 }
+        let left = fractures[a]?.surfaces.map { ($0.surface, $0.positions(pa)) } ?? [(surfaces[a], pa)]
+        let right = fractures[b]?.surfaces.map { ($0.surface, $0.positions(pb)) } ?? [(surfaces[b], pb)]
+        var deepest = 0.0
+        for (first, p) in left {
+            let lb = ContactBounds(surface: first, position: p)
+            for (second, q) in right {
+                let rb = ContactBounds(surface: second, position: q)
+                guard lb.intersects(rb) else { continue }
+                var lf = Array(repeating: Point.zero, count: p.count), rf = Array(repeating: Point.zero, count: q.count)
+                let result = BoundaryContact(left: first, right: second)
+                    .accumulate(left: p, right: q, leftBounds: lb, rightBounds: rb, leftForce: &lf, rightForce: &rf)
+                deepest = max(deepest, result.penetration)
+            }
+        }
+        return deepest
+    }
+
+    /// Bodies whose outer boxes overlap body `i`'s at the trial positions (its possible neighbours).
+    private func neighbours(of i: Int) -> [Int] {
+        let box = ContactBounds(surface: surfaces[i], position: steps[i].nextPosition)
+        return steps.indices.filter { j in
+            j != i && box.intersects(ContactBounds(surface: surfaces[j], position: steps[j].nextPosition))
+        }
+    }
+
+    /// Called on an accepted step before it is committed. Sets `squeezeWarning` the first time a thin layer is
+    /// pressed into by more than `ThinSection.squeezeWarningShare` of its thickness.
+    mutating func checkSqueeze(active: [SIMD2<Int>], depth: Double, fractures: [MaterialFracture?]) {
+        guard squeezeWarning == nil, depth > squeezeCheckedDepth * 1.1, !thinSections.isEmpty else { return }
+        var thinnest = Double.infinity
+        for pair in active where pair.x != pair.y {
+            for k in [pair.x, pair.y] { if let t = thinSections[k]?.thickness { thinnest = min(thinnest, t) } }
+        }
+        guard depth > ThinSection.squeezeWarningShare * thinnest else { return }
+        squeezeCheckedDepth = depth
+        for pair in active where pair.x != pair.y {
+            for (layer, other) in [(pair.x, pair.y), (pair.y, pair.x)] {
+                guard let section = thinSections[layer] else { continue }
+                let overlap = overlapDepth(layer, other, fractures: fractures)
+                guard overlap > ThinSection.squeezeWarningShare * section.thickness else { continue }
+                squeezeWarning = String(format: "Squeeze warning at %.1f µs: %@ has sunk %.2f mm into %@, %.0f%% of %@'s %.3g mm thickness. The run continues (its overlap stop is set by triangle edge length), but from here on the squeeze across this thin layer is held mainly by the contact springs, not the material. A finer mesh tells you whether it matters.",
+                                        (time + dt) * 1e6, scene.parts[other].name, overlap * 1000, scene.parts[layer].name,
+                                        100 * overlap / section.thickness, scene.parts[layer].name, section.thickness * 1000)
+                return
+            }
+        }
+    }
+
+    /// The stop report: see `stopReport`. `trial` is the energy of the rejected step when it was complete (energy
+    /// stop); otherwise the last accepted step's energy is shown.
+    mutating func recordStopReport(_ kind: String, trial: AssemblyEnergy?, fractures: [MaterialFracture?], deepest: SIMD4<Int>?,
+                                   overlap: (relative: Double, depth: Double)? = nil) {
+        var lines = [String(format: "What the solver saw at the first bad step (%.3f µs, %@ stop). For checking; it shows where things went wrong, not why:",
+                            (time + dt) * 1e6, kind)]
+        if let overlap {
+            // The stop compares each overlap with the edge it presses into; on a crack face that edge can be short.
+            lines.append(String(format: "• The stop's own reading: largest overlap %.0f%% of the edge it presses into (stop above 10%%); deepest overlap anywhere %.3f mm.",
+                                100 * overlap.relative, overlap.depth * 1000))
+        }
+        func name(_ i: Int) -> String { scene.parts[i].name }
+        if let (a, b) = offendingPair(deepest: deepest) {
+            if a == b {
+                lines.append("• Deepest overlap: between two pieces of \(name(a)).")
+            } else {
+                let depth = overlapDepth(a, b, fractures: fractures)
+                lines.append(String(format: "• Deepest overlap: %@ and %@, %.3f mm.", name(a), name(b), depth * 1000))
+                let layer = [a, b].min { (thinSections[$0]?.thickness ?? .infinity) < (thinSections[$1]?.thickness ?? .infinity) }!
+                if let section = thinSections[layer] {
+                    let sides = neighbours(of: layer).map { j in (j, overlapDepth(layer, j, fractures: fractures)) }
+                        .sorted { $0.1 > $1.1 }.prefix(4)
+                    let text = sides.map { j, d in
+                        d > 0 ? String(format: "%@ %.3f mm (%.0f%%)", name(j), d * 1000, 100 * d / section.thickness)
+                              : "\(name(j)) not pressing"
+                    }.joined(separator: "; ")
+                    lines.append(String(format: "• Both sides of the thinner body, %@ (%.3g mm thick, %.1f rows of triangles measured): %@.",
+                                        name(layer), section.thickness * 1000, section.rows, text))
+                }
+            }
+        }
+        var smallest = (ratio: Double.infinity, body: -1)
+        for (i, step) in steps.enumerated() where !step.fixture {
+            let x = step.nextPosition
+            guard x.count == step.body.mesh.reference.count else { continue }
+            for t in step.body.mesh.elements where t.area > 0 {
+                let ratio = 0.5 * cross2D(x[t.b] - x[t.a], x[t.c] - x[t.a]) / t.area
+                if ratio < smallest.ratio { smallest = (ratio, i) }
+            }
+        }
+        if smallest.body >= 0 {
+            lines.append(String(format: "• Most squashed triangle: in %@, at %.0f%% of its starting area%@.", name(smallest.body),
+                                100 * smallest.ratio, smallest.ratio <= 0 ? " (turned inside out)" : ""))
+        }
+        lines.append(String(format: "• Time step: %@, set by %@ in %@ (materials alone would allow %@). The step is fixed for the whole run.",
+                            TimestepDiagnosis.format(dt), timestep.cause.rawValue, timestep.bodyName, TimestepDiagnosis.format(timestep.materialStep)))
+        let e = trial ?? energy
+        let input = initialEnergy + e.gripWork + e.pocketReleased + max(0, -e.gravitational)
+        let stored = e.elastic + e.hardening + e.connection + e.cohesive
+        let lost = e.plastic + e.fracture + e.contactLoss + e.viscous + e.pocketHeat
+        let gas = e.pocketGas + e.pocketVented
+        let residual = e.total - initialEnergy
+        func share(_ v: Double) -> String { input > 0 ? String(format: "%.1f%%", 100 * v / input) : "—" }
+        lines.append(String(format: "• Energy%@ (J/m): put in %.4g (start %.4g + outside work %.4g); moving %.4g (%@); stored in the material %.4g (%@); held in contact springs %.4g (%@); lost to bending for good, cracking, friction and damping %.4g (%@)%@; unaccounted %.4g (%@).",
+                            trial == nil ? " at the last good step" : " at the rejected step",
+                            input, initialEnergy, input - initialEnergy, e.kinetic, share(e.kinetic), stored, share(stored),
+                            e.contact, share(e.contact), lost, share(lost),
+                            gas != 0 ? String(format: "; gas %.4g (%@)", gas, share(gas)) : "", residual, share(residual)))
+        stopReport = lines.joined(separator: "\n")
     }
 }

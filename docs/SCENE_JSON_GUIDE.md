@@ -59,6 +59,7 @@ The timestep is never set by the file.
 | `refinement` | this body's mesh level, same values as `meshResolution` | scene mesh |
 | `notch` | `{ "centerFraction", "widthFraction", "depthFraction" }` (defaults 0, 0.2, 0.2); not with `bondedLayer` | |
 | `support` | `fixed` (rigid bench, never moves, ignores gravity, cannot have fracture or plasticity), `clampLeft`, `clampRight`, `clampBottom`, `clampTop` (aliases like `bench`, `ground` exist) | |
+| `extraClamps` | list of more held edges (`clampLeft`, `clampRight`, `clampBottom`, `clampTop`) beside `support`; `support` must be a clamp, not `fixed` | none |
 | `friction` | 0 to 2 | typical value for the material pair |
 | `grip` | `{ "edge": "left/right/bottom/top", "velocity": [vx, vy], "ramp": s }`, all three required | speed at most 10 m/s, ramp 1e-7 to 10 s; not on a fixed support |
 | `outline` | `{ "outer": [[x,y],...], "holes": [...], "meshSize": m }` | `outer` required; >= 3 points; see SCENE_FORMAT.md |

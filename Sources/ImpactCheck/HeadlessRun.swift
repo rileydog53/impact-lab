@@ -128,6 +128,9 @@ func headlessRun(_ arguments: [String]) -> Never {
     catch { finish("write-failed", 2, message: error.localizedDescription) }
 
     if timedOut { finish("timeout", 3, message: "Stopped after \(timeout!) s wall time at t = \(last.time) s") }
+    if let thin = run.simulation.thinLayerWarning { manifest["thin_layer_warning"] = thin }
+    if let squeeze = run.simulation.squeezeWarning { manifest["squeeze_warning"] = squeeze }
+    if let report = run.simulation.stopReport { manifest["stop_report"] = report; print(report) }
     if let failure = run.simulation.failure { finish("guard-stopped", 2, message: failure) }
     guard run.finished else { finish("ended-early", 2, message: "Run ended before the scene duration") }
     finish("finished", 0)

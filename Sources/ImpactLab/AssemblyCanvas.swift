@@ -1027,7 +1027,10 @@ struct AssemblyCanvas: View {
         let active = experiment.frame?.contacts.contains { $0.force > 0 && ($0.pair.x == i || $0.pair.y == i) } ?? false
         let selected = experiment.selectedParts.contains(part.id)
         context.stroke(outline, with: .color(active ? .white : color), lineWidth: selected ? 2.3 : 1.3)
-        if let support = part.support { drawSupport(support, part: preview ?? part, context: context, projection: projection) }
+        if let support = part.support {
+            drawSupport(support, part: preview ?? part, context: context, projection: projection)
+            for extra in part.clampEdges.dropFirst() { drawSupport(extra, part: preview ?? part, context: context, projection: projection) }
+        }
         for line in body.mesh.interfaceLines {
             guard let first = line.first else { continue }
             let bond = Path { path in
