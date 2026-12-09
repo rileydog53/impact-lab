@@ -68,11 +68,43 @@ Same builds with temporary counters; "wide" is the number of steps that used the
 
 ## Whole-run timings
 
-TIMINGS_PLACEHOLDER
+Release builds of current main against this branch, one run at a time on an idle Mac (no CI job or app running,
+alternating order, wall seconds). Copper tear needs more runs because it is the scene that changes.
+
+| Scene | Before (best / median) | After (best / median) | Speedup |
+|---|---|---|---|
+| Copper tear, full run | 31.3 / 32.5 (3 runs) | 25.2 / 25.4 (4 runs) | 1.24x best, 1.28x median |
+| Tank burst, full run | 96.0 / 96.1 (2 runs) | 95.2 / 95.3 (2 runs) | no change |
+| Can burst, full run | 21.6 / 21.6 (2 runs) | 21.6 / 21.6 (2 runs) | no change |
+| Gas actuator, 10,000 steps | 5.19 / 5.42 | 5.13 / 5.58 | no change |
+| Three-point bend, 40,000 steps | 2.34 / 2.37 | 2.38 / 2.40 | no change (within noise) |
+| Metal plate impact | 4.99 / 5.00 | 4.98 / 4.99 | no change |
+
+An earlier pass on the tank burst alone (back-to-back, no cool-down) showed the new build 10 to 30% slower. That was
+the Mac heating up: the counters above show both builds do exactly the same work there, and cooled, alternating runs
+show no difference. Without cool-downs, run order moved the same binary by more than that.
 
 ## Bit-for-bit check
 
-IDENTITY_PLACEHOLDER
+Per-step comparison of old and new build, outside any timed run: after every step, a hash of every node's position,
+velocity, internal and applied force, the energy ledger (kinetic, elastic, contact, contact loss, cohesive,
+fracture, plastic), peak penetration, the active contact list in order, the contact loads and fragment-contact
+records (parts, pieces, times, impulse), and crack counts. Then the final-state hash and replay fingerprint.
+
+| Scene | Steps | Mismatches |
+|---|---|---|
+| Copper tear | 51,558 | 0 |
+| Tank burst | 615,211 | 0 |
+| Can burst | 90,779 | 0 |
+| Notched beam | 39,753 | 0 |
+| Gas actuator | 10,000 | 0 |
+| Three-point bend | 40,000 | 0 |
+| Metal plate impact | 60,220 | 0 |
+| Linked chain | 16,767 | 0 |
+| Layered panel | 16,791 | 0 |
+
+Replay fingerprints matched on all nine. The hash walks the contact loads in a fixed key order, so it does not
+depend on dictionary ordering.
 
 ## Not measured, and guesses
 
