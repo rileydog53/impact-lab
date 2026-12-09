@@ -10,7 +10,7 @@ Updated 2026-12-09 (drift check; covers PRs 186-213). One line per item; PR numb
 - Merge queue: now a 15-minute schedule (PR 184) after the label trigger failed at startup; first real use pending.
 
 ## Now: speed audit (2026-12-08)
-- Crack speed capped at the Rayleigh speed (PR 201, merged): granite and brittle breakup now give stable piece counts. Granite speed fix PR 210 is still a draft.
+- Crack speed capped at the Rayleigh speed (PR 201, merged): granite and brittle breakup now give stable piece counts. Granite speed fix PR 210 merged 2026-12-09.
 - Measured on the M4 (PR 198, [research/perf-profile/PROFILE.md](research/perf-profile/PROFILE.md)): no single phase dominates every scene. Real time is far out of reach (about 0.33 ns per triangle-step allowed at a 2 us step); shorter waits are the goal.
 - Ranked targets (time shares measured; speedup sizes are guesses): (1) fragment self-contact in tearing, 46% of copper tear, maybe 23-35% off; (2) gas grid, one core, 66% of the gas actuator, maybe 33-44% off; (3) element forces on mid-size metal scenes that run on one core, maybe 20-46% off.
 - Done (2026-12-07, [research/perf-profile/GAS_SPEEDUP.md](research/perf-profile/GAS_SPEEDUP.md)): gas actuator 1.42x on an idle Mac (about 1.2x with other apps busy), bit-identical (faster breach check plus threaded sweeps); bend/chain slowdown traced to PR 198 contact counters, removed. Next gas candidate: the rebuild/remap part.
@@ -26,6 +26,14 @@ Shape mode, smooth playback, drag and drop, quick parts, construction shortcuts 
 - 2D gas in the app (Duet): stage 6 merged; open items are the three broken switches below.
 
 ## Next
+Order (set 2026-12-09, Joseph's call; reasons in docs/V1_FEATURES.md):
+1. Finish multi-body gas and the consumed charge.
+2. Clamp several edges of a body.
+3. Compare two runs, made intuitive.
+4. Tidy the Experiments / New / Open menu.
+5. V1 test pass (Joseph's hands-on check).
+6. Realism audit, after V1.
+
 - Realism audit: one pass over every example, labelling what is checked, what is illustrative and what is guessed (Joseph, date to be set).
 - Per example, decide whether the new gas becomes the default (Joseph decides each; tank, can, bumper, actuator are on).
 

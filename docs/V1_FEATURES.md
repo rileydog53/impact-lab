@@ -34,7 +34,7 @@ Marks: **Have** = built and on the Desktop build. **Partial** = works but with a
 - Flowing 2D gas for the tank, can, bumper and actuator examples: **Have**.
 - Gas pushes every body, not just one (multi-body gas, PR 204, merged 2026-12-08): **Have**.
 - Pressure vessels that burst: **Have**.
-- Granite block on flowing gas: **Partial** (granite speed fix PR 210 is still a draft; crack speed cap PR 201 merged 2026-12-08).
+- Granite block on flowing gas: **Partial** (crack speed cap PR 201 merged 2026-12-08; granite speed fix PR 210 merged 2026-12-09).
 - Gas view in the app (see pressure and flow as a picture): **Partial** (gas shows in replays, PR 192; a live view is not confirmed).
 - Energetic materials, chosen in the editor with no scene-file editing: **Partial** (energetic fills with heat and hard-hit triggers, PR 194; five categories and nearby-charge trigger, PR 199; both merged). A set-time trigger is not confirmed.
 - Gas through cracks: **Partial** (flowing gas handles it; the old crack-width venting and crack-face pushing stay off and are superseded).
@@ -47,6 +47,14 @@ Marks: **Have** = built and on the Desktop build. **Partial** = works but with a
 ## Honesty and housekeeping
 - Labels for solver result vs illustrative effect vs art; Credits area: **Have**.
 - Test build on the Desktop, merge queue, Linux physics checks: **Have**.
+
+## Order we tackle these next (set 2026-12-09)
+1. Finish multi-body gas and the consumed charge: it is the biggest open piece of the fire-and-gas story, and the charge already exists.
+2. Clamp several edges of a body: small job that removes a workaround in real rigs.
+3. Compare two runs, made intuitive: he will run more experiments once features land, and comparing is how he judges them.
+4. Tidy the Experiments / New / Open menu: cosmetic, so it waits until the features it lists settle.
+5. V1 test pass: his hands-on check, given a build with a short what-to-test list.
+6. Realism audit: after V1, per the charter.
 
 ## After V1: realism audit (parked)
 Once the V1 features are in, run one pass that finds where the lab is quietly wrong against reality. The ranked plan, with likely error sizes, cost and papers to fetch, is in [research/realism-audit/AUDIT_PLAN.md](../research/realism-audit/AUDIT_PLAN.md). No audit checks have been run.
