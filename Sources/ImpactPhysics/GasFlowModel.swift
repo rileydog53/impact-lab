@@ -669,11 +669,13 @@ struct GasFlowState: Sendable {
 
     /// Add the held wall forces to `force` (nodes of the current mesh).
     func applyForces(to force: inout [Point]) {
-        guard let host = ranges.first, host.count < (heldNodes.last ?? 0) + 1 else {
+        // The host's nodes are the first range; with no other body every held node is the host's.
+        guard ranges.count > 1 else {
             for (k, i) in heldNodes.enumerated() { force[i] += heldForce[k] }
             return
         }
-        for (k, i) in heldNodes.enumerated() where i < host.count { force[i] += heldForce[k] }
+        let hostCount = ranges[0].count
+        for (k, i) in heldNodes.enumerated() where i < hostCount { force[i] += heldForce[k] }
     }
 
     /// The held forces on the `index`-th other body (0 for the first after the host), in that body's own node numbers.
@@ -782,9 +784,9 @@ struct GasFlowState: Sendable {
         if meshVersion != boundaryVersion {
             boundaryVersion = meshVersion
             var next = ranges
+            next[0].count = hostPosition.count
             if !neighbours.isEmpty {
                 var base = hostPosition.count
-                next[0].count = base
                 for (k, nb) in neighbours.enumerated() { next[k + 1] = (nb.part, base, nb.position.count); base += nb.position.count }
             }
             boundaryEdges = Self.combinedEdges(mesh, neighbours, ranges: next)
