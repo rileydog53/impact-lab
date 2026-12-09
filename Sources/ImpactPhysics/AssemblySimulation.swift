@@ -313,6 +313,21 @@ public struct AssemblySimulation: Sendable {
     /// Booked friction work not yet turned into heat (J per metre of depth).
     private var contactHeatOwed = 0.0
     private var nextFrictionForce: [[Point]] = []
+    /// Overlap a node was already inside another body by when it first became a contact node: a crack face that has
+    /// just finished opening, with soft material (rubber) already squeezed into the gap (Joseph's 40-plate stack,
+    /// 2026-12-08: the new face found rubber 1.1 mm deep and its contact spring put 18,000 J/m into one step). Only
+    /// overlap beyond this pushes; it shrinks as the node comes out and is forgotten once the node is clear. Keyed by
+    /// (pressing body, its node, the body pressed into). Empty, and every scene bit-identical, unless that happens.
+    private var bornOverlap: [SIMD3<Int>: Double] = [:]
+    /// Each cracked body's contact nodes after its last surface change, and the change it belongs to (failed faces,
+    /// pieces), so the nodes that become contact nodes are known.
+    private var contactNodes: [Int: (signature: SIMD2<Int>, nodes: Set<Int>)] = [:]
+    private var nextBornOverlap: [SIMD3<Int>: Double] = [:]
+    /// Verification: born overlaps held after the last accepted step (pressing body, node, body pressed into, depth m).
+    package var bornOverlaps: [(part: Int, node: Int, other: Int, depth: Double)] {
+        bornOverlap.map { ($0.key.x, $0.key.y, $0.key.z, $0.value) }.sorted { $0.depth > $1.depth }
+    }
+    private var nextContactNodes: [Int: (signature: SIMD2<Int>, nodes: Set<Int>)] = [:]
     private let hasFracture: Bool
     private let hasGrips: Bool
     private let interbodyStiffnessScale: Double
@@ -980,6 +995,26 @@ public struct AssemblySimulation: Sendable {
         startFrictionStep()
         var heat: [(part: Int, node: Int, energy: Double)] = []
         var frictionHits: [(part: Int, node: Int, force: Point)] = []
+        // Nodes that became contact nodes this step (a crack face just failed): they start with whatever overlap they
+        // are born with, instead of pushing it out in one step.
+        var fresh: [Int: Set<Int>] = [:]
+        nextContactNodes = contactNodes
+        nextBornOverlap = [:]
+        let bornParts = Set(bornOverlap.keys.map(\.x))
+        for i in steps.indices {
+            guard let fracture = fractures[i] else { continue }
+            let signature = SIMD2(fracture.reading.failedEdges, fracture.surfaces.count)
+            if let known = contactNodes[i], known.signature == signature { continue }
+            var nodes = Set<Int>()
+            for proxy in fracture.surfaces {
+                for (k, local) in proxy.surface.nodes.enumerated() where proxy.surface.stiffness[k] > 0 { nodes.insert(proxy.nodes[local]) }
+            }
+            if let known = contactNodes[i] {
+                let added = nodes.subtracting(known.nodes)
+                if !added.isEmpty { fresh[i] = added }
+            }
+            nextContactNodes[i] = (signature, nodes)
+        }
         for i in steps.indices {
             let position = steps[i].nextPosition
             if let fracture = fractures[i] {
@@ -1019,6 +1054,19 @@ public struct AssemblySimulation: Sendable {
                     }
                     losses = contactDissipation(partPair.x, partPair.y, left: side(domains[a]), right: side(domains[b]))
                 }
+                // Born overlap for each side, in that side's own node numbering. nil (the usual case) is the old path.
+                func born(_ domain: ContactDomain, against other: Int) -> BoundaryContact.BornOverlap? {
+                    let newNodes = fresh[domain.part]
+                    guard newNodes != nil || bornParts.contains(domain.part) else { return nil }
+                    var result = BoundaryContact.BornOverlap()
+                    for local in domain.surface.nodes {
+                        let material = domain.proxy.map { $0.nodes[local] } ?? local
+                        if newNodes?.contains(material) == true { result.fresh.insert(local) }
+                        if let depth = bornOverlap[SIMD3(domain.part, material, other)] { result.depth[local] = depth }
+                    }
+                    return result.fresh.isEmpty && result.depth.isEmpty ? nil : result
+                }
+                let bornLeft = born(domains[a], against: partPair.y), bornRight = born(domains[b], against: partPair.x)
                 let result = domains.withUnsafeMutableBufferPointer { buffer in
                     let left = buffer.baseAddress!.advanced(by: a), right = buffer.baseAddress!.advanced(by: b)
                     return contact.accumulate(left: left.pointee.position, right: right.pointee.position,
@@ -1026,7 +1074,13 @@ public struct AssemblySimulation: Sendable {
                                               leftForce: &left.pointee.force, rightForce: &right.pointee.force,
                                               leftExposed: left.pointee.proxy?.exposedEdges ?? [],
                                               rightExposed: right.pointee.proxy?.exposedEdges ?? [],
-                                              dissipation: losses)
+                                              dissipation: losses, leftBorn: bornLeft, rightBorn: bornRight)
+                }
+                for item in result.bornOverlap {
+                    let domain = domains[item.leftSide ? a : b]
+                    let material = domain.proxy.map { $0.nodes[item.node] } ?? item.node
+                    let key = SIMD3(domain.part, material, item.leftSide ? partPair.y : partPair.x)
+                    nextBornOverlap[key] = max(nextBornOverlap[key] ?? 0, item.depth)
                 }
                 energy.contact += result.energy
                 for item in result.heat {
@@ -1615,6 +1669,10 @@ public struct AssemblySimulation: Sendable {
         work?.end(\.energy)
         for i in steps.indices { steps[i].accept() }
         frictionForce = nextFrictionForce
+        if !nextContactNodes.isEmpty || !bornOverlap.isEmpty || !nextBornOverlap.isEmpty {
+            contactNodes = nextContactNodes
+            bornOverlap = nextBornOverlap
+        }
         contactHeatOwed = nextHeatOwed
         if !stepHeat.isEmpty { lastStepHeat = stepHeat }
         if !pockets.isEmpty { pockets = nextPockets }

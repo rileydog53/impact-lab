@@ -22,6 +22,8 @@ struct ContactResult {
     /// Every friction force put on a node this step (sliding force, its reaction and the balancing couple), so the
     /// simulation can book the friction work exactly from how far each node actually moves.
     var friction: [ContactHeat.Force] = []
+    /// Born overlap still held by each pressing node after this step (see `BoundaryContact.BornOverlap`).
+    var bornOverlap: [(leftSide: Bool, node: Int, depth: Double)] = []
 
     mutating func add(_ other: Self) {
         energy += other.energy
@@ -169,6 +171,15 @@ struct BoundaryContact: Sendable {
     let right: ContactSurface
     let stiffnessScale: Double
 
+    /// Overlap a pressing node already had when it became a contact node (a crack face that just finished opening onto
+    /// material already squeezed into the gap). `fresh` nodes record their overlap this step and do not push; a node in
+    /// `depth` pushes only with the overlap beyond its recorded depth, and the record shrinks as the node comes out, so
+    /// the contact spring never stores energy it did not take from the motion. Keyed by the side's own node numbers.
+    struct BornOverlap {
+        var fresh: Set<Int> = []
+        var depth: [Int: Double] = [:]
+    }
+
     init(left: ContactSurface, right: ContactSurface, stiffnessScale: Double = 1) {
         self.left = left
         self.right = right
@@ -196,17 +207,18 @@ struct BoundaryContact: Sendable {
                     leftForce: inout [Point], rightForce: inout [Point],
                     leftExposed: Set<SIMD2<Int>> = [], rightExposed: Set<SIMD2<Int>> = [],
                     matching: MatchingContact? = nil, sample: Bool = false,
-                    dissipation: ContactDissipation? = nil) -> ContactResult {
+                    dissipation: ContactDissipation? = nil,
+                    leftBorn: BornOverlap? = nil, rightBorn: BornOverlap? = nil) -> ContactResult {
         var result = ContactResult()
         guard leftBounds.intersects(rightBounds) else { return result }
         Self.apply(from: left, at: leftPosition, to: right, at: rightPosition, bounds: rightBounds,
                    sourceForce: &leftForce, targetForce: &rightForce, exposed: rightExposed, result: &result,
                    matching: matching, leftToRight: true, sample: sample, stiffnessScale: stiffnessScale,
-                   motion: dissipation.map { ($0, $0.left, $0.right) })
+                   motion: dissipation.map { ($0, $0.left, $0.right) }, born: leftBorn)
         Self.apply(from: right, at: rightPosition, to: left, at: leftPosition, bounds: leftBounds,
                    sourceForce: &rightForce, targetForce: &leftForce, exposed: leftExposed, result: &result,
                    matching: matching, leftToRight: false, sample: sample, stiffnessScale: stiffnessScale,
-                   motion: dissipation.map { ($0, $0.right, $0.left) })
+                   motion: dissipation.map { ($0, $0.right, $0.left) }, born: rightBorn)
         return result
     }
 
@@ -223,7 +235,8 @@ struct BoundaryContact: Sendable {
                               sourceForce: inout [Point], targetForce: inout [Point],
                               exposed: Set<SIMD2<Int>>, result: inout ContactResult,
                               matching: MatchingContact?, leftToRight: Bool, sample: Bool, stiffnessScale: Double,
-                              motion: (settings: ContactDissipation, source: ContactMotion, target: ContactMotion)? = nil) {
+                              motion: (settings: ContactDissipation, source: ContactMotion, target: ContactMotion)? = nil,
+                              born: BornOverlap? = nil) {
         var hits: [(node: Int, stiffness: Double, length: Double, hit: Hit)] = []
         for (k, (i, stiffness)) in zip(source.nodes, source.stiffness).enumerated() where stiffness > 0 {
             let node = sourcePosition[i]
@@ -238,10 +251,30 @@ struct BoundaryContact: Sendable {
         if motion != nil {
             for item in hits { sharing[item.hit.edge.a, default: 0] += 1; sharing[item.hit.edge.b, default: 0] += 1 }
         }
-        for (i, stiffness, length, hit) in hits {
+        for (i, stiffness, length, rawHit) in hits {
             let node = sourcePosition[i]
-            let relative = hit.distance / hit.length
+            let relative = rawHit.distance / rawHit.length
             result.relativePenetration = max(result.relativePenetration, relative)
+            // The overlap readings above and below stay the true overlap; only the push uses the part beyond the born
+            // overlap. Without `born` this is the old code exactly.
+            var hit = rawHit
+            if let born {
+                if born.fresh.contains(i) {
+                    result.bornOverlap.append((leftToRight, i, rawHit.distance))
+                    result.penetration = max(result.penetration, rawHit.distance)
+                    continue
+                }
+                if let held = born.depth[i] {
+                    let kept = min(held, rawHit.distance)
+                    result.bornOverlap.append((leftToRight, i, kept))
+                    guard rawHit.distance > kept else {
+                        result.penetration = max(result.penetration, rawHit.distance)
+                        continue
+                    }
+                    hit = Hit(edge: rawHit.edge, edgeIndex: rawHit.edgeIndex, fraction: rawHit.fraction, normal: rawHit.normal,
+                              distance: rawHit.distance - kept, length: rawHit.length)
+                }
+            }
             var closure: Int?
             if let matching {
                 let sourceNodes = leftToRight ? matching.leftNodes : matching.rightNodes
@@ -258,7 +291,7 @@ struct BoundaryContact: Sendable {
             }
             if closure != nil { continue } // Omitted only by the legacy probe.
             if load > (result.location?.load ?? 0) {
-                result.location = ContactLocation(position: node + hit.distance * hit.normal, load: load)
+                result.location = ContactLocation(position: node + rawHit.distance * hit.normal, load: load)
             }
             var push = load, force = load * hit.normal
             if let motion, load > 0 {
@@ -329,7 +362,7 @@ struct BoundaryContact: Sendable {
             targetForce[hit.edge.a] -= (1 - hit.fraction) * force
             targetForce[hit.edge.b] -= hit.fraction * force
             result.energy += energy
-            result.penetration = max(result.penetration, hit.distance)
+            result.penetration = max(result.penetration, rawHit.distance)
             if !exposed.isEmpty, exposed.contains(SIMD2(hit.edge.a, hit.edge.b)) {
                 result.exposedFaceContact = true
             }

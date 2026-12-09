@@ -266,6 +266,13 @@ func ductileTearingCheck(quick: Bool) throws {
     var onScene = heatOn; onScene.ductileTearing = true
     let back = try JSONDecoder().decode(AssemblyScene.self, from: try JSONEncoder().encode(onScene))
     require(back.ductileTearingOn, "ductileTearing did not round-trip")
+    // The app's own Open goes through the strict document reader, which once rejected these switches, so a saved
+    // experiment with any of them set could not be reopened (Joseph's 40-plate scene, 2026-12-08).
+    var switches = onScene; switches.damageSoftening = false; switches.shearTearing = true; switches.averagedCracking = true
+    let reopened = try AssemblyScene.document(try JSONEncoder().encode(switches))
+    require(reopened == switches, "A saved scene with every tearing switch set did not reopen unchanged")
+    var softOn = onScene; softOn.damageSoftening = true
+    require(try AssemblyScene.document(try JSONEncoder().encode(softOn)).damageSofteningOn, "damageSoftening true did not reopen as on")
     print("  2. Switch off (absent, false, or on without heat softening) is bit-identical in positions, plastic strain, energy and step; the key is not written when unset")
 
     // 3. Copper plate struck by an elastic steel ball. Tear time, torn faces, pieces and their heat at several mesh

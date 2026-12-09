@@ -1,0 +1,1557 @@
+{
+  "assemblyVersion" : 1,
+  "connections" : [
+
+  ],
+  "damageSoftening" : false,
+  "ductileTearing" : true,
+  "duration" : 0.0003,
+  "heatSoftening" : true,
+  "meshResolution" : 1,
+  "parts" : [
+    {
+      "angle" : 0,
+      "center" : [
+        0,
+        0
+      ],
+      "id" : "33B4204E-CFAB-4D57-9B7B-437CF9DBE971",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 01",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0025,
+        0
+      ],
+      "id" : "09FFFDBA-A10E-4CC4-B5D2-1E9C0EC7C59C",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 02",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.005,
+        0
+      ],
+      "id" : "5A4950C1-B598-4B4D-BE8A-A5CFB79CBBCB",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 03",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0075,
+        0
+      ],
+      "id" : "96CF517C-A369-450F-95C7-461F9247FFD7",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 04",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.01,
+        0
+      ],
+      "id" : "B8D91E53-AE51-4C5D-BD98-2AF19787B9C8",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 05",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0125,
+        0
+      ],
+      "id" : "22AB440B-A5B8-48CB-A5EA-F6C121C2AD88",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 06",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.015,
+        0
+      ],
+      "id" : "2A08F8E3-FCF9-4CF9-A2FB-C27550C22E80",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 07",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0175,
+        0
+      ],
+      "id" : "DA51FC30-EE9E-41DD-A3CD-960A4AA3A514",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 08",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.02,
+        0
+      ],
+      "id" : "1C10E16B-A27D-43AC-8141-F79F32BCD527",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 09",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0225,
+        0
+      ],
+      "id" : "25DCA136-5AD9-4CCE-A22C-675B8AFE224C",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 10",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.025,
+        0
+      ],
+      "id" : "836B407E-804E-441D-8780-BBFD6DEA1610",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 11",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0275,
+        0
+      ],
+      "id" : "6143F753-D73C-4EEB-9A87-C6D0C4676741",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 12",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.03,
+        0
+      ],
+      "id" : "D00BAF92-B7F1-4679-AF64-817FF8541910",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 13",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0325,
+        0
+      ],
+      "id" : "650629BF-EA16-4168-B563-618769773A13",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 14",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.035,
+        0
+      ],
+      "id" : "898B25F8-A5F2-490D-AB42-1C1282A8FD5F",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 15",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0375,
+        0
+      ],
+      "id" : "4B705279-0913-4692-826E-D43E439FB8FD",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 16",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.04,
+        0
+      ],
+      "id" : "E53477F3-98B1-43FE-A252-21667278E03A",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 17",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0425,
+        0
+      ],
+      "id" : "9E995D6A-D588-4A76-9BBA-2F170E291AFC",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 18",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.045,
+        0
+      ],
+      "id" : "D43D064C-BB39-432D-92B0-197C80210477",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 19",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0475,
+        0
+      ],
+      "id" : "2FF3992F-6E64-4D35-ACC5-7C8871B50850",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 20",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.05,
+        0
+      ],
+      "id" : "FD3E88D0-5B82-422F-88CB-A5D918668C86",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 21",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0525,
+        0
+      ],
+      "id" : "7B37A9AA-5486-4F85-8EDA-9E051511F6A6",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 22",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.055,
+        0
+      ],
+      "id" : "2CF25FBD-7FFB-46A9-8E71-F6AC605444AC",
+      "material" : {
+        "density" : 2700,
+        "poisson" : 0.33,
+        "provenance" : {
+          "condition" : "Solution heat-treated and artificially aged, room-temperature reference",
+          "evidence" : "Reference-backed typical density, modulus, and 276 MPa tensile yield from the T6\/T651 entry. Poisson ratio is estimated. Post-yield hardening is illustrative.",
+          "family" : "Wrought aluminum alloy",
+          "id" : "aluminum-6061-t6",
+          "name" : "6061-T6 Aluminum",
+          "source" : "https:\/\/asm.matweb.com\/search\/SpecificMaterial.asp?bassnum=MA6061T6",
+          "sourceName" : "ASM MatWeb, Aluminum Association data"
+        },
+        "young" : 68900000000
+      },
+      "name" : "Plate 23",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 276000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 282000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 295000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 320000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 345000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.0575,
+        0
+      ],
+      "id" : "19D99423-D332-40B1-8E9D-09B280CC8D2E",
+      "material" : {
+        "density" : 930,
+        "poisson" : 0.48,
+        "provenance" : {
+          "condition" : "Small stretch, room temperature",
+          "evidence" : "Stiffness about 3 MPa, the middle of one source's 1-5 MPa; Wikipedia gives 10-100 MPa and no third source was found, so this is low confidence. Real rubber gets stiffer the more it is stretched. Squish sideways is really 0.4999; lowered to the app's limit 0.48.",
+          "family" : "Vulcanised natural rubber",
+          "id" : "natural-rubber",
+          "name" : "Rubber (natural)",
+          "source" : "https:\/\/www.tse-industries.com\/wp-content\/uploads\/Rubber-Material-Properties-Natural-Rubber.pdf",
+          "sourceName" : "TSE Industries natural rubber properties; Wikipedia Young's modulus"
+        },
+        "young" : 3000000
+      },
+      "name" : "Plate 24",
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 20000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 20000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "shape" : "Block",
+      "size" : [
+        0.002,
+        0.08
+      ],
+      "velocity" : [
+        0,
+        0
+      ],
+      "wall" : 0.012
+    },
+    {
+      "angle" : 0,
+      "center" : [
+        0.10544301991435837,
+        0.0034890259395543334
+      ],
+      "id" : "251AF750-BAEE-4616-BF46-E431E55966A8",
+      "material" : {
+        "density" : 17600,
+        "poisson" : 0.28,
+        "provenance" : {
+          "condition" : "Sintered, room temperature",
+          "evidence" : "Values from the project materials sheet (snapshot 2026-12-05; Representative). Two-phase composite: the melting value is the binder's; tungsten itself melts near 3695 K. Hardening between yield and tensile strength is illustrative.",
+          "family" : "Tungsten-nickel-iron sintered alloy (93% tungsten)",
+          "id" : "tungsten-heavy-alloy-93",
+          "name" : "Tungsten alloy (heavy)",
+          "source" : "https:\/\/molytun.com\/werkstoff\/w-heavy-metals\/?lang=en",
+          "sourceName" : "Materials sheet, snapshot 2026-12-05 (Representative)"
+        },
+        "young" : 350000000000
+      },
+      "name" : "Block 35",
+      "outline" : {
+        "holes" : [
+          [
+            [
+              -0.014195377834123946,
+              -0.0016806120453857639
+            ],
+            [
+              -0.015248353584805668,
+              -0.002804080943692756
+            ],
+            [
+              -0.016016957657707415,
+              -0.003614426303606006
+            ],
+            [
+              -0.01718147816711968,
+              -0.003965796114980833
+            ],
+            [
+              -0.018171640336444084,
+              -0.003997633689370653
+            ],
+            [
+              -0.01897451865471045,
+              -0.003972190841460839
+            ],
+            [
+              -0.019986314047658715,
+              -0.0037212318416231355
+            ],
+            [
+              -0.02099463996134654,
+              -0.003178360380873645
+            ],
+            [
+              -0.021744115510604345,
+              -0.002538139413816821
+            ],
+            [
+              -0.022246849858341022,
+              -0.001651653448274639
+            ],
+            [
+              -0.02237549270699732,
+              -0.0005781557476948192
+            ],
+            [
+              -0.02240583364327481,
+              0.000313772538255879
+            ],
+            [
+              -0.022230046694079714,
+              0.0010804594258055984
+            ],
+            [
+              -0.021770102590555007,
+              0.001766463913299065
+            ],
+            [
+              -0.021345873714711167,
+              0.002299607226318333
+            ],
+            [
+              -0.021013143850735494,
+              0.002761592199996251
+            ],
+            [
+              -0.020586533959712938,
+              0.0030943220639719107
+            ],
+            [
+              -0.019734198554734184,
+              0.0035549464575476996
+            ],
+            [
+              -0.01855919565557937,
+              0.004203939016378446
+            ],
+            [
+              -0.01745449712202468,
+              0.004113007027134024
+            ],
+            [
+              -0.016372990416919475,
+              0.0037113212214350444
+            ],
+            [
+              -0.014891716654512166,
+              0.002851555091936874
+            ],
+            [
+              -0.014204804728421755,
+              0.0017869000031870532
+            ],
+            [
+              -0.01396037286742527,
+              8.889109577333697e-05
+            ]
+          ]
+        ],
+        "outer" : [
+          [
+            -0.015111590117516366,
+            -0.007920934109145317
+          ],
+          [
+            0.004127540426000803,
+            -0.007751872673798815
+          ],
+          [
+            0.02939931583025243,
+            -0.006641069029563367
+          ],
+          [
+            0.04142680232266027,
+            -0.0006721866882195516
+          ],
+          [
+            0.029152779353100816,
+            0.0072832794400271225
+          ],
+          [
+            0.0041184094453655395,
+            0.007805333332868298
+          ],
+          [
+            -0.017087948258077384,
+            0.007920934109145317
+          ],
+          [
+            -0.04142680232266027,
+            -0.0013967428294137927
+          ]
+        ]
+      },
+      "plasticity" : {
+        "hardeningFraction" : 0.32,
+        "response" : "Elastoplastic",
+        "table" : {
+          "points" : [
+            {
+              "strain" : 0,
+              "stress" : 620000000
+            },
+            {
+              "strain" : 0.005,
+              "stress" : 662000000
+            },
+            {
+              "strain" : 0.02,
+              "stress" : 732000000
+            },
+            {
+              "strain" : 0.06,
+              "stress" : 830000000
+            },
+            {
+              "strain" : 0.12,
+              "stress" : 900000000
+            }
+          ]
+        },
+        "yieldFraction" : 0.016
+      },
+      "refinement" : 2,
+      "shape" : "Outline",
+      "size" : [
+        0.08285360464532054,
+        0.015841868218290634
+      ],
+      "velocity" : [
+        -400,
+        0
+      ],
+      "wall" : 0.012
+    }
+  ],
+  "shearTearing" : true
+}
