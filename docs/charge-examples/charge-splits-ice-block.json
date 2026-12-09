@@ -1,0 +1,23 @@
+{
+  "description": "Split an ice block with a buried charge: the same scene as the kit example buried-charge-splits-ice-block.json, kept here with the open-air example as the pair to try. See that file's description for what is typical and what the app does with it in this version.",
+  "duration": 0.0005,
+  "meshResolution": "fine",
+  "parts": [
+    { "name": "Ice block", "shape": "outline", "center": [0, 0],
+      "outline": {
+        "outer": [[-0.03, -0.02], [0.03, -0.02], [0.03, 0.02], [-0.03, 0.02]],
+        "holes": [[[-0.002, -0.002], [0.002, -0.002], [0.002, 0.002], [-0.002, 0.002]]],
+        "meshSize": 0.002
+      },
+      "material": { "young": 9e9, "density": 917, "poisson": 0.33 },
+      "fracture": { "strength": 1e6, "energy": 1.0 } },
+    { "name": "Buried charge", "shape": "outline", "center": [0, 0],
+      "outline": {
+        "outer": [[-0.0015, -0.0015], [0.0015, -0.0015], [0.0015, 0.0015], [-0.0015, 0.0015]],
+        "meshSize": 0.0005
+      },
+      "material": { "young": 5e9, "density": 1600, "poisson": 0.3 },
+      "charge": { "fill": "slow-propellant", "trigger": "time", "triggerValue": 0 } }
+  ],
+  "monitor": "Ice block"
+}

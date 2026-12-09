@@ -340,8 +340,13 @@ enum SceneDocument {
             guard let part = object(raw, path) else { return [:] }
             if let name = part["name"] as? String { path += " \"\(name)\"" }
             keys(part, path, allowed: ["id", "name", "shape", "center", "size", "wall", "angle", "velocity", "material",
-                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "extraClamps", "grip", "outline", "gasPocket", "description", "friction"])
+                                       "plasticity", "fracture", "refinement", "notch", "bondedLayer", "support", "extraClamps", "grip", "outline", "gasPocket", "charge", "description", "friction"])
             var out: Object = ["id": id]
+            // J7 charge body: keys checked here, values when the part is decoded.
+            if let charge = object(part["charge"], path + ".charge") {
+                keys(charge, path + ".charge", allowed: ["fill", "trigger", "triggerValue", "frontSpeed", "sweepDirection"])
+                out["charge"] = charge
+            }
             // Passed through as written; its fields are checked when the part is decoded and validated.
             if let pocket = object(part["gasPocket"], path + ".gasPocket") { out["gasPocket"] = pocket }
             if let friction = number(part["friction"], path + ".friction") {

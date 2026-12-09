@@ -11,8 +11,8 @@ import simd
 // energy go into the open gas cells next to it through `deposit(...)`, or into a `PendingInventory` when no open cell
 // joined to the charge's own gas is near. Triangles under 1e-3 retire whole. The gas then pushes every body.
 //
-// Kept apart: the solver computes the gas flow, the burn front and the pushes; the burn speeds come from the category's
-// TYPICAL, UNCHECKED burn time (`PocketFill.burnTime`), turned into a speed by a guess (see `ConsumedCharge.burnMode`).
+// Kept apart: the solver computes the gas flow, the burn front and the pushes; the front speeds are the category's
+// TYPICAL, UNCHECKED front speed (`PocketFill.frontSpeed`; the slow ones are sped up on purpose, see there).
 // The charge's own stiffness is a guess too. Nothing here is checked against experiments.
 //
 // Simplifications (labelled, not hidden):
@@ -21,6 +21,71 @@ import simd
 // - The burnt gas and the outside air are one kind of gas (as in the existing flowing-gas model).
 // - Bodies do not touch each other here (no contact): scenes keep gaps.
 // - This engine is not yet wired into `AssemblySimulation`, scene files or the app; it runs headless from ImpactCheck.
+
+/// Scene-file settings of a body that is a charge (J7): the body is made of an energetic fill and burns away into gas.
+/// Saved as the part's `charge` field; nil on every body saved before J7.
+public struct ChargeBody: Codable, Equatable, Sendable {
+    /// Category id (`PocketFill.categoryIDs`, e.g. "fast-charge").
+    public var fill: String
+    /// What sets it off: a timer (`time`, seconds), an impact (`shock`, pascals), heat (`temperature`, kelvin) or a
+    /// nearby charge (`neighbor`, metres). Same words and units as a cavity fill's release.
+    public var trigger: GasPocket.Trigger
+    public var triggerValue: Double
+    /// How fast the burning front moves (m/s); nil uses the category's typical value.
+    public var frontSpeed: Double?
+    /// Fast categories only: which way the front sweeps (body frame); nil runs it along +x from the lowest-x point.
+    public var sweepDirection: Point?
+
+    public init(fill: String = "fast-charge", trigger: GasPocket.Trigger = .time, triggerValue: Double? = nil,
+                frontSpeed: Double? = nil) {
+        self.fill = fill
+        self.trigger = trigger
+        self.triggerValue = triggerValue ?? GasPocket.Release.typicalTriggerValue(trigger, fill: fill) ?? 0
+        self.frontSpeed = frontSpeed
+    }
+
+    private enum CodingKeys: String, CodingKey { case fill, trigger, triggerValue, frontSpeed, sweepDirection }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fill = try c.decodeIfPresent(String.self, forKey: .fill) ?? "fast-charge"
+        guard PocketFill(id: fill) != nil else {
+            throw DecodingError.dataCorruptedError(forKey: .fill, in: c, debugDescription:
+                "unknown charge fill \"\(fill)\"; use one of \(PocketFill.categoryIDs.joined(separator: ", "))")
+        }
+        trigger = try c.decodeIfPresent(GasPocket.Trigger.self, forKey: .trigger) ?? .time
+        guard trigger != .wallStress else {
+            throw DecodingError.dataCorruptedError(forKey: .trigger, in: c, debugDescription:
+                "a charge body is set off by time, shock, temperature or neighbor (wallStress is for cavity fills)")
+        }
+        triggerValue = try c.decodeIfPresent(Double.self, forKey: .triggerValue)
+            ?? GasPocket.Release.typicalTriggerValue(trigger, fill: fill) ?? 0
+        frontSpeed = try c.decodeIfPresent(Double.self, forKey: .frontSpeed)
+        if let v = frontSpeed, !(v > 0 && v.isFinite) {
+            throw DecodingError.dataCorruptedError(forKey: .frontSpeed, in: c, debugDescription: "frontSpeed must be a positive speed in m/s")
+        }
+        sweepDirection = try c.decodeIfPresent(Point.self, forKey: .sweepDirection)
+        if let d = sweepDirection, !(simd_length(d) > 0) {
+            throw DecodingError.dataCorruptedError(forKey: .sweepDirection, in: c, debugDescription: "sweepDirection must not be [0, 0]")
+        }
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(fill, forKey: .fill)
+        try c.encode(trigger, forKey: .trigger)
+        try c.encode(triggerValue, forKey: .triggerValue)
+        try c.encodeIfPresent(frontSpeed, forKey: .frontSpeed)
+        try c.encodeIfPresent(sweepDirection, forKey: .sweepDirection)
+    }
+
+    /// The category this charge is made of.
+    public var pocketFill: PocketFill? { PocketFill(id: fill) }
+    /// The front speed it burns at (m/s).
+    public var speed: Double? { frontSpeed ?? pocketFill?.typicalFrontSpeed }
+
+    /// Plain-words note shown with a charge body. The app's own runs do not burn charges yet (J7): the body runs as a
+    /// plain solid there, so this says so rather than let the numbers pass as a charge's.
+    public static let appRunNote = "Note: this body is set as a charge. In this version the app's own runs still treat it as a plain solid: it does not burn, make gas or push anything yet. The burning charge runs in the headless check (ImpactCheck --charge-scene). Its numbers in an app run are not a charge's."
+}
 
 /// A charge body: which energetic category it is made of and when it starts burning.
 package struct ConsumedCharge: Sendable {
@@ -40,22 +105,21 @@ package struct ConsumedCharge: Sendable {
         self.triggerTime = triggerTime
     }
 
-    /// Fast categories (a burn time of 0.1 ms or less, i.e. "fast high-pressure pulse") sweep a straight front across the
-    /// charge; the rest burn inward from every exposed edge. Speeds: TYPICAL burn time from the category, turned into a
-    /// speed so the charge is gone in about that time (sweep: its length along the front's direction; regression: half
-    /// its smaller width). That mapping is a guess.
+    /// Front speed (m/s) set on this charge; nil uses the fill's typical value (`PocketFill.typicalFrontSpeed`).
+    package var frontSpeed: Double?
+    /// The front speed this charge burns at (m/s). J7: its own setting, independent of the burn time and the charge's size.
+    package var speed: Double { frontSpeed ?? fill.typicalFrontSpeed }
+
+    /// Fast categories ("fast high-pressure pulse", `PocketFill.sweepsAcross`) sweep a straight front across the charge;
+    /// the rest burn inward from every exposed edge. Both move at `speed`, whatever the charge's size. (Before J7 the speed
+    /// was the burn time spread over the charge's size, so a 6 mm fast charge swept at only 300 m/s.)
     package func burnMode(reference: [Point]) -> BurnFront.Mode {
-        let burnTime = fill.burnTime ?? 2e-5
-        let lo = reference.reduce(Point(repeating: .infinity)) { simd_min($0, $1) }
-        let hi = reference.reduce(Point(repeating: -.infinity)) { simd_max($0, $1) }
-        if burnTime <= 1e-4 {
+        if fill.sweepsAcross {
             let d = simd_normalize(sweepDirection)
-            let along = reference.map { simd_dot($0, d) }
             let origin = sweepOrigin ?? reference.min { simd_dot($0, d) < simd_dot($1, d) }!
-            return .sweep(origin: origin, direction: d, speed: (along.max()! - along.min()!) / burnTime)
+            return .sweep(origin: origin, direction: d, speed: speed)
         }
-        let half = 0.5 * min(hi.x - lo.x, hi.y - lo.y)
-        return .regression(speed: half / burnTime)
+        return .regression(speed: speed)
     }
 }
 
@@ -195,6 +259,8 @@ package struct OpenGasScene {
     private var outsideImpulse = Point.zero, fixedImpulse = Point.zero
     private var released = 0.0
     package private(set) var repairMass = 0.0, repairEnergy = 0.0, repairMomentum = Point.zero, acceptedClamps = 0
+    /// Built from a saved scene: what was changed to fit this engine (J7).
+    package var sceneNotes: [String] = []
 
     package init(bodies given: [OpenGasBody], settings: OpenGasSettings) {
         let bodies = given.sorted { $0.key < $1.key }
@@ -799,11 +865,57 @@ package struct OpenGasScene {
         return b
     }
 
+    /// Kinetic energy (J/m) of every free non-charge body, in key order.
+    package func bodyKinetic() -> [(key: Int, kinetic: Double)] {
+        bodies.indices.filter { !bodies[$0].fixed && bodies[$0].charge == nil }.map { i in
+            let m = nodeMass(i)
+            return (bodies[i].key, zip(m, bodies[i].velocity).reduce(0.0) { $0 + 0.5 * $1.0 * simd_length_squared($1.1) })
+        }
+    }
+
     /// Momentum of every free non-charge body, in key order.
     package func bodyMomenta() -> [(key: Int, momentum: Point)] {
         bodies.indices.filter { !bodies[$0].fixed && bodies[$0].charge == nil }.map { i in
             let m = nodeMass(i)
             return (bodies[i].key, zip(m, bodies[i].velocity).reduce(Point.zero) { $0 + $1.0 * $1.1 })
         }
+    }
+}
+
+// MARK: J7: a saved scene run in the open-gas engine
+
+extension OpenGasScene {
+    /// What a saved scene's run in this engine leaves out, in plain words (printed with every run).
+    package static let sceneRunLimits = "Open-gas run of a scene: every body is elastic here (no cracking, bending for good or contact between bodies), only fixed supports hold a body (clamps, grips, links and gravity are not used), and charges set off by impact, heat or a nearby charge are set off at the start instead (only the timer trigger is in this engine)."
+
+    /// Builds an open-gas run from a saved scene (J7). Each body uses the mesh the app would make for it. Charges
+    /// (`AssemblyPart.charge`) burn; the gas sees and pushes every body. Notes lists what was changed to fit this engine.
+    package init(scene: AssemblyScene, cellSize: Double, marginCells: Int = 20, gridShift: Point? = nil) throws {
+        var bodies: [OpenGasBody] = []
+        var notes: [String] = []
+        for (i, part) in scene.parts.enumerated() {
+            let made = try part.makeBody(refinement: part.refinement?.rawValue ?? scene.resolution.rawValue)
+            var charge: ConsumedCharge?
+            if let c = part.charge, let fill = c.pocketFill {
+                var cc = ConsumedCharge(fill: fill, triggerTime: c.trigger == .time ? max(0, c.triggerValue) : 0)
+                if c.trigger != .time { notes.append("\(part.name): set off at the start (its \(c.trigger.rawValue) trigger is not in this engine)") }
+                cc.frontSpeed = c.frontSpeed
+                if let d = c.sweepDirection {
+                    // Body frame to scene frame.
+                    let (s, co) = (sin(part.angle), cos(part.angle))
+                    cc.sweepDirection = Point(co * d.x - s * d.y, s * d.x + co * d.y)
+                }
+                charge = cc
+            }
+            var body = OpenGasBody(key: i, mesh: made.mesh, material: part.material, fixed: part.support?.isFixture == true,
+                                   velocity: part.velocity, charge: charge)
+            body.position = made.position
+            bodies.append(body)
+        }
+        var settings = OpenGasSettings(cellSize: cellSize)
+        settings.marginCells = marginCells
+        if let gridShift { settings.gridShift = gridShift }
+        self.init(bodies: bodies, settings: settings)
+        sceneNotes = notes
     }
 }
