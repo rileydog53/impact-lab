@@ -23,8 +23,10 @@ public struct TimestepDiagnosis: Sendable, Equatable {
     /// Approximate smallest element size of the limiting body (m).
     public let elementSize: Double
 
+    /// `fractured[i]` is true when body i can crack or tear: a fracture setting, or ductile tearing switched on
+    /// for the scene (a tearing body has crack faces but no `fracture` setting of its own).
     init(scene: AssemblyScene, bodies: [Body], squared: [Double], dt: Double, stepScale: Double,
-         stages: [(material: Double, contact: Double, linked: Double)]) {
+         fractured: [Bool], stages: [(material: Double, contact: Double, linked: Double)]) {
         self.dt = dt
         let index = squared.indices.max { squared[$0] < squared[$1] }
         body = index.flatMap { squared[$0] > 0 ? $0 : nil }
@@ -34,8 +36,8 @@ public struct TimestepDiagnosis: Sendable, Equatable {
         withoutFractureStep = bound(stages.map(\.linked).max() ?? 0)
         if let body {
             let stage = stages[body], full = squared[body]
-            let fractured = scene.parts[body].fracture != nil
-            if fractured && full > 1.5 * stage.linked { cause = .fracture }
+            let canCrack = fractured.indices.contains(body) && fractured[body]
+            if canCrack && full > 1.5 * stage.linked { cause = .fracture }
             else if stage.linked > 1.5 * stage.contact { cause = .connections }
             else if stage.contact > 1.5 * stage.material { cause = .contact }
             else { cause = .material }
