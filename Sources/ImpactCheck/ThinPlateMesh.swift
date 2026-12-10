@@ -93,12 +93,20 @@ private func plateCost() throws {
     add("saved 40-plate stack") {
         try AssemblyScene.document(try Data(contentsOf: URL(fileURLWithPath: "research/multilayer-stack/stop-a-steel-ball-with-40-thin-plates.impact-assembly.json")))
     }
-    func measure(_ scene: AssemblyScene, legacy: Bool) throws -> (triangles: Int, dt: Double, perBody: [Int]) {
+    func measure(_ scene: AssemblyScene, legacy: Bool, timed: Bool = false) throws -> (triangles: Int, dt: Double, perBody: [Int], stepSeconds: Double) {
         AssemblyPart.legacyBlockCells = legacy
         defer { AssemblyPart.legacyBlockCells = false }
-        let sim = try AssemblySimulation(scene)
+        var sim = try AssemblySimulation(scene)
         let per = (0..<sim.bodyCount).map { sim.body($0).mesh.elements.count }
-        return (per.reduce(0, +), sim.dt, per)
+        var perStep = 0.0
+        if timed {
+            // Wall time of the first 600 steps (the scene's early, mostly quiet phase), per step.
+            let started = Date()
+            var n = 0
+            while n < 600, sim.step() { n += 1 }
+            perStep = n > 0 ? Date().timeIntervalSince(started) / Double(n) : 0
+        }
+        return (per.reduce(0, +), sim.dt, per, perStep)
     }
     print("  scene | triangles before -> after | time step before -> after | cost per simulated microsecond (triangles / time step), after / before")
     var changed = 0
@@ -108,8 +116,13 @@ private func plateCost() throws {
         changed += 1
         let bodies = zip(before.perBody, after.perBody).filter { $0 != $1 }.count
         let cost = (Double(after.triangles) / after.dt) / (Double(before.triangles) / before.dt)
-        print(String(format: "  %@ | %d bodies changed | %d -> %d triangles | dt %@ -> %@ | cost x%.2f",
-                     name, bodies, before.triangles, after.triangles, TimestepDiagnosis.format(before.dt), TimestepDiagnosis.format(after.dt), cost))
+        var measured = ""
+        if let b = try? measure(scene, legacy: true, timed: true), let a = try? measure(scene, legacy: false, timed: true), b.stepSeconds > 0 {
+            // Whole-run cost = cost of a step x number of steps (1 / dt) for the same simulated time.
+            measured = String(format: " | measured per step %.2f -> %.2f ms, whole run x%.1f", b.stepSeconds * 1e3, a.stepSeconds * 1e3, a.stepSeconds / b.stepSeconds * b.dt / a.dt)
+        }
+        print(String(format: "  %@ | %d bodies changed | %d -> %d triangles | dt %@ -> %@ | by count x%.2f%@",
+                     name, bodies, before.triangles, after.triangles, TimestepDiagnosis.format(before.dt), TimestepDiagnosis.format(after.dt), cost, measured))
     }
     print("  \(changed) of \(scenes.count) scenes change; the rest are bit-for-bit the same meshes as before.")
 }

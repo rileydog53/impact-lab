@@ -342,25 +342,34 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
     public static let thinBlockCellCap = 6000
     /// A block cell longer than this many times its height (or the reverse) counts as a sliver.
     public static let sliverAspect = 2.0
+    /// Cells across the short side below which a sliver counts as thin; and the length-to-height ratio past which a sliver counts however fine.
+    public static let acrossForBending = 8
+    public static let hardSliverAspect = 4.0
+
+    /// Test hook for before/after reports only: when set, blocks are meshed with the earlier counts (no near-square rule).
+    package nonisolated(unsafe) static var legacyBlockCells = false
 
     /// Cells along x and y of a block. The base rule is about 9 mm cells, at least 3 across (times the mesh
     /// refinement). That rule gives a thin plate very long flat cells: a 40 × 2 mm plate got cells 15 times longer
     /// than tall, which came out about 27 times too stiff in bending (research/thin-plate-elements, 2026-12-10).
-    /// So when the base rule would make cells more than `sliverAspect` times longer than tall (or the reverse), the
-    /// long direction gets more cells until they are near square, at most `thinBlockCellCap` cells in all. Blocks
-    /// whose cells are already within the limit keep exactly the old counts. Counts only ever go up.
-    /// Test hook for before/after reports only: when set, blocks are meshed with the earlier counts (no near-square rule).
-    package nonisolated(unsafe) static var legacyBlockCells = false
-
+    /// So when a thin block (fewer than `acrossForBending` cells across its short side) would get cells more than
+    /// `sliverAspect` times longer than tall, or any block would get cells more than `hardSliverAspect` times, the long
+    /// direction gets more cells until they are near square, at most `thinBlockCellCap` cells in all. Every other block
+    /// keeps exactly the old counts. Counts only ever go up.
     func blockCellCounts(refinement: Int) -> (x: Int, y: Int) {
         let nx0 = max(3, Int((size.x / 0.009).rounded())) * refinement
         let ny0 = max(3, Int((size.y / 0.009).rounded())) * refinement
         guard size.x > 0, size.y > 0, !Self.legacyBlockCells else { return (nx0, ny0) }
         let hx = size.x / Double(nx0), hy = size.y / Double(ny0)
         var nx = nx0, ny = ny0
-        if hx > Self.sliverAspect * hy {
+        // Thin = fewer than 8 cells across the short side (the "about 8 across" the bending note already uses), or a
+        // really long sliver (more than 4 to 1). A body with 8 or more cells across and a mild sliver is left alone.
+        let fewAcross = min(nx0, ny0) < Self.acrossForBending
+        let aspect = max(hx / hy, hy / hx)
+        guard (fewAcross && aspect > Self.sliverAspect) || aspect > Self.hardSliverAspect else { return (nx0, ny0) }
+        if hx > hy {
             nx = max(nx0, min(Int((size.x / hy).rounded()), Self.thinBlockCellCap / ny0))
-        } else if hy > Self.sliverAspect * hx {
+        } else {
             ny = max(ny0, min(Int((size.y / hx).rounded()), Self.thinBlockCellCap / nx0))
         }
         return (nx, ny)
@@ -370,6 +379,8 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
     func thinBlockCapNote(refinement: Int) -> String? {
         guard shape == .block else { return nil }
         let (nx, ny) = blockCellCounts(refinement: refinement)
+        let base = (x: max(3, Int((size.x / 0.009).rounded())) * refinement, y: max(3, Int((size.y / 0.009).rounded())) * refinement)
+        guard (nx, ny) != (base.x, base.y) else { return nil }
         let hx = size.x / Double(nx), hy = size.y / Double(ny)
         let aspect = max(hx / hy, hy / hx)
         guard aspect > Self.sliverAspect else { return nil }
