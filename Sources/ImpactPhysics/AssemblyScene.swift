@@ -253,6 +253,8 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
     /// A sealed gas pocket in one of the outline's holes. nil (the default, and every scene saved before
     /// pockets existed) leaves the body exactly as before.
     public var gasPocket: GasPocket?
+    /// This body is a charge made of an energetic fill that burns away into gas (J7). nil on every body saved before J7.
+    public var charge: ChargeBody?
     /// Sliding friction of this body's surface, overriding the typical value for its material (0 = frictionless).
     /// Between two bodies that both set one, the pair uses √(a·b); one set value is used as is; nil on both keeps
     /// the typical value for the material pair (ContactFriction). nil in every scene saved before 2026-12-06.

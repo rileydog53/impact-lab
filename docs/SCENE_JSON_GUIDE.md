@@ -70,6 +70,7 @@ The timestep is never set by the file.
 | `outline` | `{ "outer": [[x,y],...], "holes": [[[x,y],...], ...], "meshSize": m }`: any polygon with any number of holes, points in metres in the body's own frame (the outline's box is centred on `center`), at least 3 points per ring, no self-crossing, holes strictly inside the outer ring and apart from each other. Curves are written as many short straight segments (a 16-point ring is a rounded circle). `meshSize` is the target triangle edge, 0.00005 to 1 m (default 12 mm divided by the mesh level). One outline body has **one material**; a second material is a second body. | `outer` required |
 | `bondedLayer` | a second (and `third`) material glued inside one **block**: `{ "interfaceFraction": 0.4, "material": ..., "fracture": {...}, "bond": {...}, "third": { "interfaceFraction": 0.7, ... } }`. See "Layered example". | blocks only (not `round`, `enclosure` or `outline`); no `notch` |
 | `gasPocket` | a sealed gas cavity in one hole of an `outline` body, optionally with a charge | See "Gas pockets and charges" below. Unknown keys inside it are errors in the validator. |
+| `charge` | this body **is** a charge: it is made of one of the five fills and burns away into gas | See "A charge body" below. Unknown keys inside it are errors. |
 | `id` | optional UUID or readable text used as an alias | generated |
 
 At least one body must not be a `fixed` support.
@@ -145,6 +146,30 @@ Rules and traps:
 - Leave out `ventTime`, `ventModel`, `dischargeCoefficient`, `molarMass`, `crackLoading` and `gamma` unless asked: they belong to the older uniform-gas model and do nothing once `flow` is on.
 - The charge is an **illustrative cause with real energy accounting**: the energy and gas numbers are typical values per category and the release is a steady burn, not a detonation-wave model. Say in `description` that the numbers are typical values you chose and that the flowing gas is not checked against experiments. Scenes must be engineering jobs (breaking ice, bursting a test vessel, an actuator, venting a cell pack); name them by the job.
 - Older materials-sheet ids (two showcase files carry one) still open, but new scenes use only the five categories.
+
+### A charge body (`charge`)
+
+A body with a `charge` is a charge made of one of the five fills (the same names as `release.fill`). Once set off, the body itself burns away and its gas spreads around the bodies. Give it an `outline` (or a block) the size of the charge; its `material` is used only by the app's own runs, see below.
+
+```json
+{ "name": "Buried charge", "shape": "outline", "center": [0, 0],
+  "outline": { "outer": [[-0.0015, -0.0015], [0.0015, -0.0015], [0.0015, 0.0015], [-0.0015, 0.0015]], "meshSize": 0.0005 },
+  "material": { "young": 5e9, "density": 1600, "poisson": 0.3 },
+  "charge": { "fill": "slow-propellant", "trigger": "time", "triggerValue": 0 } }
+```
+
+| Key | Meaning |
+|---|---|
+| `charge.fill` | one of `fast-charge`, `slow-propellant`, `thermite-type`, `battery-pack`, `gas-generator`. **Write only these.** |
+| `charge.trigger`, `charge.triggerValue` | what sets it off: `time` (seconds; 0 = at the start), `shock` (a hard hit, Pa), `temperature` (heat, K) or `neighbor` (a nearby charge, metres). Leave `triggerValue` out for the category's typical value. `wallStress` is for cavity fills only. |
+| `charge.frontSpeed` | how fast the burning front moves, m/s. Leave it out for the category's typical value: 4,000 m/s for `fast-charge` (a typical value from civilian mining-engineering texts), 10, 5, 2.5 and 2.5 m/s for the other four (illustrative, sped up: real surface burn rates are millimetres to centimetres per second). It does not depend on the burn time or the charge's size. |
+| `charge.sweepDirection` | `fast-charge` only: `[x, y]`, which way the front sweeps across the body (body frame). Default `[1, 0]`, from the body's lowest-x point. The other fills burn inward from every exposed edge. |
+
+Rules and traps for a charge body:
+
+- Keep a gap between a charge and every other body (the gas fills it); for a **buried** charge draw a hole in the host body a little larger than the charge and put the charge in it. See [`buried-charge-splits-ice-block.json`](scene-ai-examples/buried-charge-splits-ice-block.json).
+- Do not put a `gasPocket` on a charge body, and do not make it a `fixed` support.
+- **In this version the app's own runs treat a charge body as a plain solid**: it does not burn, make gas or push anything there, and the editor shows a note saying so. The burning charge runs headless with `ImpactCheck --charge-scene scene.json --timeout 300`, where every body is elastic (no cracking or contact) and only the `time` trigger is used (other triggers go off at the start). Say this in `description`.
 
 ## Connections and gauges
 

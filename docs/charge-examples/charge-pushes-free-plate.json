@@ -1,0 +1,13 @@
+{
+  "description": "A charge in open air pushes a free plate: a 6 x 6 mm charge body (category slow-propellant, a sustained gas push) stands 2 mm from a free 4 x 30 mm aluminium plate. Set off by its timer at the start, it burns away from every exposed edge and its gas spreads into the open air around both bodies, pushing the plate. The charge's stiffness and the mesh sizes are typical values chosen by the author. In this version the app's own runs treat the charge as a plain solid (a note says so); the burning charge runs headless with ImpactCheck --charge-scene, where bodies are elastic and do not crack. Not checked against experiments.",
+  "duration": 0.0005,
+  "meshResolution": "fine",
+  "parts": [
+    { "name": "Charge", "shape": "outline", "center": [0, 0],
+      "outline": { "outer": [[-0.003, -0.003], [0.003, -0.003], [0.003, 0.003], [-0.003, 0.003]], "meshSize": 0.001 },
+      "material": { "young": 5e9, "density": 1600, "poisson": 0.3 },
+      "charge": { "fill": "slow-propellant", "trigger": "time", "triggerValue": 0 } },
+    { "name": "Free plate", "size": [0.004, 0.03], "center": [0.007, 0], "material": "aluminum-6061-t6" }
+  ],
+  "monitor": "Free plate"
+}

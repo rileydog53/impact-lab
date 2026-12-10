@@ -325,7 +325,19 @@ public struct PocketFill: Sendable {
     public let gasPerKilogram: Double
     public let gasShare: Double
     /// Typical time to burn through (s) for the plain categories; nil for the older sheet rows (they keep the 20 µs default).
+    /// Used by the cavity fill's timed release. A consumed charge (a body made of the fill) uses `frontSpeed` instead.
     public let burnTime: Double?
+    /// How fast the burning front moves through a consumed charge (m/s), for the plain categories; nil for the older sheet
+    /// rows (they fall back to `typicalFrontSpeed`). Its own setting: it does not depend on the burn time or the charge size.
+    public let frontSpeed: Double?
+
+    /// True when this fill's front sweeps straight across a charge ("fast high-pressure pulse"); else it burns inward
+    /// from every exposed edge. Fast means a burn time of 0.1 ms or less, as in J6.
+    public var sweepsAcross: Bool { (burnTime ?? 2e-5) <= 1e-4 }
+    /// The front speed a consumed charge of this fill uses (m/s): `frontSpeed`, else the fast or slow category's value.
+    public var typicalFrontSpeed: Double {
+        frontSpeed ?? (sweepsAcross ? Self.categoryTable["fast-charge"]!.front : Self.categoryTable["slow-propellant"]!.front)
+    }
 
     /// True for the five plain categories, false for the older sheet rows kept so saved scenes still load.
     public var isCategory: Bool { Self.categoryTable[record.id] != nil }
@@ -360,22 +372,31 @@ public struct PocketFill: Sendable {
 
     /// The five plain categories shown in the editor (Joseph, 2026-12-08: general categories with a few knobs, not named
     /// compounds). Each row: density kg/m³, energy MJ/kg, decomposition/ignition K (nil: use the typical table), gas mol/kg,
-    /// gas share, burn time s. ROUNDED, TYPICAL, UNCHECKED: the first four are rounded from the project materials sheet
-    /// (public handbook figures, not re-sourced against Wikipedia or a textbook); the gas generator is an order-of-magnitude
-    /// guess (azide-type airbag fuels make a lot of gas and store little energy). The knobs stay editable.
-    static let categoryTable: [String: (record: EnergeticRecord, gas: Double, share: Double, burn: Double)] = {
-        func row(_ id: String, _ name: String, _ density: Double, _ energy: Double, _ ignition: Double?, _ gas: Double, _ share: Double, _ burn: Double)
-            -> (record: EnergeticRecord, gas: Double, share: Double, burn: Double) {
+    /// gas share, burn time s, front speed m/s. ROUNDED, TYPICAL, UNCHECKED: the first four are rounded from the project
+    /// materials sheet (public handbook figures, not re-sourced against Wikipedia or a textbook); the gas generator is an
+    /// order-of-magnitude guess (azide-type airbag fuels make a lot of gas and store little energy). The knobs stay editable.
+    ///
+    /// Front speed (J7), each a TYPICAL VALUE, not checked against a source page:
+    /// - Fast high-pressure pulse: 4,000 m/s. Civilian mining-engineering texts give roughly 3,000 to 6,000 m/s for
+    ///   commercial rock-blasting agents (for example Persson, Holmberg and Lee, "Rock Blasting and Explosives
+    ///   Engineering", CRC Press 1994); 4,000 m/s is a round middle value, from memory, not re-checked against the book.
+    /// - The four slower fills: ILLUSTRATIVE, SPED UP. Real surface burn rates of gas-making fills are of the order of
+    ///   millimetres to a few centimetres per second and rise with pressure (general combustion texts; not checked here).
+    ///   At real speed a centimetre-sized charge would take seconds to burn, far beyond what a run can step through, so
+    ///   these are set so a charge about a centimetre across burns in about the category's burn time.
+    static let categoryTable: [String: (record: EnergeticRecord, gas: Double, share: Double, burn: Double, front: Double)] = {
+        func row(_ id: String, _ name: String, _ density: Double, _ energy: Double, _ ignition: Double?, _ gas: Double, _ share: Double,
+                 _ burn: Double, _ front: Double) -> (record: EnergeticRecord, gas: Double, share: Double, burn: Double, front: Double) {
             (EnergeticRecord(id: id, name: name, density: density, energyReleased: energy, specificHeat: nil, meltingPoint: nil,
                              decompositionTemp: ignition, thermalConductivity: nil, status: "Typical (category)",
-                             sourceNote: "Typical for the category, rounded; not re-sourced. Edit the knobs to suit."), gas, share, burn)
+                             sourceNote: "Typical for the category, rounded; not re-sourced. Edit the knobs to suit."), gas, share, burn, front)
         }
         let rows = [
-            row("fast-charge", "Fast high-pressure pulse", 1650, 4.5, 470, 33, 0.6, 2e-5),
-            row("slow-propellant", "Sustained gas push", 1600, 4.0, 443, 38, 0.6, 5e-4),
-            row("thermite-type", "High-heat, low-gas fill", 2500, 4.0, nil, 0.5, 0.05, 1e-3),
-            row("battery-pack", "Thermal-runaway cell pack", 2200, 1.5, 413, 4, 0.2, 2e-3),
-            row("gas-generator", "Rapid gas inflator", 1800, 1.0, 573, 20, 0.8, 2e-3),
+            row("fast-charge", "Fast high-pressure pulse", 1650, 4.5, 470, 33, 0.6, 2e-5, 4000),
+            row("slow-propellant", "Sustained gas push", 1600, 4.0, 443, 38, 0.6, 5e-4, 10),
+            row("thermite-type", "High-heat, low-gas fill", 2500, 4.0, nil, 0.5, 0.05, 1e-3, 5),
+            row("battery-pack", "Thermal-runaway cell pack", 2200, 1.5, 413, 4, 0.2, 2e-3, 2.5),
+            row("gas-generator", "Rapid gas inflator", 1800, 1.0, 573, 20, 0.8, 2e-3, 2.5),
         ]
         return Dictionary(uniqueKeysWithValues: rows.map { ($0.record.id, $0) })
     }()
@@ -395,12 +416,13 @@ public struct PocketFill: Sendable {
 
     public init?(id: String) {
         if let c = Self.categoryTable[id] {
-            record = c.record; gasPerKilogram = c.gas; gasShare = c.share; burnTime = c.burn
+            record = c.record; gasPerKilogram = c.gas; gasShare = c.share; burnTime = c.burn; frontSpeed = c.front
             return
         }
         guard let record = MaterialProfile.energeticData.first(where: { $0.id == id }) else { return nil }
         self.record = record
         burnTime = nil
+        frontSpeed = nil
         let t = Self.typical[id] ?? (GasPocket.Release.typicalGasPerKilogram, 0.3)
         gasPerKilogram = t.gas
         gasShare = t.share

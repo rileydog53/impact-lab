@@ -1032,6 +1032,19 @@
               }
             }
           },
+          "charge": {
+            "type": "object",
+            "description": "This body is a charge made of one of the five fills; once set off it burns away into gas (J7). In this version the app's own runs treat it as a plain solid; ImpactCheck --charge-scene runs the burning charge.",
+            "additionalProperties": false,
+            "required": ["fill"],
+            "properties": {
+              "fill": { "enum": ["fast-charge", "slow-propellant", "thermite-type", "battery-pack", "gas-generator"] },
+              "trigger": { "enum": ["time", "shock", "temperature", "neighbor"], "description": "What sets it off. Default time." },
+              "triggerValue": { "type": "number", "description": "Seconds (time), Pa (shock), K (temperature) or metres (neighbor). Leave out for the category's typical value." },
+              "frontSpeed": { "type": "number", "exclusiveMinimum": 0, "description": "How fast the burning front moves, m/s. Leave out for the category's typical value." },
+              "sweepDirection": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "fast-charge only: which way the front sweeps, body frame. Default [1, 0]." }
+            }
+          },
           "gasPocket": {
             "type": "object",
             "description": "A sealed gas cavity in one hole of an outline body, optionally filled with a charge that releases energy. Needs shape outline with at least one hole. The app (not this schema) checks ranges; ImpactCheck --validate-scene also rejects misspelled keys in here.",

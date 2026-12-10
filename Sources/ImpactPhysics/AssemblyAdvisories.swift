@@ -135,6 +135,7 @@ extension AssemblyScene {
     public func advisories(for part: AssemblyPart) -> [String] {
         var notes: [String] = []
         let mesh = part.refinement ?? resolution
+        if part.charge != nil { notes.append(ChargeBody.appRunNote) }
         if let bending = bendingAdvisory(for: part) { notes.append(bending) }
         if let crack = fractureResolutionAdvisory(for: part) { notes.append(crack) }
         if let capped = part.thinBlockCapNote(refinement: mesh.rawValue) { notes.append("Note: " + capped) }

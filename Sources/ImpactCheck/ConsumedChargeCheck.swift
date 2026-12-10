@@ -202,6 +202,118 @@ func consumedChargeCheck() throws {
                "pending flushes exactly once, when a cell opens, with exactly what was stored")
     }
 
+    // 7. J7: the front speed is its own setting. A 6 mm and a 60 mm fast charge (each 6 mm tall, front running along
+    // the length) must sweep at the stated speed within 2%, release the same energy per kilogram, and turn all their mass
+    // into gas. Speed is measured from the burnt area: between 20% and 80% burnt, area burnt per second / height.
+    do {
+        let fill = PocketFill(id: "fast-charge")!
+        var perMass: [Double] = []
+        for length in [6, 60] {
+            var settings = OpenGasSettings(cellSize: cell)
+            settings.marginCells = 10
+            var scene = OpenGasScene(bodies: [chargeBody(key: 0, squares(0, length, 0, 6), fill: "fast-charge")], settings: settings)
+            let start = scene.books()
+            let area0 = start.chargeArea, height = 6 * cell
+            var samples: [(t: Double, burnt: Double)] = []
+            let steps = try run(&scene, maxSteps: 20_000, extra: 5) { b in samples.append((0, area0 - b.chargeArea)) }
+            // Times: every step is the same length, so step k ends at (k + 1) dt.
+            let dt = scene.time / Double(steps)
+            let window = samples.indices.filter { samples[$0].burnt >= 0.2 * area0 && samples[$0].burnt <= 0.8 * area0 }
+            var sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0
+            for k in window { let t = Double(k + 1) * dt, a = samples[k].burnt; sx += t; sy += a; sxx += t * t; sxy += t * a }
+            let n = Double(window.count)
+            let slope = n >= 2 ? (n * sxy - sx * sy) / (n * sxx - sx * sx) : .nan
+            let measured = slope / height
+            let end = scene.books()
+            let mass0 = area0 * fill.density!
+            let energyPerKg = end.released / mass0
+            perMass.append(energyPerKg)
+            let gasShareOfMass = scene.deposited.mass / mass0
+            print(String(format: "  fast charge %d mm long: %d steps of %.3g us, front %.0f m/s measured over %d steps (stated %.0f), released %.4g MJ/kg, gas made %.6f of its mass",
+                         length, steps, dt * 1e6, measured, window.count, fill.typicalFrontSpeed, energyPerKg / 1e6, gasShareOfMass))
+            expect(window.count >= 2 && abs(measured / fill.typicalFrontSpeed - 1) < 0.02,
+                   String(format: "%d mm fast charge sweeps at the stated %.0f m/s within 2%% (%.0f m/s)", length, fill.typicalFrontSpeed, measured))
+            expect(abs(gasShareOfMass - 1) < 1e-9 && end.pendingMass == 0, "\(length) mm fast charge: all of its mass becomes gas")
+        }
+        let stated = fill.energyPerKilogram! * fill.gasShare
+        expect(perMass.allSatisfy { abs($0 / stated - 1) < 1e-9 },
+               String(format: "6 mm and 60 mm charges release the same energy per kilogram (%.6g and %.6g MJ/kg; stated %.6g)",
+                      perMass[0] / 1e6, perMass[1] / 1e6, stated / 1e6))
+    }
+
+    // 8. J7 save and open: the strict scene reader round-trips every charge field through the app's own save (every
+    // trigger, a set front speed and sweep direction), and rejects an unknown key, an unknown fill and the cavity-only trigger.
+    do {
+        let path = "docs/scene-ai-examples/buried-charge-splits-ice-block.json"
+        let base = try AssemblyScene.document(Data(contentsOf: URL(fileURLWithPath: path)))
+        let at = base.parts.firstIndex { $0.charge != nil }!
+        expect(base.parts[at].charge == ChargeBody(fill: "slow-propellant", trigger: .time, triggerValue: 0),
+               "kit example opens with its charge body (slow-propellant, timer at 0)")
+        var variants: [ChargeBody] = []
+        for trigger in [GasPocket.Trigger.time, .shock, .temperature, .neighbor] {
+            var c = ChargeBody(fill: "fast-charge", trigger: trigger)
+            if trigger == .time { c.triggerValue = 2.5e-5 }
+            c.frontSpeed = trigger == .shock ? 3000 : nil
+            c.sweepDirection = trigger == .shock ? Point(0, 1) : nil
+            variants.append(c)
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("j7-charge-roundtrip-\(ProcessInfo.processInfo.processIdentifier).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        for c in variants {
+            var scene = base
+            scene.parts[at].charge = c
+            try scene.save(to: file)
+            let back = try AssemblyScene.open(file).parts[at].charge
+            expect(back == c, "save and open keep the charge (\(c.trigger.rawValue), value \(c.triggerValue), front \(c.frontSpeed.map { "\($0) m/s" } ?? "typical"))")
+        }
+        let text = try String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8)
+        for (bad, what) in [("\"triggerValue\": 0 }", "\"triggerValue\": 0, \"fuse\": 1 }"), ("\"fill\": \"slow-propellant\"", "\"fill\": \"mystery\""),
+                            ("\"trigger\": \"time\"", "\"trigger\": \"wallStress\"")] {
+            let broken = Data(text.replacingOccurrences(of: bad, with: what).utf8)
+            let rejected: Bool
+            do { _ = try AssemblyScene.document(broken); rejected = false } catch { rejected = true }
+            expect(rejected, "strict reader rejects a charge with \(what)")
+        }
+    }
+
     print(failures == 0 ? "Consumed charge: all checks passed" : "Consumed charge: \(failures) check(s) FAILED")
     if failures > 0 { throw ConsumedChargeFailure.failed(failures) }
+}
+
+/// `ImpactCheck --consumed-charge-grid [--timeout <s>]` (J7, not in CI): J6's push scene (a 6 mm slow charge between two
+/// 4 x 6 mm light blocks, 2 mm gaps) on the default shifted grid at gas cells of 1, 0.5 and 0.25 mm (the bodies' lattice
+/// follows the cell). Reports the push imbalance: is J6's ~4% grid bias, and does it shrink on a finer grid?
+func consumedChargeGridStudy(_ args: [String]) throws {
+    let timeout = args.firstIndex(of: "--timeout").flatMap { args.indices.contains($0 + 1) ? Double(args[$0 + 1]) : nil } ?? 600
+    let clock = Date()
+    print("Consumed charge grid study (slow-propellant, TYPICAL values; default shifted grid; 40 mm of air around)")
+    for mm in [1.0, 0.5, 0.25] {
+        guard Date().timeIntervalSince(clock) < timeout else { print("  TIMEOUT: \(mm) mm skipped"); continue }
+        let h = mm * 1e-3, n = Int((1.0 / mm).rounded())
+        func sq(_ i0: Int, _ i1: Int) -> [(Int, Int)] {
+            var out: [(Int, Int)] = []
+            for j in 0..<(6 * n) { for i in (i0 * n)..<(i1 * n) { out.append((i, j)) } }
+            return out
+        }
+        var settings = OpenGasSettings(cellSize: h)
+        settings.marginCells = 40 * n
+        let charge = ConsumedCharge(fill: PocketFill(id: "slow-propellant")!, triggerTime: 0)
+        var scene = OpenGasScene(bodies: [
+            OpenGasBody(key: 0, mesh: OpenGasBody.latticeMesh(sq(-6, -2), size: h), material: block),
+            OpenGasBody(key: 1, mesh: OpenGasBody.latticeMesh(sq(0, 6), size: h), material: block, charge: charge),
+            OpenGasBody(key: 2, mesh: OpenGasBody.latticeMesh(sq(8, 12), size: h), material: block),
+        ], settings: settings)
+        var gone = -1, s = 0
+        while s < 400_000 {
+            guard scene.step() else { throw ConsumedChargeFailure.step("grid \(mm) mm: \(scene.failure)") }
+            s += 1
+            if gone < 0 && scene.books().chargeArea == 0 { gone = s }
+            if gone >= 0 && s >= gone + 100 * n { break }
+            if Date().timeIntervalSince(clock) > timeout { print("  TIMEOUT during \(mm) mm"); break }
+        }
+        let m = scene.bodyMomenta()
+        let l = m[0].momentum, r = m[1].momentum
+        print(String(format: "  cell %.2f mm: %d steps, t = %.3f ms, left (%.4g, %.4g), right (%.4g, %.4g) N s/m; imbalance %.4f (along the push %.4f, sideways %.4f)",
+                     mm, s, scene.time * 1e3, l.x, l.y, r.x, r.y, simd_length(l + r) / simd_length(r), abs(l.x + r.x) / r.x, abs(l.y + r.y) / r.x))
+    }
 }

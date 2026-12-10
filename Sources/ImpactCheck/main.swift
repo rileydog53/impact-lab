@@ -111,8 +111,8 @@ if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "run" {
     headlessRun(Array(CommandLine.arguments.dropFirst(2)))
 }
 
-if let index = CommandLine.arguments.firstIndex(of: "--thin-plate-mesh") {
-    try thinPlateMeshCheck(Array(CommandLine.arguments.dropFirst(index + 1)))
+if let index = CommandLine.arguments.firstIndex(of: "--thin-plate-elements") {
+    try thinPlateElementsCheck(Array(CommandLine.arguments.dropFirst(index + 1)))
     exit(EXIT_SUCCESS)
 }
 if let index = CommandLine.arguments.firstIndex(of: "--thin-layers") {
@@ -466,6 +466,15 @@ if CommandLine.arguments.dropFirst().contains("--solid-to-gas-transfer") {
 if CommandLine.arguments.dropFirst().contains("--multibody-gas") {
     try multiBodyGasCheck()
     exit(0)
+}
+if let index = CommandLine.arguments.firstIndex(of: "--charge-scene") {
+    do { try chargeSceneCommand(Array(CommandLine.arguments.dropFirst(index + 1))) }
+    catch { print("Charge scene FAILED: \(error.localizedDescription)"); exit(EXIT_FAILURE) }
+    exit(EXIT_SUCCESS)
+}
+if let index = CommandLine.arguments.firstIndex(of: "--consumed-charge-grid") {
+    try consumedChargeGridStudy(Array(CommandLine.arguments.dropFirst(index + 1)))
+    exit(EXIT_SUCCESS)
 }
 if CommandLine.arguments.dropFirst().contains("--consumed-charge") {
     try consumedChargeCheck()
