@@ -534,6 +534,7 @@ final class AssemblyExperiment {
         let (previews, previewContinuation) = AsyncStream.makeStream(of: AssemblyReplayFrame.self, bufferingPolicy: .bufferingNewest(1))
         let previewControl = livePreviewControl
         liveFrame = nil
+        let runName = title, runBuild = BuildInfo.label, runLogFile = RunLog.location()
         let worker = Task.detached(priority: .userInitiated) {
             // Without this, macOS App Nap throttles the solver whenever the window is hidden or behind other windows
             // (a run started in the background ran several times slower). Ends with the run; the Mac may still sleep.
@@ -542,6 +543,8 @@ final class AssemblyExperiment {
             defer { ProcessInfo.processInfo.endActivity(activity) }
             var solver = existing
             solver.measureWork(parallelFEM: true)
+            // Run history (RunLog): timers already kept by the run; read once when this stretch ends. Reporting only.
+            let logStarted = Date(), workBefore = solver.work, resumedRun = solver.simulation.time > 0
             let started = AssemblyProcessSample()
             var previous = started
             var next = recording ?? AssemblyReplay(solver, density: .smooth)
@@ -589,6 +592,13 @@ final class AssemblyExperiment {
                 next.checkpoint(solver)
             }
             let process = AssemblyProcessSample()
+            if let runLogFile {
+                let (ending, detail) = RunLog.ending(of: solver, cancelled: Task.isCancelled)
+                RunLog.append(RunLog.record(run: solver, name: runName, source: "app", build: runBuild, started: logStarted,
+                                            wall: process.time - started.time, ending: ending, detail: detail,
+                                            since: resumedRun ? workBefore : nil, stepsBefore: workBefore?.steps ?? 0),
+                              to: runLogFile)
+            }
             let cpu = process.time - previous.time >= 0.10 || lastCPU == nil
                 ? process.utilization(since: previous) : lastCPU
             continuation.finish()

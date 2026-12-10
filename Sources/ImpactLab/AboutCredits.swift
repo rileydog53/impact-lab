@@ -1,3 +1,4 @@
+import ImpactPhysics
 import SwiftUI
 
 /// Which build this is, so a test report can name it (Joseph, 2026-11-26: he needs a build ID he can see inside
@@ -57,6 +58,23 @@ struct CreditsView: View {
     }
 }
 
+/// The run history files (see RunLog) opened from the Help menu.
+enum RunHistoryFiles {
+    /// The log folder is created if nothing has been logged yet, so the menu item always shows somewhere.
+    static func reveal() {
+        guard let log = RunLog.location() else { return }
+        try? FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: log.path) { NSWorkspace.shared.activateFileViewerSelecting([log]) }
+        else { NSWorkspace.shared.open(log.deletingLastPathComponent()) }
+    }
+
+    static func openSummary() {
+        guard let log = RunLog.location() else { return }
+        let summary = RunLog.summaryLocation(for: log)
+        if FileManager.default.fileExists(atPath: summary.path) { NSWorkspace.shared.open(summary) } else { reveal() }
+    }
+}
+
 /// Help menu and About item.
 struct ImpactLabCommands: Commands {
     @Environment(\.openWindow) private var openWindow
@@ -81,6 +99,9 @@ struct ImpactLabCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("Credits and Licences") { openWindow(id: "credits") }
+            Divider()
+            Button("Show Run History in Finder") { RunHistoryFiles.reveal() }
+            Button("Open Run History Summary") { RunHistoryFiles.openSummary() }
         }
         CommandMenu("Build") {
             Button("Nudge Left") { nudge(-1, 0) }

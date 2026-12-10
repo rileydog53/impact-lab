@@ -28,10 +28,20 @@ package struct AssemblyWork: Sendable {
     package var triangleSteps = 0
     package var splitSteps = 0
     var last: UInt64 = 0
+    /// Slowest single accepted step so far (wall nanoseconds, from the start of the step to its commit) and the
+    /// simulated time it was at. Reporting only, for the run log.
+    package var slowestStep: UInt64 = 0
+    package var slowestStepTime = 0.0
+    var stepStarted: UInt64 = 0
 
     package init() {}
 
-    mutating func start() { last = Self.now }
+    mutating func start() { last = Self.now; stepStarted = last }
+    /// Call once per accepted step, after the commit phase has been ended.
+    mutating func noteStep(at time: Double) {
+        let took = last - stepStarted
+        if took > slowestStep { slowestStep = took; slowestStepTime = time }
+    }
     mutating func end(_ phase: WritableKeyPath<Self, UInt64>) {
         let time = Self.now
         self[keyPath: phase] += time - last
