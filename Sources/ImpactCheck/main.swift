@@ -111,6 +111,10 @@ if CommandLine.arguments.count > 1 && CommandLine.arguments[1] == "run" {
     headlessRun(Array(CommandLine.arguments.dropFirst(2)))
 }
 
+if let index = CommandLine.arguments.firstIndex(of: "--thin-plate-mesh") {
+    try thinPlateMeshCheck(Array(CommandLine.arguments.dropFirst(index + 1)))
+    exit(EXIT_SUCCESS)
+}
 if let index = CommandLine.arguments.firstIndex(of: "--thin-layers") {
     try thinLayersCheck(Array(CommandLine.arguments.dropFirst(index + 1)))
     exit(EXIT_SUCCESS)

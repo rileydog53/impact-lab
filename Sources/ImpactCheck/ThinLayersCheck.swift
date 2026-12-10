@@ -54,7 +54,13 @@ private func thinStack() throws {
     print(String(format: "  stack: %d plates measured; rows through the thickness %.2f to %.2f; thickness %.3g mm; face triangle edge %.3g mm, so the overlap stop allows %.0f%% of a plate",
                  plates.count, rows.min()!, rows.max()!, s.thickness * 1000, s.faceEdge * 1000, 100 * s.stopOverlapShare))
     print("  run-start warning: \(sim.thinLayerWarning ?? "none")")
-    require(sim.thinLayerWarning != nil, "the stack got no thin-layer warning")
+    // 2026-12-10 (near-square cells in thin plates): the stack's plates used to get 8.9 mm-long cells across 2 mm, so the run-start
+    // warning always fired (overlap stop only trips after 44% of a plate). Now the cells are near square. The expectation is
+    // restated, not dropped: the warning must speak whenever the mesh still has too few rows or a late overlap stop, and
+    // must be absent only if the measured mesh is fine (3 rows, overlap stop within 25% of the plate).
+    if sim.thinLayerWarning == nil {
+        require(s.rows >= ThinSection.minimumRows - 0.25 && s.stopOverlapShare <= 0.25, "the stack got no thin-layer warning although its mesh is still thin (rows \(s.rows), stop share \(s.stopOverlapShare))")
+    }
     require(abs(s.thickness - 0.002) < 1e-6, "plate thickness measured as \(s.thickness), not 2 mm")
     var squeezeAt: Double?
     let started = Date()
