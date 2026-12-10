@@ -7,7 +7,7 @@ experiments. No granite runs. Nothing in this PR changes a default: with the swi
 
 Commands:
 
-    ImpactCheck --crack-step [only=copper,glass,ice] [factors=30,10,3,1] [until=<µs>] [timeout=<s>]
+    ImpactCheck [--sized-self-contact] --crack-step [only=copper,glass,ice] [factors=30,10,3,1] [until=<µs>] [timeout=<s>]
     ImpactCheck --realism-audit only=7 --crack-face-factor <N>     (check 7 lives on PR 226, overlaid locally, not in this PR)
 
 ## How the crack-face stiffness is chosen today
@@ -23,9 +23,9 @@ Commands:
   crack-face price from step one, even before anything cracks.
 - **The 30 has no source in the code.** It is a numerical choice. So is the 4 for closing. The `2 σ² / G` floor keeps the
   law's hidden starting offset (σ / k) at no more than a quarter of the real opening; it was left alone.
-- A second, separate cost: a cracking body also reserves room for its own pieces touching (`ownContact`, 8 × the contact
-  stiffness). That is why the "without crack faces" step below is still 2x to 6x shorter than the wave step. Not changed
-  here (the app's own text calls contact "a safety margin, not relaxed to save time").
+- A second, separate cost: a cracking body also reserves room for its own pieces touching (`ownContact`, 8 × its
+  largest boundary contact spring). Section 3 shows this reservation is too *small* for the spring it protects, and
+  that this, not the crack faces, is what broke the low-factor runs.
 
 ## 1. What sets the step today (factor 30)
 
@@ -58,7 +58,7 @@ Time step by factor (exact, from the solver's own bound):
 | Step without crack faces | 23.7 ns | 8.71 ns | 22.5 ns | |
 
 Even with no crack-face reservation at all, the step can be at most 1.4x to 3.2x longer than at factor 10 in these
-examples, because the cracking body's own-contact reservation is next in line.
+examples, because contact is next in line (section 3 splits that up).
 
 Runs, switch off (30) against on (10, and 3 and 1 where run). Same scene, same end time.
 
@@ -105,17 +105,106 @@ starting within 0.6% of Griffith is encouraging; the 28% gap in the growth measu
 coarse process zone (2 elements across), or the solver itself. Telling these apart needs the same check at factor 10 and
 30 with a longer cap (about 45 minutes and 2 hours here), for example on the M1 builder.
 
+## 3. What the own-contact reservation protects (measured with a local-only build)
+
+These runs used a measurement build that is **not in this PR**: environment scales on the two contact reservations and a
+switch that turns off the contact between a body's own pieces. Factor 0 below means "no crack-face reservation"
+(only the `2 σ² / G` floor stays, which is what limits the glass).
+
+Step by what is reserved (factor 0):
+
+| Reservation left in | Copper tear | Glass plate | Ice charge |
+|---|---|---|---|
+| Both contact reservations (today) | 18.6 ns | 5.78 ns | 20.9 ns |
+| Own pieces off | 21.6 ns | 6.20 ns | 36.8 ns |
+| Other bodies off | 33.4 ns | 7.39 ns | 20.9 ns (no other body) |
+| Neither | 53.5 ns (wave step) | 8.34 ns (floor) | 36.8 ns |
+
+So after the crack faces, the copper tear is held by its contact with the steel ball, the glass by the strength floor,
+and the ice by its own pieces touching.
+
+**What the own-pieces reservation protects, and why it is too small.** Pieces of one body that touch are pushed apart by
+a fixed spring of 120 × E (`trianglePenalty`). The step reserves `8 ×` the body's largest *boundary* contact spring for
+it, and boundary springs are 1250 × E per metre of edge, so the reservation is about 10,000 × E × h: roughly a tenth of
+the real spring on a 1 mm mesh, less on finer ones. At today's factor 30 the crack-face reservation (about 4 × 30 × E per
+corner) happens to be big enough to cover it.
+
+The control that shows it (ice charge, factor 1, contact between its own pieces turned **off**, so pieces pass through
+each other and the overlap guard stops the run at 8 µs):
+
+| Step | Pieces at 7.5 µs | Crack faces | Fracture energy | Kinetic energy | Books |
+|---|---|---|---|---|---|
+| 16.4 ns | 10 | 62 | 0.03183 J/m | 5.91 J/m | 1.2e-5 |
+| 6.94 ns | 10 | 62 | 0.03182 J/m | 5.90 J/m | 5.0e-6 |
+
+With that contact off, the crack faces at factor 1 give the same answer at either step. With it on, at 8 µs the 16.4 ns
+step already shows 13 pieces and books 9.3e-4, against 5 to 7 pieces and books under 1e-6 at shorter steps, and by
+16.8 µs it is the 288-piece crash. **The factor-1 crash and the factor-3 drift came from the pieces' contact running on
+too long a step, not from the soft crack faces.** (This replaces the "hidden offset" guess in an earlier version of this
+file.)
+
+## 4. Second switch: own-piece contact reservation sized to its spring (off by default)
+
+`CrackFaceStiffness.sizedSelfContact` (check-only, `--sized-self-contact`). When on, a cracking body reserves at least
+one full piece-to-piece spring, `max(8 × boundary spring, 120 × E)`, per corner. When off, the expression is today's
+exactly. A numerical choice; no source. It makes the step a little *shorter* at factor 30 and lets the crack-face factor
+come down without the drift.
+
+Steps with the switch on (today's step in the first row):
+
+| | Copper tear | Glass plate | Ice charge |
+|---|---|---|---|
+| Today (30, switch off) | 7.30 ns | 3.34 ns | 4.17 ns |
+| 30, sized | 6.54 ns | 3.13 ns | 3.83 ns |
+| 10, sized | 8.86 ns (1.21x) | 4.36 ns (1.31x) | 5.68 ns (1.36x) |
+| 3, sized | 10.5 ns (1.44x) | 4.87 ns (1.46x, floor) | 7.46 ns (1.79x) |
+| 1, sized | 11.2 ns (1.54x) | 4.87 ns (floor) | 8.37 ns (2.01x) |
+
+Runs with the switch on (compare with section 2's table, today = factor 30 switch off):
+
+| Run | Steps | First crack | Pieces | Crack faces | Worst books | Fracture energy | Kinetic energy |
+|---|---|---|---|---|---|---|---|
+| Copper to 100 µs, 30 sized | 15,287 | 34.76 µs | 2 | 42 | 2.0e-5 | 106.6 J/m | 73,590 J/m |
+| Copper to 100 µs, 3 sized | 9,491 | 34.67 µs | 2 | 42 | 7.5e-5 | 110.0 J/m (+2.8%) | 73,670 J/m |
+| Copper to 100 µs, 1 sized | 8,913 | 34.78 µs | 2 | 42 | 6.7e-5 | 104.8 J/m (-2.1%) | 73,760 J/m |
+| Glass to 100 µs, 30 sized | 31,926 | 32.27 µs | 9 | 57 | 2.4e-4 | 0.829 J/m | 20.82 J/m |
+| Glass to 100 µs, 3 or 1 sized (same step) | 20,520 | 32.27 µs | 8 | 53 | 6.7e-4 | 0.781 J/m (-7.7%) | 20.44 J/m |
+| Ice to 16.8 µs, 30 sized | 4,385 | 2.364 µs | 16 | 622 | 4.3e-7 | 0.297 J/m | 2.28 J/m |
+| Ice to 16.8 µs, 3 sized | 2,253 | 2.364 µs | 18 | 638 | 3.0e-6 | 0.308 J/m | 2.23 J/m |
+| Ice to 16.8 µs, 1 sized | 2,007 | 2.361 µs | 9 | 621 | 3.6e-6 | 0.286 J/m | 2.29 J/m |
+| Ice full 400 µs, 3 sized | 53,631 (1.79x fewer) | 2.364 µs (1.916 MPa) | 397 (-17%) | 4,692 (+9%) | 1.6e-4 | 2.356 J/m (-1.7%) | 31.34 J/m (-10.5%) |
+| Ice full 400 µs, 1 sized | 47,772 (2.01x fewer) | 2.361 µs (1.914 MPa) | 470 (-2%) | 5,172 (+20%) | 3.8e-4 | 2.624 J/m (+9.5%) | 34.31 J/m (-2%) |
+| Ice full 400 µs, 30 sized (control) | 104,394 | 2.364 µs (1.916 MPa) | 508 | 4,158 | 5.8e-6 | 2.409 J/m | 35.13 J/m |
+| Ice full 400 µs, 10 sized | 70,399 (1.36x fewer) | 2.364 µs (1.916 MPa) | 485 | 4,277 | 3.2e-5 | 2.342 J/m | 31.77 J/m |
+
+The 30-sized control changes only the step (8% shorter than today) and already moves the ice totals by 0% to 6%
+(508 pieces against 481). So in the healthy ice runs the spread is pieces 397 to 508, crack faces 4,158 to 5,172,
+fracture energy 2.34 to 2.62 J/m and kinetic 31.3 to 35.1 J/m: the crumbling is sensitive to the step itself. Today's
+factor 10 without the sized reservation (632 pieces) sits outside that spread.
+- Factor 1 no longer breaks anything: the ice books stay under 4e-4 over the full 400 µs, against the 2% crash before.
+- The ice piece count at 16.8 µs runs from 9 to 23 across healthy runs (same books level), so on its own it is not a
+  sign of a wrong run. Earlier in this file factor 3 was called "quietly wrong" partly from its 22 pieces; the books
+  error (2.1e-4) was the real sign.
+- Crack onset still does not move. Totals after onset move by a few percent in copper and glass and 2% to 20% in the
+  ice crumbling, the same size as the spread between healthy ice runs (including the control that only shortens the
+  step).
+- Speed: 1.5x (copper), 1.5x (glass), 1.8x to 2.0x (ice). The ceiling is lower than section 2 suggested, because the
+  pieces' contact now gets the room it needs.
+
 ## Crash versus quietly wrong
 
-- **Factor 1, ice: crash (loud).** Energy appeared from nowhere (kinetic 21 J/m against 2.3 J/m at today's factor), the
-  sheet shattered into 288 pieces by 16.8 µs, and the solver's own books guard stopped the run with its plain message.
-  Loud, so a user would see it. Likely cause, inferred and not proved: the law starts from a hidden offset of
-  traction / k; with a soft k that offset is large, so a face that is pushed back keeps pushing apart until the two
-  sides overlap by that offset, which is not energy-consistent.
-- **Factor 3, ice: quietly wrong.** No guard trips, but the books error grows 350x (2.1e-4 against 5.8e-7) and the
-  piece count at 16.8 µs goes from 15 to 22. Nothing on screen would say so.
-- **Factor 10: no failure seen** on the three examples (books stay at or below 2.4e-3, under the 2% guard), with the
-  few-percent result changes listed above.
+- **Factor 1, ice, own-piece reservation as today: crash (loud).** Energy appeared from nowhere (kinetic 21 J/m against
+  2.3 J/m at today's factor), the sheet shattered into 288 pieces by 16.8 µs, and the solver's own books guard stopped
+  the run with its plain message. Cause (section 3): the ice's own pieces pushing into each other on too long a step.
+- **Factor 3, ice, own-piece reservation as today: quietly wrong.** No guard trips, but the books error grows 350x
+  (2.1e-4 against 5.8e-7). Nothing on screen would say so. Same cause.
+- **Factor 10, reservation as today: no failure seen** on the three examples (books at or below 2.4e-3, under the 2%
+  guard), but it already leans on the same thin margin: it is safe here because the crack-face reservation still covers
+  most of the pieces' spring.
+- **With the sized reservation (section 4): no failure seen at any factor down to 1**, including the full 400 µs ice run.
+- **Today's default:** no failure, but only because factor 30 covers the pieces' spring by accident. Any change to the
+  crack-face stiffness, including Addendum 2's design, has to come with the sized reservation or it will fail the same
+  way.
 - **Labelling (quiet, not a physics error):** the copper tear's step is reported in the app as set by "contact penalty
   stiffness", because a body that only tears has no crack settings and the explanation code checks for those. It is
   really the tearing crack faces (the step goes from 7.3 to 17.2 ns as the factor drops, with no contact change).
@@ -125,24 +214,26 @@ coarse process zone (2 elements across), or the solver itself. Telling these apa
 
 ## Recommendation
 
-1. **Keep today's default.** Factor 10 gives 1.5x to 1.7x and leaves crack onset alone, but it changes totals by a few
-   percent, so per the project rule it is Joseph's call, not a default. It is safe to try from the command line now.
-2. **Do not go below about 10 with the present law.** 3 drifts quietly and 1 breaks loudly.
-3. **The bigger win is Addendum 2's design, not a smaller number:** keep the opening law as it is (it already starts at
-   the traction before the split and gives up exactly G), give an opened face its own unloading and closing stiffness
-   capped near 3 E' / h, and size the step from that cap. That removes the cause of the factor-3 drift instead of
-   living with it. Gate it with the addendum's 1D strip test first.
-4. **Set expectations on speed.** Even with the crack-face reservation gone completely, these three examples only reach
-   the "without crack faces" step: 1.4x to 3.2x more than factor 10, 2.6x to 5.4x more than today. The rest of the gap
-   to the wave step (another 2x to 6x) is the cracking body's own-contact reservation. The addendum's 40x gate for a
-   notched plate needs that looked at too, or the time step allowed to grow before the first crack (a core change).
+1. **Keep today's default.** Every option below changes results by a few percent after crack onset, so per the project
+   rule it is Joseph's call.
+2. **If a faster setting is wanted, use both switches together:** `--sized-self-contact --crack-face-factor 3` (or 1).
+   That gives 1.5x (copper, glass) to 1.8x to 2.0x (ice) with books healthy everywhere tested. Do not lower the factor
+   without the sized reservation.
+3. **Addendum 2's design is no longer clearly worth building for speed.** Its speed comes from shrinking the crack-face
+   reservation, and with the pieces' contact properly reserved, factor 1 already gets almost all of what is left
+   (ice: 8.37 ns against 8.79 ns with no crack-face reservation at all). Its remaining value would be physics (how an
+   opened face unloads and closes), which these runs give no sign is wrong.
+4. **Set expectations on speed.** The 40x gate is far out of reach in this solver: after the crack faces, the step is
+   held by contact with other bodies (copper), the strength floor 2 σ² / G (glass) and the pieces' own contact (ice). A
+   bigger win needs a softer or smarter contact spring, or a time step allowed to grow before the first crack; both are
+   core changes for Joseph to decide on.
 
 ## Addenda
 
 - Addendum 2 (Joseph's message, an outside-model plan marked "judgment, unchecked") arrived mid-run. Its points 1 and 2
   (insert on the softening branch at the pre-split traction, opening 2 G / t0 so the energy is exact) are what the code
   already does. Its points 3 and 4 (cap the unloading and closing stiffness at about 3 E' / h and size the step from
-  that cap, not from the starting stiffness; cohesive work in the books) are the next step: the factor test above shows
-  that simply lowering the shared starting stiffness to 3 breaks the books, so the cap needs its own unloading rule. Not
-  built in this hour. Its two holds stand: no silent crack-strength cap on coarse meshes, no randomized Delaunay meshes.
+  that cap, not from the starting stiffness; cohesive work in the books) were the planned next step. Section 3 showed
+  that the books broke at low factors because of the pieces' contact, not the crack-face law, so the cheaper fix in
+  section 4 gets nearly the same step. Not built; see the recommendation. Its two holds stand: no silent crack-strength cap on coarse meshes, no randomized Delaunay meshes.
 - No "Addendum 1" from Astra reached this thread.
