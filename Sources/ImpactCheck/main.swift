@@ -490,7 +490,8 @@ if CommandLine.arguments.dropFirst().contains("--triggered-fills") {
 }
 if CommandLine.arguments.dropFirst().contains("--pocket-fills") {
     let only = CommandLine.arguments.first { $0.hasPrefix("only=") }.map { String($0.dropFirst(5)) }
-    try pocketFillCheck(quick: CommandLine.arguments.contains("quick"), only: only)
+    let splitMesh = CommandLine.arguments.first { $0.hasPrefix("mesh=") }.flatMap { Double($0.dropFirst(5)) } ?? 1
+    try pocketFillCheck(quick: CommandLine.arguments.contains("quick"), only: only, splitMesh: splitMesh)
     exit(0)
 }
 

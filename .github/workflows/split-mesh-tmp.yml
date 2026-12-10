@@ -1,0 +1,49 @@
+# TEMPORARY (thread "Speed up full CI run"): times the pocket-fills granite split on the shipped mesh and x1.5 coarser,
+# on the same GitHub Linux runners and compiler as CI. Removed before the PR is marked ready.
+name: split mesh timing (temporary)
+on:
+  push:
+    branches: [claude/project-thread-5gowy7]
+    paths: ['.github/workflows/split-mesh-tmp.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: swift:6.2.4-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
+          restore-keys: spm-linux-6.2.4-
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v '^\[' | tail -60
+          mkdir -p bin && cp .build/release/ImpactCheck bin/
+      - uses: actions/upload-artifact@v7
+        with: { name: split-tools, path: bin/, retention-days: 2 }
+  split:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mesh: ['1', '1.5']
+    name: split mesh x${{ matrix.mesh }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: split-tools, path: bin }
+      - name: Run
+        shell: bash
+        run: |
+          chmod +x bin/*
+          start=$SECONDS
+          timeout 3000 bin/ImpactCheck --pocket-fills only=split mesh=${{ matrix.mesh }}
+          echo "exit 0, $(( SECONDS - start )) s" | tee -a "$GITHUB_STEP_SUMMARY"
