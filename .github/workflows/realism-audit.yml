@@ -2,18 +2,13 @@
 # summary; they never fail this workflow, and this workflow is not part of the "build and checks" status that merges wait
 # for. Only a build failure or the tool crashing shows red. Joseph decides later whether any audit check becomes blocking.
 name: realism audit (report only)
+# Runs weekly on main and on manual request only (Joseph, 2026-12-10: not on physics PRs, to spare the CI queue).
 on:
   workflow_dispatch:
     inputs:
       checks:
         description: 'Checks to run, space separated (default all)'
         required: false
-  pull_request:
-    paths:
-      - 'Sources/ImpactPhysics/**'
-      - 'Sources/ImpactCheck/RealismAudit*.swift'
-      - 'research/realism-audit/**'
-      - '.github/workflows/realism-audit.yml'
   schedule:
     - cron: '47 9 * * 1'   # weekly on main, Monday
 permissions:
