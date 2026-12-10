@@ -1,0 +1,126 @@
+Thin-plate elements: standalone prototype (not in the app). Numerical checks of linear elements, not physical validation.
+reproduce: fixed-guided beam 160 x 20 mm, E 1e+09 Pa, nu 0.2; plane-strain Timoshenko stiffness 1.943e+06 N/m per m (as in --thin-layers bend)
+  1 row: 28 app triangles; static stiffness +194.4% vs theory; the app's dynamic run measured +194.0%
+  3 rows: 108 app triangles; static stiffness +38.3% vs theory; the app's dynamic run measured +38.0%
+  6 rows: 432 app triangles; static stiffness +9.7% vs theory; the app's dynamic run measured +9.7%
+  12 rows: 1728 app triangles; static stiffness +2.7% vs theory; the app's dynamic run measured +3.0%
+bend: cantilever 40 x 2 mm (L/h 20), plane strain, nu 0.3, pure end moment; reference = beam theory with E/(1-nu^2). Left end held along x plus one pin.
+  columns: cells, nodes | bending error (+ = too stiff) | stable time step (us) | wall us per step | point evaluations per step | cost per simulated time vs triangles 6 rows aspect 1 | energy drift over 3 periods (steps) | outcome
+  triangles 6 rows, aspect 1: 1440 cells, 847 nodes | +6.3% | 0.04665 | 116 | 1440 | ... | 1.29e-03 (51023) | QUIETLY WRONG (too stiff)
+  triangles 1 row, aspect 1: 40 cells, 42 nodes | +226.7% | 0.2444 | 3 | 40 | ... | 9.40e-03 (5581) | QUIETLY WRONG (too stiff)
+  triangles 3 rows, aspect 1: 360 cells, 244 nodes | +25.2% | 0.08447 | 32 | 360 | ... | 2.52e-03 (25975) | QUIETLY WRONG (too stiff)
+  triangles 12 rows, aspect 1: 5760 cells, 3133 nodes | +1.6% | 0.02335 | 483 | 5760 | ... | 6.68e-04 (104267) | good
+  triangles 1 row, aspect 4: 10 cells, 12 nodes | +1763.3% | 0.3156 | 1 | 10 | ... | 2.38e-02 (1866) | QUIETLY WRONG (too stiff)
+  triangles 3 rows, aspect 4: 90 cells, 64 nodes | +195.8% | 0.1061 | 9 | 90 | ... | 2.79e-03 (13484) | QUIETLY WRONG (too stiff)
+  triangles 6 rows, aspect 4: 360 cells, 217 nodes | +49.0% | 0.05317 | 34 | 360 | ... | 7.55e-04 (37829) | QUIETLY WRONG (too stiff)
+  triangles, app default block mesh (4 x 3): 24 cells, 20 nodes | +2620.1% | 0.1072 | 3 | 24 | ... | 7.45e-03 (4571) | QUIETLY WRONG (too stiff)
+  quads SRI 1 row, aspect 1: 20 cells, 42 nodes | +22.5% | 0.317 | 8 | 100 | ... | 4.88e-03 (7022) | QUIETLY WRONG (too stiff)
+  quads SRI 2 rows, aspect 1: 80 cells, 123 nodes | +5.6% | 0.1682 | 33 | 400 | ... | 4.41e-03 (14208) | QUIETLY WRONG (too stiff)
+  quads SRI 3 rows, aspect 1: 180 cells, 244 nodes | +2.5% | 0.1115 | 69 | 900 | ... | 3.44e-03 (21741) | QUIETLY WRONG (too stiff)
+  quads SRI 1 row, aspect 4: 5 cells, 12 nodes | +22.5% | 0.3436 | 2 | 25 | ... | 1.60e-03 (6675) | QUIETLY WRONG (too stiff)
+  quads SRI 2 rows, aspect 4: 20 cells, 33 nodes | +5.6% | 0.171 | 8 | 100 | ... | 1.23e-03 (14086) | QUIETLY WRONG (too stiff)
+  quads SRI 3 rows, aspect 4: 45 cells, 64 nodes | +2.5% | 0.1139 | 17 | 225 | ... | 1.03e-03 (21363) | QUIETLY WRONG (too stiff)
+  quads SRI, app default block mesh (4 x 3): 12 cells, 20 nodes | +2.5% | 0.1144 | 5 | 60 | ... | 3.08e-04 (22258) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 1 row, aspect 1: 40 cells, 42 nodes | +110.3% | 0.2756 | 6 | 81 | ... | 7.68e-03 (6164) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 2 rows, aspect 1: 160 cells, 123 nodes | +27.4% | 0.1616 | 22 | 282 | ... | 3.46e-03 (13470) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 3 rows, aspect 1: 360 cells, 244 nodes | +12.2% | 0.09454 | 48 | 603 | ... | 2.98e-03 (24518) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 6 rows, aspect 1: 1440 cells, 847 nodes | +3.0% | 0.05625 | 205 | 2286 | ... | 2.19e-03 (42984) | QUIETLY WRONG (too stiff)
+  quads shear+lambda reduced 1 row, aspect 1: 20 cells, 42 nodes | -30.0% | 0.3181 | 8 | 100 | ... | 2.83e-03 (9254) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 2 rows, aspect 1: 80 cells, 123 nodes | -7.5% | 0.1688 | 35 | 400 | ... | 3.96e-03 (15125) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 3 rows, aspect 1: 180 cells, 244 nodes | -3.4% | 0.1118 | 76 | 900 | ... | 3.45e-03 (22342) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 1 row, aspect 4: 5 cells, 12 nodes | -30.0% | 0.344 | 2 | 25 | ... | 8.96e-04 (8818) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 2 rows, aspect 4: 20 cells, 33 nodes | -7.5% | 0.171 | 8 | 100 | ... | 1.05e-03 (15048) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 3 rows, aspect 4: 45 cells, 64 nodes | -3.3% | 0.1139 | 18 | 225 | ... | 9.79e-04 (21995) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced, app default block mesh (4 x 3): 12 cells, 20 nodes | -3.3% | 0.1145 | 5 | 60 | ... | 2.84e-04 (22908) | QUIETLY WRONG (too soft)
+  quads full 2x2, 2 rows, aspect 1: 80 cells, 123 nodes | +14.4% | 0.1676 | 26 | 320 | ... | 4.55e-03 (13702) | QUIETLY WRONG (too stiff)
+  quads full 2x2, 2 rows, aspect 4: 20 cells, 33 nodes | +145.6% | 0.171 | 7 | 80 | ... | 2.96e-03 (9238) | QUIETLY WRONG (too stiff)
+  quads lambda-split, 2 rows, aspect 4: 20 cells, 33 nodes | +132.5% | 0.171 | 8 | 100 | ... | 2.98e-03 (9492) | QUIETLY WRONG (too stiff)
+  quads lambda-split, 2 rows, aspect 1: 80 cells, 123 nodes | +1.3% | 0.1685 | 33 | 400 | ... | 4.26e-03 (14491) | good
+    (expected: this control must be caught)
+  quads SRI 2 rows, aspect 1, trapezoids 10%: 80 cells, 123 nodes | +6.1% | 0.1679 | 35 | 400 | ... | 4.24e-03 (14204) | QUIETLY WRONG (too stiff)
+  quads shear+lambda 2 rows, aspect 1, trapezoids 10%: 80 cells, 123 nodes | -6.9% | 0.1684 | 34 | 400 | ... | 3.87e-03 (15123) | QUIETLY WRONG (too soft)
+  triangles 3 rows, aspect 1, trapezoids 10%: 360 cells, 244 nodes | +25.6% | 0.08677 | 36 | 360 | ... | 2.62e-03 (25250) | QUIETLY WRONG (too stiff)
+  quads SRI 2 rows, aspect 1, trapezoids 25%: 80 cells, 123 nodes | +8.3% | 0.1625 | 32 | 400 | ... | 4.11e-03 (14528) | QUIETLY WRONG (too stiff)
+  quads shear+lambda 2 rows, aspect 1, trapezoids 25%: 80 cells, 123 nodes | -4.0% | 0.1636 | 34 | 400 | ... | 3.76e-03 (15337) | QUIETLY WRONG (too soft)
+  triangles 3 rows, aspect 1, trapezoids 25%: 360 cells, 244 nodes | +27.6% | 0.08279 | 32 | 360 | ... | 2.45e-03 (26259) | QUIETLY WRONG (too stiff)
+  nearly incompressible, nu 0.48 (static bending error only, aspect 1):
+    triangles (current app element), 3 rows: +22.3%
+    triangles (current app element), 6 rows: +5.6%
+    triangles (current app element), 12 rows: +1.4%
+    quads, shear-only reduced (SRI), 1 row: +576.0%
+    quads, shear-only reduced (SRI), 3 rows: +64.1%
+    quads, shear-only reduced (SRI), 6 rows: +16.0%
+    quads, shear and lambda parts reduced, 1 row: -48.0%
+    quads, shear and lambda parts reduced, 3 rows: -5.4%
+    quads, shear and lambda parts reduced, 6 rows: -1.3%
+    edge-smoothed triangles, 3 rows: +11.2%
+    edge-smoothed triangles, 6 rows: +2.8%
+  TABLE (same rows, with cost relative to triangles 6 rows aspect 1):
+  triangles 6 rows, aspect 1: 1440 cells, 847 nodes | +6.3% | 0.04665 | 116 | 1440 | 1.00x | 1.29e-03 (51023) | QUIETLY WRONG (too stiff)
+  triangles 1 row, aspect 1: 40 cells, 42 nodes | +226.7% | 0.2444 | 3 | 40 | 0.01x | 9.40e-03 (5581) | QUIETLY WRONG (too stiff)
+  triangles 3 rows, aspect 1: 360 cells, 244 nodes | +25.2% | 0.08447 | 32 | 360 | 0.15x | 2.52e-03 (25975) | QUIETLY WRONG (too stiff)
+  triangles 12 rows, aspect 1: 5760 cells, 3133 nodes | +1.6% | 0.02335 | 483 | 5760 | 8.33x | 6.68e-04 (104267) | good
+  triangles 1 row, aspect 4: 10 cells, 12 nodes | +1763.3% | 0.3156 | 1 | 10 | 0.00x | 2.38e-02 (1866) | QUIETLY WRONG (too stiff)
+  triangles 3 rows, aspect 4: 90 cells, 64 nodes | +195.8% | 0.1061 | 9 | 90 | 0.03x | 2.79e-03 (13484) | QUIETLY WRONG (too stiff)
+  triangles 6 rows, aspect 4: 360 cells, 217 nodes | +49.0% | 0.05317 | 34 | 360 | 0.25x | 7.55e-04 (37829) | QUIETLY WRONG (too stiff)
+  triangles, app default block mesh (4 x 3): 24 cells, 20 nodes | +2620.1% | 0.1072 | 3 | 24 | 0.01x | 7.45e-03 (4571) | QUIETLY WRONG (too stiff)
+  quads SRI 1 row, aspect 1: 20 cells, 42 nodes | +22.5% | 0.317 | 8 | 100 | 0.01x | 4.88e-03 (7022) | QUIETLY WRONG (too stiff)
+  quads SRI 2 rows, aspect 1: 80 cells, 123 nodes | +5.6% | 0.1682 | 33 | 400 | 0.08x | 4.41e-03 (14208) | QUIETLY WRONG (too stiff)
+  quads SRI 3 rows, aspect 1: 180 cells, 244 nodes | +2.5% | 0.1115 | 69 | 900 | 0.25x | 3.44e-03 (21741) | QUIETLY WRONG (too stiff)
+  quads SRI 1 row, aspect 4: 5 cells, 12 nodes | +22.5% | 0.3436 | 2 | 25 | 0.00x | 1.60e-03 (6675) | QUIETLY WRONG (too stiff)
+  quads SRI 2 rows, aspect 4: 20 cells, 33 nodes | +5.6% | 0.171 | 8 | 100 | 0.02x | 1.23e-03 (14086) | QUIETLY WRONG (too stiff)
+  quads SRI 3 rows, aspect 4: 45 cells, 64 nodes | +2.5% | 0.1139 | 17 | 225 | 0.06x | 1.03e-03 (21363) | QUIETLY WRONG (too stiff)
+  quads SRI, app default block mesh (4 x 3): 12 cells, 20 nodes | +2.5% | 0.1144 | 5 | 60 | 0.02x | 3.08e-04 (22258) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 1 row, aspect 1: 40 cells, 42 nodes | +110.3% | 0.2756 | 6 | 81 | 0.01x | 7.68e-03 (6164) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 2 rows, aspect 1: 160 cells, 123 nodes | +27.4% | 0.1616 | 22 | 282 | 0.06x | 3.46e-03 (13470) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 3 rows, aspect 1: 360 cells, 244 nodes | +12.2% | 0.09454 | 48 | 603 | 0.20x | 2.98e-03 (24518) | QUIETLY WRONG (too stiff)
+  edge-smoothed tri 6 rows, aspect 1: 1440 cells, 847 nodes | +3.0% | 0.05625 | 205 | 2286 | 1.47x | 2.19e-03 (42984) | QUIETLY WRONG (too stiff)
+  quads shear+lambda reduced 1 row, aspect 1: 20 cells, 42 nodes | -30.0% | 0.3181 | 8 | 100 | 0.01x | 2.83e-03 (9254) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 2 rows, aspect 1: 80 cells, 123 nodes | -7.5% | 0.1688 | 35 | 400 | 0.08x | 3.96e-03 (15125) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 3 rows, aspect 1: 180 cells, 244 nodes | -3.4% | 0.1118 | 76 | 900 | 0.27x | 3.45e-03 (22342) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 1 row, aspect 4: 5 cells, 12 nodes | -30.0% | 0.344 | 2 | 25 | 0.00x | 8.96e-04 (8818) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 2 rows, aspect 4: 20 cells, 33 nodes | -7.5% | 0.171 | 8 | 100 | 0.02x | 1.05e-03 (15048) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced 3 rows, aspect 4: 45 cells, 64 nodes | -3.3% | 0.1139 | 18 | 225 | 0.06x | 9.79e-04 (21995) | QUIETLY WRONG (too soft)
+  quads shear+lambda reduced, app default block mesh (4 x 3): 12 cells, 20 nodes | -3.3% | 0.1145 | 5 | 60 | 0.02x | 2.84e-04 (22908) | QUIETLY WRONG (too soft)
+  quads full 2x2, 2 rows, aspect 1: 80 cells, 123 nodes | +14.4% | 0.1676 | 26 | 320 | 0.06x | 4.55e-03 (13702) | QUIETLY WRONG (too stiff)
+  quads full 2x2, 2 rows, aspect 4: 20 cells, 33 nodes | +145.6% | 0.171 | 7 | 80 | 0.02x | 2.96e-03 (9238) | QUIETLY WRONG (too stiff)
+  quads lambda-split, 2 rows, aspect 4: 20 cells, 33 nodes | +132.5% | 0.171 | 8 | 100 | 0.02x | 2.98e-03 (9492) | QUIETLY WRONG (too stiff)
+  quads lambda-split, 2 rows, aspect 1: 80 cells, 123 nodes | +1.3% | 0.1685 | 33 | 400 | 0.08x | 4.26e-03 (14491) | good
+  quads one point, 2 rows, aspect 1: 80 cells | singular stiffness at unknown 239 of 242: a zero-energy mode | outcome: CRASH (cannot carry the load; a dynamic run would show hourglass zig-zags)
+  quads SRI 2 rows, aspect 1, trapezoids 10%: 80 cells, 123 nodes | +6.1% | 0.1679 | 35 | 400 | 0.08x | 4.24e-03 (14204) | QUIETLY WRONG (too stiff)
+  quads shear+lambda 2 rows, aspect 1, trapezoids 10%: 80 cells, 123 nodes | -6.9% | 0.1684 | 34 | 400 | 0.08x | 3.87e-03 (15123) | QUIETLY WRONG (too soft)
+  triangles 3 rows, aspect 1, trapezoids 10%: 360 cells, 244 nodes | +25.6% | 0.08677 | 36 | 360 | 0.17x | 2.62e-03 (25250) | QUIETLY WRONG (too stiff)
+  quads SRI 2 rows, aspect 1, trapezoids 25%: 80 cells, 123 nodes | +8.3% | 0.1625 | 32 | 400 | 0.08x | 4.11e-03 (14528) | QUIETLY WRONG (too stiff)
+  quads shear+lambda 2 rows, aspect 1, trapezoids 25%: 80 cells, 123 nodes | -4.0% | 0.1636 | 34 | 400 | 0.08x | 3.76e-03 (15337) | QUIETLY WRONG (too soft)
+  triangles 3 rows, aspect 1, trapezoids 25%: 360 cells, 244 nodes | +27.6% | 0.08279 | 32 | 360 | 0.16x | 2.45e-03 (26259) | QUIETLY WRONG (too stiff)
+crack: 100 mm plate, cells about 4.5 mm. Shortest crack path along element edges between two points 70 mm apart through the middle,
+  9 parallel lines 4 mm apart per angle. Excess length = extra crack length = extra energy for a mode-independent fracture energy (an assumption).
+  columns: angle | mean excess length (and range) | largest sideways wander in cell sizes | load to open the best edge at a node, vs a perfectly aligned edge (median, worst)
+  The last column: load pulls straight across the intended crack; an edge at angle a to the crack feels opening s*cos^2 a and sliding s*cos a*sin a;
+  with the same strength for opening and sliding (an assumption) the edge opens at s*|cos a|, so each node's best edge needs 1/max|cos a| times the load.
+  app unstructured triangles (outline mesher): 2502 cells, 1325 nodes
+     0.0 deg |  +4.3% (+2.9 to +6.4) | 1.40 | +1.0%, +48.7%
+    15.0 deg |  +5.1% (+3.2 to +7.7) | 1.56 | +1.3%, +24.4%
+    22.5 deg |  +4.9% (+3.3 to +6.6) | 1.12 | +1.3%, +25.1%
+    30.0 deg |  +5.4% (+3.0 to +6.2) | 1.64 | +1.3%, +36.8%
+    45.0 deg |  +5.8% (+4.7 to +7.4) | 1.95 | +1.3%, +37.6%
+  app structured triangles (block, alternating diagonals): 968 cells, 529 nodes
+     0.0 deg |  -0.0% (-0.0 to -0.0) | 0.00 | +0.0%, +0.0%
+    15.0 deg |  +7.3% (+7.3 to +7.5) | 2.83 | +3.5%, +3.5%
+    22.5 deg |  +8.2% (+8.2 to +8.2) | 3.15 | +8.2%, +8.2%
+    30.0 deg |  +7.2% (+6.9 to +8.0) | 2.24 | +3.5%, +15.5%
+    45.0 deg |  +3.3% (+0.0 to +3.8) | 0.71 | +0.0%, +41.4%
+  plain quad grid: 484 cells, 529 nodes
+     0.0 deg |  +0.0% (+0.0 to +0.0) | 0.00 | +0.0%, +0.0%
+    15.0 deg | +22.5% (+22.4 to +23.6) | 3.86 | +3.5%, +3.5%
+    22.5 deg | +31.3% (+31.3 to +31.3) | 5.51 | +8.2%, +8.2%
+    30.0 deg | +36.7% (+34.2 to +37.6) | 6.81 | +15.5%, +15.5%
+    45.0 deg | +41.4% (+41.4 to +41.4) | 7.78 | +41.4%, +41.4%
+  quads that split on crack onset (either diagonal): 484 cells, 529 nodes
+     0.0 deg |  +0.0% (+0.0 to +0.0) | 0.00 | +0.0%, +0.0%
+    15.0 deg |  +7.3% (+7.3 to +7.5) | 2.83 | +3.5%, +3.5%
+    22.5 deg |  +8.2% (+8.2 to +8.2) | 3.15 | +8.2%, +8.2%
+    30.0 deg |  +7.2% (+6.9 to +8.0) | 3.13 | +3.5%, +3.5%
+    45.0 deg |  -0.0% (-0.0 to +0.0) | 0.00 | +0.0%, +0.0%
+Thin-plate elements: all gates passed.
+exit 0
