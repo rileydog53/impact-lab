@@ -67,7 +67,8 @@ The timestep is never set by the file.
 | `extraClamps` | list of more held edges (`clampLeft`, `clampRight`, `clampBottom`, `clampTop`) beside `support`; `support` must be a clamp, not `fixed` | none |
 | `friction` | 0 to 2 | typical value for the material pair |
 | `grip` | `{ "edge": "left/right/bottom/top", "velocity": [vx, vy], "ramp": s }`, all three required | speed at most 10 m/s, ramp 1e-7 to 10 s; not on a fixed support |
-| `outline` | `{ "outer": [[x,y],...], "holes": [...], "meshSize": m }` | `outer` required; >= 3 points; see SCENE_FORMAT.md |
+| `outline` | `{ "outer": [[x,y],...], "holes": [[[x,y],...], ...], "meshSize": m }`: any polygon with any number of holes, points in metres in the body's own frame (the outline's box is centred on `center`), at least 3 points per ring, no self-crossing, holes strictly inside the outer ring and apart from each other. Curves are written as many short straight segments (a 16-point ring is a rounded circle). `meshSize` is the target triangle edge, 0.00005 to 1 m (default 12 mm divided by the mesh level). One outline body has **one material**; a second material is a second body. | `outer` required |
+| `bondedLayer` | a second (and `third`) material glued inside one **block**: `{ "interfaceFraction": 0.4, "material": ..., "fracture": {...}, "bond": {...}, "third": { "interfaceFraction": 0.7, ... } }`. See "Layered example". | blocks only (not `round`, `enclosure` or `outline`); no `notch` |
 | `gasPocket` | a sealed gas cavity in one hole of an `outline` body, optionally with a charge | See "Gas pockets and charges" below. Unknown keys inside it are errors in the validator. |
 | `id` | optional UUID or readable text used as an alias | generated |
 
@@ -189,7 +190,7 @@ This is the example in the in-app guide. Speed and mesh fineness drive run time:
 
 ## Layered example
 
-A layered body is **one block** with up to **three** layers (the body's own `material`, then `bondedLayer`, then `bondedLayer.third`). Layers are stacked along the block's **width (local x), starting at the left edge**. To stack layers vertically, write `size` as `[length along the layers, thickness]` and add `"angle": 90`: rotating counter-clockwise turns the left layer into the bottom layer (not run through the solver): `interfaceFraction` is where each layer ends as a fraction of the width. Each fraction must be 0.10 to 0.90, and `third` must be at least 0.10 beyond the first fraction.
+A layered body is **one block** with up to **three** layers (the body's own `material`, then `bondedLayer`, then `bondedLayer.third`). Layers are stacked along the block's **width, `size[0]` (local x), starting at the left edge**: `size[0]` is the total thickness of the stack and `size[1]` is the length of each layer. A striker coming from the left meets the first layer (the body's own `material`) first. To stack layers vertically instead, write `size` as `[total stack thickness, length of each layer]` and add `"angle": 90`: rotating counter-clockwise turns the left layer into the bottom layer (not run through the solver): `interfaceFraction` is where each layer ends as a fraction of the width. Each fraction must be 0.10 to 0.90, and `third` must be at least 0.10 beyond the first fraction.
 
 ```json
 {
@@ -210,11 +211,83 @@ A layered body is **one block** with up to **three** layers (the body's own `mat
 }
 ```
 
-This follows `docs/scene-examples/layered-panel.json` (gauges dropped). Layers can also carry `plasticity`, `fracture` and `bond` (a weaker interface to the previous layer); layer fracture and bond need `fracture` switched on for the body, and a layered block cannot have a `notch`. See `docs/layered-examples/` for sourced real-unit examples. A layer `fracture` on a layer with a library/provenance material must use the real-unit form (`strength` in Pa).
+This follows `docs/scene-examples/layered-panel.json` (gauges dropped). Layers can also carry `plasticity`, `fracture` and `bond`. **`bond`** is the glue between a layer and the layer before it. It takes the same keys as `fracture` (`strength` in Pa with `energy` in J/m², or `strengthFraction` with `energy`; not both strength forms). Leave `bond` out and that interface never fails; the app's starting bond is half the strength and half the energy of the weaker neighbour, so write that, or a weaker value to make the layers peel apart. A bond is real only if the body itself also has a `fracture` setting (without it nothing in the body cracks or peels); layer fracture and bond need `fracture` switched on for the body, and a layered block cannot have a `notch`. See `docs/layered-examples/` for sourced real-unit examples. A layer `fracture` on a layer with a library/provenance material must use the real-unit form (`strength` in Pa).
 
 **Repeat Body.** The app's Repeat Body tool copies one body N times in a row with a chosen gap and can swap every second copy to another material (copies are named "Plate 2", "Plate 3", ...). A file has no repeat setting: it simply lists the bodies, so write each copy out (or run `generate_layers.py`). The copies are separate bodies, they count towards the 64-body limit, and the gap between them must stay at least 0.5 mm.
 
 **Alternating thin layers (more than three):** one body holds at most three layers, so a longer stack is built from **separate bodies** placed side by side with a clearance of at least about 0.5 mm. They touch by contact only; they are **not bonded**, so say "stacked plates", not "laminate". The format allows **64 bodies in total** (including the striker), so "100 layers" is not possible as separate bodies: use at most 63, or put three bonded layers in each of several bodies. [`scene-ai-examples/alternating-layers-24.json`](scene-ai-examples/alternating-layers-24.json) is 24 layers, and `python3 scene-ai-examples/generate_layers.py 40 100 > layers.json` writes any count up to 63 (add `--cracking` to give every layer its `fracture`; [`alternating-layers-12-cracking.json`](scene-ai-examples/alternating-layers-12-cracking.json) is an example). Bodies under 25 mm get a note about small elements and long run times; thin layers are slow, so the validator's run-time estimate matters here. Only the validator-level opening of these files has been checked, not a solver run.
+
+## Mesh levels and element size
+
+`meshResolution` (or a body's `refinement`) is a level n: `standard` = 1, `fine` = 2, `extraFine` = 3, then `x4` to `x7` (or the integers 1 to 7). Approximate triangle edge length (the app's own figures, rounded):
+
+| Level | Block / round / hollow box (9 mm ÷ n) | Outline body without `meshSize` (12 mm ÷ n) |
+|---|---|---|
+| standard (1) | 9 mm | 12 mm |
+| fine (2) | 4.5 mm | 6 mm |
+| extraFine (3) | 3 mm | 4 mm |
+| x4 | 2.25 mm | 3 mm |
+| x5 | 1.8 mm | 2.4 mm |
+| x6 | 1.5 mm | 2 mm |
+| x7 | 1.3 mm | 1.7 mm |
+
+- A body is always at least 3 cells across; a body thinner than about 3 elements gets smaller triangles than the table, which slows the run (the validator says so). A hollow box has 2n element layers across its wall.
+- An outline's `meshSize` overrides the table for that body.
+- **To judge whether cracking is resolved**, compare the triangle edge with the material's crack zone `E × energy ÷ strength²` (E in Pa, energy in J/m², strength in Pa; use the numbers in `SCENE_AI_MATERIALS.md`). Alumina (370 GPa, 52 J/m², 2.6e8 Pa) gives 0.28 mm, so even `x7` (1.3 mm) is about 5 times too coarse; 6061 aluminium gives about 8 mm, which `fine` already resolves. If the triangle is bigger than the crack zone the validator prints "cracking is not resolved": the file still opens, but cracks may start late, stop early or not appear. Say so in `description` rather than raising the mesh blindly: finer meshes cost much more (more elements and a shorter time step), so read the validator's run-time estimate first.
+
+## Building complicated things: what a file can and cannot do
+
+- **One material per body.** An outline body, a block, a hollow box or a round body has one material. The only way to put several materials in one body is `bondedLayer` (at most three layers, along one axis of a block).
+- **Bonded versus touching.** Layers inside one `bondedLayer` body are bonded (and can peel apart through `bond`). Separate bodies are never bonded: they touch by contact and friction only, however close they sit. So a coating, a core inside a shell or a plate glued on another plate is either a `bondedLayer` (flat layers on a block) or separate bodies that touch (call them "touching", not "bonded"). A continuous coating all the way round a core cannot be bonded in a file.
+- **A body inside a hole.** A body may sit in a hole of an outline body (a scene with a 20 mm block in a 20 mm square hole opens). Keep the usual 0.5 mm clearance from the hole's wall; contact inside holes has only been opened, not checked in a solver run. Nested several deep works the same way, one body per hole.
+- **Curves and concave shapes.** Write a curve as many short segments. Concave outlines and several holes are fine ([`perforated-plate-multi-hole.json`](scene-ai-examples/perforated-plate-multi-hole.json)); sharp inward corners are flagged by the validator because stress there rises as the mesh is refined. The start-up overlap check is not a simple bounding-box test (a block that exactly fits a hole was accepted), so do not rely on it: leave 0.5 mm yourself.
+- **Gas.** One `gasPocket` per body, in one chosen `hole`. Other holes of the same body stay empty and open to nothing. Several cavities need several bodies, each with its own pocket (a `neighbor` trigger links charges between bodies). Flowing gas (`flow`) is experimental.
+- **Opening versus checking.** The app rejects unknown keys everywhere except inside `gasPocket`, where it silently drops them. `ImpactCheck --validate-scene` checks both. If you cannot run it, spell gas keys exactly as in the table above.
+
+## How long runs take (rule of thumb)
+
+Nobody knows exactly until it runs, and that is part of the point. Use these as a plan, not a promise. Any estimate here, and the one `ImpactCheck --validate-scene` prints, can be **2 times off either way, and for scenes with gas it can be 5 to 15 times too low**.
+
+| Size of scene | What it looks like | Typical wall-clock |
+|---|---|---|
+| Small | 1 to 3 bodies, standard or fine mesh, up to 0.5 ms, contact and bending, maybe heating or tearing | a few seconds to 2 minutes |
+| Typical | 2 to 10 bodies, fine to x4 mesh, cracking on, 0.3 to 1 ms | 1 to 10 minutes |
+| Large | 40 or more bodies, or a gas charge or pressurised tank, or cracking at a mesh near the crack zone | 5 to 20 minutes |
+| Extreme | flowing gas with cracking at a fine mesh, x6 or x7 mesh, several ms of gas burn, more than 40 thin bodies at a fine mesh | tens of minutes to hours |
+
+How resizing changes it:
+- **Mesh:** halving the triangle size means about 4 times the triangles and about 2 times the steps, so **about 8 times slower** in a plain contact scene. One cracking and flowing-gas run got 5.5 times slower with triangles only 1.4 times smaller, so refine in small steps and read the new estimate.
+- **Simulated time:** doubling `duration` doubles the time.
+- **Bodies:** every pair of bodies is checked for touching, so doubling the bodies costs more than double. Thin bodies get smaller triangles than the mesh level, which costs more again.
+- **Gas, cracking:** each adds cost on top; gas scenes also stop early more often, with a message, which is the safe outcome.
+- **Fast is possible:** a 2-body metal impact can finish in seconds, so start small and enlarge.
+
+Measured anchors from the app's own example scenes (cloud Linux runner; a Mac may be faster or slower; no element counts were recorded):
+
+| Scene | Bodies | Mesh | Simulated time | Physics switched on | Validator estimate | Measured |
+|---|---|---|---|---|---|---|
+| 40 thin plates hit at 300 m/s (`showcases/alternating-aluminium-rubber-40-plates`) | 41 | standard (thin plates get finer triangles) | 0.3 ms | contact only | 2 to 6 min | about 6 min |
+| Notched concrete drop (`showcases/notched-concrete-drop-on-wear-plate`) | 2 | x4 | 0.4 ms | cracking | 46 s to 3 min | about 2 min |
+| Ice sheet split by a charge (`showcases/ice-sheet-split-over-water`) | 2 | fine | 0.5 ms | cracking, uniform gas | 30 s to 2 min | about 15 min |
+| Sealed tank, slow-burn fill (`showcases/sealed-tank-slow-burn-fill`) | 1 | x4 | 2.6 ms | tearing, uniform gas | 4 to 17 min | about 11 min |
+| Granite block on flowing gas, 300 µs (an app example, not a kit file) | 1 | 2.8 mm triangles | 0.3 ms | cracking, flowing gas | not printed | about 3.5 min; about 19 min at 2 mm triangles |
+| Copper plate hit at 400 m/s (`showcases/copper-plate-off-centre-400ms`) | 2 | fine | 0.3 ms | heating, tearing | about 4 s | quick (not timed) |
+
+## What a gauge reads
+
+A gauge is a point inside one body, placed with `location` (and `usesBodyFractions`). It is anchored to the material element that contains the point, so it **moves with the material as the body deforms** (it is not a fixed spot in space). At every output time it reports, for that element and point:
+
+| Quantity | Meaning |
+|---|---|
+| position | where the point is now (m) |
+| velocity | its velocity (m/s) |
+| strain | a strain measure of the element it sits in |
+| pressure | the element's pressure (mean stress, Pa; sign convention as the app shows it) |
+| equivalent stress | von Mises stress of the element (Pa) |
+| plastic strain | permanent strain so far, for bodies that bend for good (0 for springs-back materials) |
+| damage | how far the element has cracked, 0 to 1 |
+
+Not reported by a gauge: temperature (the heat colour view shows it for the whole body), gas pressure, force. Because the gauge stays with its element, a gauge in a body that cracks keeps following whichever piece that element ends up in; this is how the code is built, but it has not been tested through a break-up, so do not rely on it for a quantity that matters. Up to 8 gauges per scene. A scene with no gauge still shows motion, stress and heat fields in the app.
 
 ## Common mistakes
 

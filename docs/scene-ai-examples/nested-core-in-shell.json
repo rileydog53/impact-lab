@@ -1,0 +1,91 @@
+{
+  "description": "A 39 mm copper core sitting in the 40 mm square hole of a steel shell (one outline body with a hole, plus a separate block: 0.5 mm clearance each side, touching by contact only, not bonded), hit from the left by a 15 mm steel ball at 40 m/s. A nested-specimen job: how is the hit passed from the shell into the core? Typical values chosen by the author: all sizes, speed, mesh size 5 mm. Cracking is off (no fracture setting) so only bending and contact are shown. Opens in the app; not run through the solver.",
+  "duration": 0.0004,
+  "meshResolution": "standard",
+  "parts": [
+    {
+      "name": "Steel shell",
+      "shape": "outline",
+      "center": [
+        0,
+        0
+      ],
+      "outline": {
+        "outer": [
+          [
+            -0.04,
+            -0.04
+          ],
+          [
+            0.04,
+            -0.04
+          ],
+          [
+            0.04,
+            0.04
+          ],
+          [
+            -0.04,
+            0.04
+          ]
+        ],
+        "holes": [
+          [
+            [
+              -0.02,
+              -0.02
+            ],
+            [
+              0.02,
+              -0.02
+            ],
+            [
+              0.02,
+              0.02
+            ],
+            [
+              -0.02,
+              0.02
+            ]
+          ]
+        ],
+        "meshSize": 0.005
+      },
+      "material": "structural-steel-a36",
+      "support": "clampBottom"
+    },
+    {
+      "name": "Copper core",
+      "size": [
+        0.039,
+        0.039
+      ],
+      "center": [
+        0,
+        0
+      ],
+      "material": "copper-c11000-annealed"
+    },
+    {
+      "name": "Ball",
+      "shape": "round",
+      "size": [
+        0.015,
+        0.015
+      ],
+      "center": [
+        -0.0485,
+        0
+      ],
+      "velocity": [
+        40,
+        0
+      ],
+      "material": {
+        "profile": "structural-steel-a36",
+        "elasticOnly": true
+      }
+    }
+  ],
+  "monitor": "Copper core"
+}

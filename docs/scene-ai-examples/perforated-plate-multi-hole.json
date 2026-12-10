@@ -1,0 +1,262 @@
+{
+  "description": "A 120 x 80 mm 6061-T6 aluminium plate with three 16 mm round holes in a row (one outline body, three holes, 16-point rings), clamped along its bottom edge, with a steel weight landing on its top edge at 8 m/s. A perforated-panel job: which ligament between the holes cracks first? Cracking is on with the Library's starting numbers (docs/SCENE_AI_MATERIALS.md). Typical values chosen by the author: plate and hole size, weight size and speed, mesh size 3 mm. Opens in the app; not run through the solver.",
+  "duration": 0.001,
+  "meshResolution": "fine",
+  "parts": [
+    {
+      "name": "Perforated plate",
+      "shape": "outline",
+      "center": [
+        0,
+        0
+      ],
+      "outline": {
+        "outer": [
+          [
+            -0.06,
+            -0.04
+          ],
+          [
+            0.06,
+            -0.04
+          ],
+          [
+            0.06,
+            0.04
+          ],
+          [
+            -0.06,
+            0.04
+          ]
+        ],
+        "holes": [
+          [
+            [
+              -0.022,
+              0.0
+            ],
+            [
+              -0.02261,
+              0.00306
+            ],
+            [
+              -0.02434,
+              0.00566
+            ],
+            [
+              -0.02694,
+              0.00739
+            ],
+            [
+              -0.03,
+              0.008
+            ],
+            [
+              -0.03306,
+              0.00739
+            ],
+            [
+              -0.03566,
+              0.00566
+            ],
+            [
+              -0.03739,
+              0.00306
+            ],
+            [
+              -0.038,
+              0.0
+            ],
+            [
+              -0.03739,
+              -0.00306
+            ],
+            [
+              -0.03566,
+              -0.00566
+            ],
+            [
+              -0.03306,
+              -0.00739
+            ],
+            [
+              -0.03,
+              -0.008
+            ],
+            [
+              -0.02694,
+              -0.00739
+            ],
+            [
+              -0.02434,
+              -0.00566
+            ],
+            [
+              -0.02261,
+              -0.00306
+            ]
+          ],
+          [
+            [
+              0.008,
+              0.0
+            ],
+            [
+              0.00739,
+              0.00306
+            ],
+            [
+              0.00566,
+              0.00566
+            ],
+            [
+              0.00306,
+              0.00739
+            ],
+            [
+              0.0,
+              0.008
+            ],
+            [
+              -0.00306,
+              0.00739
+            ],
+            [
+              -0.00566,
+              0.00566
+            ],
+            [
+              -0.00739,
+              0.00306
+            ],
+            [
+              -0.008,
+              0.0
+            ],
+            [
+              -0.00739,
+              -0.00306
+            ],
+            [
+              -0.00566,
+              -0.00566
+            ],
+            [
+              -0.00306,
+              -0.00739
+            ],
+            [
+              -0.0,
+              -0.008
+            ],
+            [
+              0.00306,
+              -0.00739
+            ],
+            [
+              0.00566,
+              -0.00566
+            ],
+            [
+              0.00739,
+              -0.00306
+            ]
+          ],
+          [
+            [
+              0.038,
+              0.0
+            ],
+            [
+              0.03739,
+              0.00306
+            ],
+            [
+              0.03566,
+              0.00566
+            ],
+            [
+              0.03306,
+              0.00739
+            ],
+            [
+              0.03,
+              0.008
+            ],
+            [
+              0.02694,
+              0.00739
+            ],
+            [
+              0.02434,
+              0.00566
+            ],
+            [
+              0.02261,
+              0.00306
+            ],
+            [
+              0.022,
+              0.0
+            ],
+            [
+              0.02261,
+              -0.00306
+            ],
+            [
+              0.02434,
+              -0.00566
+            ],
+            [
+              0.02694,
+              -0.00739
+            ],
+            [
+              0.03,
+              -0.008
+            ],
+            [
+              0.03306,
+              -0.00739
+            ],
+            [
+              0.03566,
+              -0.00566
+            ],
+            [
+              0.03739,
+              -0.00306
+            ]
+          ]
+        ],
+        "meshSize": 0.003
+      },
+      "material": "aluminum-6061-t6",
+      "fracture": {
+        "strength": 310000000.0,
+        "energy": 10880
+      },
+      "support": "clampBottom"
+    },
+    {
+      "name": "Weight",
+      "size": [
+        0.03,
+        0.02
+      ],
+      "center": [
+        0,
+        0.0505
+      ],
+      "velocity": [
+        0,
+        -8
+      ],
+      "material": {
+        "profile": "structural-steel-a36",
+        "elasticOnly": true
+      }
+    }
+  ],
+  "monitor": "Perforated plate"
+}
