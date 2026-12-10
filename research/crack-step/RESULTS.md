@@ -94,7 +94,16 @@ runs shared the 4 cores with other runs, so simulated time reached per wall seco
 **Check 7 still does not finish within 20 minutes on this machine, switch on or off**, so it gives no Griffith answer
 yet. (On PR 226's CI runner today's code reached 2.68 ms and 85% in 1200 s; this machine is slower.) At factor 10 the
 whole run needs about 150,000 steps, roughly 40 to 50 minutes here; at factor 1 about 66,000. Factor 1 is not a fair
-answer anyway, given the ice result. A longer factor-1 run (1450 s cap) was still going at the 1-hour stop.
+answer anyway, given the ice result. A longer factor-1 run (1450 s cap) **finished in 978 s**:
+
+| Factor | First seam | Audit's growth measure | vs Griffith 2.267 MPa | Audit verdict |
+|---|---|---|---|---|
+| 1 | 2.280 MPa at 3.02 ms (+0.6%) | 2.907 MPa (growth reached 6.4 mm at 3.65 ms) | +28% | FAIL (quiet, too hard to crack), tolerance 15% |
+
+Read this with care: factor 1 is the setting that broke the ice run, so this one answer may carry its error. The seam
+starting within 0.6% of Griffith is encouraging; the 28% gap in the growth measure could be the soft crack faces, the
+coarse process zone (2 elements across), or the solver itself. Telling these apart needs the same check at factor 10 and
+30 with a longer cap (about 45 minutes and 2 hours here), for example on the M1 builder.
 
 ## Crash versus quietly wrong
 
