@@ -12,7 +12,9 @@ import simd
 // joined to the charge's own gas is near. Triangles under 1e-3 retire whole. The gas then pushes every body.
 //
 // Kept apart: the solver computes the gas flow, the burn front and the pushes; the front speeds are the category's
-// TYPICAL, UNCHECKED front speed (`PocketFill.frontSpeed`; the slow ones are sped up on purpose, see there).
+// typical front speed (`PocketFill.frontSpeed`). The fast one (4,000 m/s) is checked against a source for a LARGE charge
+// (Bohanek et al., Energies 16 (2023) 1744, cited there); real small charges run slower. The slow ones are UNCHECKED and
+// sped up on purpose, see there.
 // The charge's own stiffness is a guess too. Nothing here is checked against experiments.
 //
 // Simplifications (labelled, not hidden):
