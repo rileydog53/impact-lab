@@ -118,8 +118,10 @@ coarse process zone (2 elements across), or the solver itself. Telling these apa
   few-percent result changes listed above.
 - **Labelling (quiet, not a physics error):** the copper tear's step is reported in the app as set by "contact penalty
   stiffness", because a body that only tears has no crack settings and the explanation code checks for those. It is
-  really the tearing crack faces (the step goes from 7.3 to 17.2 ns as the factor drops, with no contact change). A
-  one-line fix in `TimestepDiagnosis`; not made here.
+  really the tearing crack faces (the step goes from 7.3 to 17.2 ns as the factor drops, with no contact change).
+  Fixed on this branch: `TimestepDiagnosis` now takes "can this body crack or tear" from the simulation's own list of
+  cracking bodies. Wording only; the step is unchanged (copper still 7.296 ns, now labelled "fracture crack-face
+  stiffness on Copper plate"; glass unchanged).
 
 ## Recommendation
 

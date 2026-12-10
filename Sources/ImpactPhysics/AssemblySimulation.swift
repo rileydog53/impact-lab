@@ -880,6 +880,7 @@ public struct AssemblySimulation: Sendable {
         // Reporting only: which stiffness sets the step. The stages repeat the bound
         // with terms added one at a time; dt itself comes from the line above.
         timestep = TimestepDiagnosis(scene: scene, bodies: bodies, squared: squared, dt: dt, stepScale: stepScale,
+            fractured: fractures.map { $0 != nil },
             stages: bodies.indices.map { i in
                 guard scene.parts[i].support?.isFixture != true else { return (0, 0, 0) }
                 let material = Simulation.squaredFrequency(of: bodies[i], contact: nil, allowance: 0, springs: [])
