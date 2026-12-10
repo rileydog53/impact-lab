@@ -94,7 +94,7 @@ runs shared the 4 cores with other runs, so simulated time reached per wall seco
 **Check 7 still does not finish within 20 minutes on this machine, switch on or off**, so it gives no Griffith answer
 yet. (On PR 226's CI runner today's code reached 2.68 ms and 85% in 1200 s; this machine is slower.) At factor 10 the
 whole run needs about 150,000 steps, roughly 40 to 50 minutes here; at factor 1 about 66,000. Factor 1 is not a fair
-answer anyway, given the ice result. CHECK7_LONG
+answer anyway, given the ice result. A longer factor-1 run (1450 s cap) was still going at the 1-hour stop.
 
 ## Crash versus quietly wrong
 
