@@ -1,0 +1,45 @@
+# TEMPORARY (thin plate mesh thread): runs the new check on a Linux runner and prints its output. Removed before the PR is marked ready.
+name: thin plate mesh (temporary)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/thin-plate-mesh-tmp.yml']
+permissions:
+  contents: read
+concurrency:
+  group: thin-plate-mesh-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    container: swift:6.2.4-noble
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: spm-linux-6.2.4-${{ hashFiles('Package.swift', 'Sources/**', 'linux/**') }}
+          restore-keys: spm-linux-6.2.4-
+      - name: Build ImpactCheck (release)
+        shell: bash
+        run: |
+          set -o pipefail
+          swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v '^\[' | tail -60
+      - name: Checks
+        shell: bash
+        run: |
+          set +e
+          mkdir -p out
+          for part in "bend" "tear" "cost"; do
+            start=$SECONDS
+            .build/release/ImpactCheck --thin-plate-mesh $part > out/$part.log 2>&1
+            echo "thin-plate-mesh $part: exit $?, $(( SECONDS - start )) s" | tee -a out/exits.txt
+            cat out/$part.log
+          done
+          start=$SECONDS
+          .build/release/ImpactCheck --thin-layers stack > out/stack.log 2>&1
+          echo "thin-layers stack: exit $?, $(( SECONDS - start )) s" | tee -a out/exits.txt
+          cat out/stack.log
+          { echo '```'; cat out/exits.txt; echo; cat out/*.log | cut -c1-400; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit 0

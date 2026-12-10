@@ -17,10 +17,11 @@ import simd
 
 func thinPlateMeshCheck(_ args: [String]) throws {
     setvbuf(stdout, nil, _IOLBF, 0)
-    let chosen = Set(args).intersection(["bend", "cost"])
+    let chosen = Set(args).intersection(["bend", "cost", "tear"])
     print("Thin plate mesh: near-square cells in thin blocks, before and after. Numerical checks, not physical validation.")
     if chosen.isEmpty || chosen.contains("bend") { try plateBend() }
     if chosen.isEmpty || chosen.contains("cost") { try plateCost() }
+    if chosen.contains("tear") { try plateTear() }
 }
 
 private func plateFit(_ points: [(Double, Double)]) -> Double {
@@ -111,4 +112,31 @@ private func plateCost() throws {
                      name, bodies, before.triangles, after.triangles, TimestepDiagnosis.format(before.dt), TimestepDiagnosis.format(after.dt), cost))
     }
     print("  \(changed) of \(scenes.count) scenes change; the rest are bit-for-bit the same meshes as before.")
+}
+
+/// Diagnosis only (not in the default run): the copper tearing example (8 x 60 mm plate, 500 m/s ball) at x5, earlier meshing and
+/// near-square meshing, energy ledger and stop report. Added after the first CI run showed the tearing check stopping on
+/// the energy books with the new cells.
+private func plateTear() throws {
+    for level in [5, 4] {
+        for legacy in [true, false] {
+            AssemblyPart.legacyBlockCells = legacy
+            defer { AssemblyPart.legacyBlockCells = false }
+            let scene = AssemblyScene.copperTearExample(speed: 500, resolution: level)
+            var run = try AssemblyRun(scene)
+            let initial = run.simulation.initialEnergy
+            var worst = 0.0, worstAt = 0.0
+            let started = Date()
+            while run.step() {
+                let d = abs(run.simulation.energies.total - initial) / initial
+                if d > worst { worst = d; worstAt = run.simulation.time }
+            }
+            let s = run.simulation
+            print(String(format: "  tear x%d %@: %d + %d triangles, dt %@, ended %.2f of %.0f us, worst ledger %.2e at %.2f us, %.0f s wall, failure: %@",
+                         level, legacy ? "earlier" : "near-square", s.body(0).mesh.elements.count, s.body(1).mesh.elements.count, TimestepDiagnosis.format(s.dt),
+                         s.time * 1e6, scene.duration * 1e6, worst, worstAt * 1e6, Date().timeIntervalSince(started), s.failure ?? "none"))
+            if let report = s.stopReport { print(report.split(separator: "\n").map { "      " + $0 }.joined(separator: "\n")) }
+            if let reading = s.fractureReading(0) { print("      pieces \(reading.pieces)") }
+        }
+    }
 }
