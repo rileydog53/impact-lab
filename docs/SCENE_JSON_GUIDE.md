@@ -169,7 +169,7 @@ Rules and traps for a charge body:
 
 - Keep a gap between a charge and every other body (the gas fills it); for a **buried** charge draw a hole in the host body a little larger than the charge and put the charge in it. See [`buried-charge-splits-ice-block.json`](scene-ai-examples/buried-charge-splits-ice-block.json).
 - Do not put a `gasPocket` on a charge body, and do not make it a `fixed` support.
-- **In this version the app's own runs treat a charge body as a plain solid**: it does not burn, make gas or push anything there, and the editor shows a note saying so. The burning charge runs headless with `ImpactCheck --charge-scene scene.json --timeout 300`, where every body is elastic (no cracking or contact) and only the `time` trigger is used (other triggers go off at the start). Say this in `description`.
+- Once set off, a charge body burns away in the app's own run: its gas flows around and pushes every body, and those bodies crack, bend and touch as usual. The charge itself never cracks and stops touching other bodies once set off. The `temperature` trigger reacts to hot gas reaching the charge only. The slice is per metre of depth and sealed out of plane (gas cannot leave through the front and back faces), and the gas is ideal: treat results as qualitative. Bodies that crack into many pieces make runs slow; keep scenes small and short (tens of microseconds to 0.1 ms).
 
 ## Connections and gauges
 

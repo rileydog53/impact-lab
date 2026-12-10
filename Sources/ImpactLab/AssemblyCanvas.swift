@@ -973,6 +973,23 @@ struct AssemblyCanvas: View {
         }, with: .color(assemblyInk), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
 
+    /// A charge that has started burning: each triangle drawn shrunk about its middle to its remaining share (area), so
+    /// the solid visibly wastes away; burnt triangles (hidden ash) are not drawn. Display only: the solver tracks the
+    /// share per triangle, not a sharp burning edge inside it.
+    private func drawBurningCharge(body: Body, remaining: [Double], nodes: [CGPoint], color: Color, context: GraphicsContext) {
+        var solid = Path()
+        for (e, t) in body.mesh.elements.enumerated() where remaining[e] > 0.0011 {
+            let a = nodes[t.a], b = nodes[t.b], c = nodes[t.c]
+            let mid = CGPoint(x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3)
+            let k = CGFloat(remaining[e].squareRoot())
+            func shrink(_ p: CGPoint) -> CGPoint { CGPoint(x: mid.x + k * (p.x - mid.x), y: mid.y + k * (p.y - mid.y)) }
+            solid.move(to: shrink(a)); solid.addLine(to: shrink(b)); solid.addLine(to: shrink(c)); solid.closeSubpath()
+        }
+        context.fill(solid, with: .color(color.opacity(0.55)))
+        context.stroke(edgePath(body.mesh.boundary, nodes: nodes), with: .color(color.opacity(0.25)),
+                       style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+    }
+
     private func drawBody(_ i: Int, context: GraphicsContext, projection: AssemblyProjection, preview: AssemblyPart?, labels: LabelPlacer) {
         let part = experiment.scene.parts[i]
         let body = experiment.displayedBody(i)
@@ -981,6 +998,11 @@ struct AssemblyCanvas: View {
         let values = experiment.frame.map { field.values($0.bodies[i]) } ?? []
         let color = assemblyColor(i)
         let displayScale = context.environment.displayScale
+        if let remaining = experiment.frame?.bodies[i].chargeRemaining, remaining.count == body.mesh.elements.count,
+           remaining.contains(where: { $0 < 1 }) {
+            drawBurningCharge(body: body, remaining: remaining, nodes: nodes, color: color, context: context)
+            return
+        }
         if smooth, !values.isEmpty,
            let raster = FieldRaster.render(screen: nodes,
                                            triangles: body.mesh.elements.map { SIMD3($0.a, $0.b, $0.c) },

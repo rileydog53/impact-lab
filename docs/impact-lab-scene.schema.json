@@ -1034,7 +1034,7 @@
           },
           "charge": {
             "type": "object",
-            "description": "This body is a charge made of one of the five fills; once set off it burns away into gas (J7). In this version the app's own runs treat it as a plain solid; ImpactCheck --charge-scene runs the burning charge.",
+            "description": "This body is a charge made of one of the five fills; once set off it burns away into gas (J7). Once set off it burns away in the app's own run and its gas pushes every body.",
             "additionalProperties": false,
             "required": ["fill"],
             "properties": {

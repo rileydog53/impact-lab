@@ -24,9 +24,11 @@ struct ChargeInAppResult {
     var kinetic: [Double] = []
     var pieces: [Int] = []
     var massError = 0.0
+    /// Largest |books off| on any step, over the chemical energy let out by then (the energy available to do work).
+    var worstShare = 0.0
 }
 
-func runChargeInApp(_ scene: AssemblyScene, timeout: Double, label: String, print show: Bool = true) throws -> ChargeInAppResult {
+func runChargeInApp(_ scene: AssemblyScene, timeout: Double, label: String, until: Double? = nil, print show: Bool = true) throws -> ChargeInAppResult {
     var sim = try AssemblySimulation(scene)
     if let issue = sim.initialIssue { throw ChargeInAppFailure(message: "\(label): \(issue)") }
     let start = sim.energies.total
@@ -37,6 +39,8 @@ func runChargeInApp(_ scene: AssemblyScene, timeout: Double, label: String, prin
     var nextReport = scene.duration / 10
     while sim.step() {
         result.steps += 1
+        let out = sim.chargeReadings.reduce(0) { $0 + $1.released }
+        if out > 0 { result.worstShare = max(result.worstShare, abs(sim.energies.total - sim.initialEnergy) / out) }
         if show && sim.time >= nextReport {
             nextReport += scene.duration / 10
             let c = sim.chargeReadings.first!
@@ -44,8 +48,9 @@ func runChargeInApp(_ scene: AssemblyScene, timeout: Double, label: String, prin
                          sim.time * 1e3, 100 * c.burnt, c.released, sim.energies.total - sim.initialEnergy, c.pressureFactor, sim.chargeGasSubsteps))
         }
         if Date().timeIntervalSince(clock) > timeout { result.stop = "TIMEOUT after \(Int(timeout)) s wall clock"; break }
+        if let until, sim.time >= until { break }
     }
-    result.finished = sim.time >= scene.duration * (1 - 1e-9)
+    result.finished = sim.time >= (until ?? scene.duration) * (1 - 1e-9)
     if result.stop == nil, !result.finished { result.stop = sim.failure ?? "stopped" }
     let e = sim.energies
     let readings = sim.chargeReadings
@@ -83,6 +88,7 @@ func runChargeInApp(_ scene: AssemblyScene, timeout: Double, label: String, prin
                      e.elastic, e.fracture + e.cohesive, e.contact + e.contactLoss, e.plastic + e.hardening))
         print(String(format: "      books off by %.4g J/m = %.3g%% of the energy let out", result.residual,
                      100 * abs(result.residual) / max(result.released, 1e-300)))
+        print(String(format: "      worst on any step: %.3g%% of the energy let out by then", 100 * result.worstShare))
         print(String(format: "    MASS BOOKS (kg/m): burnt off the charge %.6g, gas gained %.6g (off by %.3g%%)", burntMass, gasGain, 100 * result.massError))
     }
     return result
@@ -104,21 +110,28 @@ func chargeInAppCheck(_ args: [String]) throws {
     }
     var failures: [String] = []
     func require(_ ok: Bool, _ message: String) { print("    [\(ok ? "PASS" : "FAIL")] \(message)"); if !ok { failures.append(message) } }
+    // The app's embedded copies match the files.
+    for example in ChargeExample.allCases {
+        let file = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "docs/charge-examples/" + example.fileName))) as? NSDictionary
+        let embedded = try JSONSerialization.jsonObject(with: Data(example.json.utf8)) as? NSDictionary
+        require(file != nil && file == embedded, "the app's copy of \(example.fileName) matches the file")
+    }
 
     let plate = try AssemblyScene.document(Data(contentsOf: URL(fileURLWithPath: "docs/charge-examples/charge-pushes-free-plate.json")))
     let p = try runChargeInApp(plate, timeout: timeout, label: "Push a free plate with a charge in open air")
     require(p.finished, "the open-air run reaches its end")
     require(p.burnt > 0.99, String(format: "the charge burns away (%.2f%%)", 100 * p.burnt))
     require(p.momentum[1].x > 0, String(format: "the gas pushes the plate away from the charge (%.4g N s/m)", p.momentum[1].x))
-    require(abs(p.residual) < 0.01 * p.released, String(format: "energy books close within 1%% of the energy let out (%.3g%%)", 100 * abs(p.residual) / p.released))
+    require(p.worstShare < 0.01, String(format: "energy books stay within 1%% of the energy let out on every step (worst %.3g%%)", 100 * p.worstShare))
     require(p.massError < 1e-6, String(format: "mass books close (%.3g)", p.massError))
 
+    // The ice example's first 30 us, so the check stays a few minutes long.
     let ice = try AssemblyScene.document(Data(contentsOf: URL(fileURLWithPath: "docs/charge-examples/charge-splits-ice-block.json")))
-    let q = try runChargeInApp(ice, timeout: timeout, label: "Split an ice block with a buried charge")
-    require(q.burnt > 0.99, String(format: "the buried charge burns away (%.2f%%)", 100 * q.burnt))
+    let q = try runChargeInApp(ice, timeout: timeout, label: "Split an ice block with a buried charge (first 30 us, 3 mm ice mesh)", until: 3e-5)
+    require(q.burnt > 0.5, String(format: "the buried charge is burning away (%.2f%%)", 100 * q.burnt))
     require(q.pieces[0] > 1, "the ice block cracks into pieces (\(q.pieces[0]))")
     require(q.finished || q.stop?.contains("energy books") == false, "the ice run does not stop on the energy books (\(q.stop ?? "ran to the end"))")
-    require(abs(q.residual) < 0.02 * q.released, String(format: "energy books close within 2%% of the energy let out (%.3g%%)", 100 * abs(q.residual) / q.released))
+    require(q.worstShare < 0.02, String(format: "energy books stay within 2%% of the energy let out on every step (worst %.3g%%)", 100 * q.worstShare))
     require(q.massError < 1e-6, String(format: "mass books close (%.3g)", q.massError))
     if !failures.isEmpty { throw ChargeInAppFailure(message: failures.joined(separator: "; ")) }
     print("Charge in the app: all checks passed")

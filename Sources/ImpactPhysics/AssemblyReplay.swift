@@ -24,6 +24,9 @@ public struct AssemblyReplayBody: Sendable {
     public var pocketHeat: [Double] = []
     /// Piece of each triangle (root triangle index) once the body has broken into several; empty otherwise. Display only.
     public var elementPieces: [Int] = []
+    /// Remaining share of each triangle of a burning charge body (1 whole, 0.001 burnt); empty for every other body.
+    /// Display only: playback shrinks the charge as it burns.
+    public var chargeRemaining: [Double] = []
 }
 
 public struct AssemblyReplayContact: Sendable {

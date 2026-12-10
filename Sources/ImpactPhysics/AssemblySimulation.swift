@@ -401,7 +401,8 @@ public struct AssemblySimulation: Sendable {
             stress: step.body.mesh.elements.indices.map(step.replayStress),
             cracks: crackFaces(index), fracture: fractureReading(index), pieces: materialPieces(index),
             temperature: steps[index].history?.temperatures ?? [],
-            pocketHeat: pocketHeatDensity(index), elementPieces: elementPieces(index))
+            pocketHeat: pocketHeatDensity(index), elementPieces: elementPieces(index),
+            chargeRemaining: chargeFraction(index) ?? [])
     }
 
     /// The gas pocket in body `part`, or nil if it has none.
@@ -409,7 +410,10 @@ public struct AssemblySimulation: Sendable {
         pockets.first { $0.part == part }?.reading(time: time) ?? flows.first { $0.part == part }?.reading(time: time)
     }
     /// The flowing gas of every pocket that uses the 2D gas model, coarsened for the replay (empty otherwise). Display only.
-    public func gasFieldSnapshots() -> [GasFieldSnapshot] { flows.map { $0.fieldSnapshot() } }
+    public func gasFieldSnapshots() -> [GasFieldSnapshot] {
+        guard let charge = chargeGasSnapshot() else { return flows.map { $0.fieldSnapshot() } }
+        return flows.map { $0.fieldSnapshot() } + [charge]
+    }
     /// Gas flow model diagnostics for body `part` (grid, steps, bridged cracks, clamps), or nil.
     package func gasFlowDiagnostics(_ part: Int) -> String? { flows.first { $0.part == part }?.diagnostics }
     /// Pocket heat per reference volume for each element of body `index` (empty without a pocket).

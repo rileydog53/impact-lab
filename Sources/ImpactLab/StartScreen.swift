@@ -4,7 +4,7 @@ import SwiftUI
 /// The "pick an example, press Launch" start screen. Each card is named by the job it does; the ready-made scene behind
 /// it is one of the existing examples, with its own limits notes in the workshop.
 enum StartExample: String, CaseIterable, Identifiable {
-    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, airBumper, gasActuator, spacedPlates, wearLiner, iceBreakup, leadPad, aiPlates, aiCopperOffCentre, aiIceSheet, aiConcreteDrop, aiTankFill, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
+    case copperTear, copperFlatten, castIronChip, ironShatter, gasPocket, tankBurst, canBurst, blockSplit, platePunch, airBumper, gasActuator, spacedPlates, wearLiner, iceBreakup, leadPad, aiPlates, aiCopperOffCentre, aiIceSheet, aiConcreteDrop, aiTankFill, chargeIceSplit, chargePlatePush, bracketLoad, glassFirstCrack, glassArch, beamBreak, barStretch, rubberBall
 
     var id: String { rawValue }
 
@@ -30,6 +30,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .aiIceSheet: AIShowcase.iceSheet.rawValue
         case .aiConcreteDrop: AIShowcase.concreteDrop.rawValue
         case .aiTankFill: AIShowcase.tankFill.rawValue
+        case .chargeIceSplit: ChargeExample.iceSplit.rawValue
+        case .chargePlatePush: ChargeExample.platePush.rawValue
         case .bracketLoad: "Load a bracket until it bends"
         case .glassFirstCrack: "Find where a window cracks first"
         case .glassArch: "Find the weak spot of a glass arch"
@@ -61,6 +63,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .aiIceSheet: AIShowcase.iceSheet.detail
         case .aiConcreteDrop: AIShowcase.concreteDrop.detail
         case .aiTankFill: AIShowcase.tankFill.detail
+        case .chargeIceSplit: ChargeExample.iceSplit.detail
+        case .chargePlatePush: ChargeExample.platePush.detail
         case .bracketLoad: "Aluminium L-bracket, stress and heat while it yields."
         case .glassFirstCrack: "Slow motion of the very first crack."
         case .glassArch: "Pieces fly apart once it lets go."
@@ -92,6 +96,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .aiIceSheet: "snowflake.circle"
         case .aiConcreteDrop: "cube"
         case .aiTankFill: "barometer"
+        case .chargeIceSplit: "snowflake"
+        case .chargePlatePush: "wind"
         case .bracketLoad: "l.square"
         case .glassFirstCrack: "tortoise"
         case .glassArch: "archivebox"
@@ -119,6 +125,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .aiIceSheet: AIShowcase.iceSheet.limitations
         case .aiConcreteDrop: AIShowcase.concreteDrop.limitations
         case .aiTankFill: AIShowcase.tankFill.limitations
+        case .chargeIceSplit: ChargeExample.iceSplit.limitations
+        case .chargePlatePush: ChargeExample.platePush.limitations
         default: nil
         }
     }
@@ -151,6 +159,8 @@ enum StartExample: String, CaseIterable, Identifiable {
         case .aiIceSheet: return (try AIShowcase.iceSheet.scene(), AIShowcase.iceSheet.rawValue, .stress)
         case .aiConcreteDrop: return (try AIShowcase.concreteDrop.scene(), AIShowcase.concreteDrop.rawValue, .stress)
         case .aiTankFill: return (try AIShowcase.tankFill.scene(), AIShowcase.tankFill.rawValue, .stress)
+        case .chargeIceSplit: return (try ChargeExample.iceSplit.scene(), ChargeExample.iceSplit.rawValue, .stress)
+        case .chargePlatePush: return (try ChargeExample.platePush.scene(), ChargeExample.platePush.rawValue, .stress)
         case .bracketLoad: return (try ShowcasePreset.aluminumBracket.scene(), ShowcasePreset.aluminumBracket.rawValue, .stress)
         case .glassFirstCrack: return (try ShowcasePreset.glassWindow.scene(), ShowcasePreset.glassWindow.rawValue, .stress)
         case .glassArch: return (try ShowcasePreset.glassArch.scene(), ShowcasePreset.glassArch.rawValue, .stress)
