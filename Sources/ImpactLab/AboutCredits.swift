@@ -29,6 +29,8 @@ struct CreditsView: View {
          "Typical dry sliding values for each kind of material pair (for example steel on steel 0.4, copper on steel 0.36, aluminium on steel 0.47, glass on glass 0.4), from the table in the Wikipedia article “Friction” (read 2026-12-06), cross-checked against Engineering ToolBox, “Friction – Coefficients for Common Materials and Surfaces”. Friction falls as sliding gets faster, the trend measured by J. Philippon, G. Sutter and A. Molinari, “An experimental study of friction at high sliding velocities”, Wear 257 (2004); how far and how fast it falls (to a quarter, over about 30 m/s) is an Impact Lab estimate. The limit at the softer metal's shear strength is the usual sticking-friction rule."),
         ("Contact at fast hits",
          "The contact between bodies stiffens with the closing speed, sized from the impact pressure of the two materials (their wave impedances). An Impact Lab rule, calibrated on the copper tearing example; a numerical choice, not a material property."),
+        ("Freshwater ice values",
+         "Ice in the job examples uses values from the CRC Handbook of Chemistry and Physics (Harvey), M. Leppäranta, Mechanics of Lake Ice (2023) section 5.2.1, L. W. Gold, Engineering Properties of Fresh-Water Ice, Journal of Glaciology (1977), and H. T. Liu and K. J. Miller, Fracture toughness of fresh-water ice, Journal of Glaciology 22 (1979). Strength and toughness are rough ranges; the full table is in research/ice-values/ICE_VALUES.md."),
         ("Material values",
          "Each Material Library entry names its own source (for example MatWeb, the Copper Development Association, Outokumpu, Pilkington, AGC and ACP Composites data sheets) with a link, shown when you pick the material."),
     ]
