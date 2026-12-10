@@ -24,4 +24,30 @@ package enum CrackFaceStiffness {
     /// Experimental override; nil = off (today's behaviour).
     package nonisolated(unsafe) static var factor: Double? = nil
     package static var current: Double { factor ?? standardFactor }
+
+    /// Second experimental switch (off by default): size the step's reservation for a cracking body's own pieces
+    /// pushing into each other to the spring that actually pushes them apart.
+    ///
+    /// Today a cracking body reserves `8 × (its largest boundary contact spring)` per corner. Those boundary springs are
+    /// 1250 × E per metre of edge (`ContactSurface`), so the reservation is about 10,000 × E × h and shrinks with the
+    /// mesh. The spring between two of its own pieces is a fixed 120 × E (`AssemblySimulation.trianglePenalty`), so on a
+    /// 1 mm mesh it is about 12 times larger than what is reserved for it. At factor 30 the crack-face reservation
+    /// (about 4 × 30 × E per corner) happens to cover it; at smaller factors the pieces' contact runs on too long a step
+    /// (RESULTS.md: ice at factor 1 goes wrong with it on and is unaffected by the step with it off). When on, the
+    /// reservation is at least one full piece-to-piece spring, `penalty × contactYoung`. A numerical choice, no source.
+    /// Check-only (`ImpactCheck --sized-self-contact`); off keeps today's expression exactly.
+    package nonisolated(unsafe) static var sizedSelfContact = false
+
+    /// The per-corner stiffness reserved for a cracking body's own pieces touching.
+    package static func ownContactReserve(surfaceStiffness: Double, contactYoung: Double, penalty: Double) -> Double {
+        let standard = 8 * surfaceStiffness
+        return sizedSelfContact ? max(standard, penalty * contactYoung) : standard
+    }
+
+    /// Third experimental switch (off by default): the piece-to-piece spring itself, as a multiple of the contact
+    /// Young's modulus. Today's 120 is a numerical choice with no source. A softer spring allows a longer step when the
+    /// sized reservation is on, but lets pieces overlap deeper; `--crack-step` prints the deepest overlap so that cost is
+    /// visible. Check-only (`ImpactCheck --self-contact-penalty N`); nil keeps 120 exactly.
+    package static let standardSelfContactPenalty = 120.0
+    package nonisolated(unsafe) static var selfContactPenalty: Double? = nil
 }
