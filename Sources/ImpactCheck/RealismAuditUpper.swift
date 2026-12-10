@@ -138,7 +138,7 @@ private func check7(quick: Bool, report: AuditReport) {
             var growth: (time: Double, stress: Double, length: Double)?
             var peak = 0.0
             print(String(format: "  [%@: %d elements, dt %.3g us, set by %@ in %@]", label, sim.body(0).mesh.elements.count, 1e6 * sim.dt, sim.timestep.cause.rawValue, sim.timestep.bodyName))
-            let problem = advance(&sim, clock: clock, cap: 1500) { s in
+            let problem = advance(&sim, clock: clock, cap: 1200) { s in
                 let stress = abs(s.gripReaction(0).y) / width
                 peak = max(peak, stress)
                 guard let r = s.fractureReading(0) else { return false }
@@ -147,7 +147,10 @@ private func check7(quick: Bool, report: AuditReport) {
                 return growth != nil
             }
             let run = String(format: "%@, %d elements, dt %.3g us, %.0f s", label, sim.body(0).mesh.elements.count, 1e6 * sim.dt, Date().timeIntervalSince(clock))
-            if let problem { report("7", "slit crack growth", run, problem, nil, "15%", nil, "stop"); continue }
+            if let problem {
+                let reached = String(format: "%@; remote stress reached %.3f MPa at %.2f ms (Griffith %.3f MPa); first seam %@", problem, peak / 1e6, 1000 * sim.time, griffith / 1e6, onset.map { String(format: "at %.3f MPa", $0.stress / 1e6) } ?? "not yet")
+                report("7", "slit crack growth", run, reached, nil, "15%", nil, "stop"); continue
+            }
             guard let g = growth else {
                 report("7", "slit crack growth", run, String(format: "no growth by %.1f ms; peak remote stress %.3f MPa vs Griffith %.3f MPa", 1000 * sim.time, peak / 1e6, griffith / 1e6),
                        nil, "15%", false, "quiet, plate never cracked (or crack stuck)")
