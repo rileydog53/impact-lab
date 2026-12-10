@@ -99,33 +99,6 @@ private func validateOneScene(_ path: String) -> [String: Any] {
     return report
 }
 
-/// Allowed keys inside a body's `gasPocket`, its `release` and its `flow` (the CodingKeys of GasPocket, GasPocket.Release, GasFlow).
-let gasPocketKeys: Set<String> = ["enabled", "hole", "pressure", "temperature", "gamma", "outsidePressure", "release", "ventTime", "ventModel",
-                                  "dischargeCoefficient", "molarMass", "crackLoading", "flow"]
-let gasReleaseKeys: Set<String> = ["trigger", "triggerValue", "fill", "fillFraction", "energyPerKilogram", "fillDensity", "gasPerKilogram", "gasShare", "duration"]
-let gasFlowKeys: Set<String> = ["cellSize", "maxCells", "margin", "crackChannels", "crackViscosity", "allBodies"]
-
-func gasPocketKeyProblems(_ data: Data) -> [String] {
-    guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let parts = root["parts"] as? [Any] else { return [] }
-    var problems: [String] = []
-    func check(_ object: Any?, _ path: String, _ allowed: Set<String>) {
-        guard let object = object as? [String: Any] else { return }
-        for key in object.keys.sorted() where !allowed.contains(key) {
-            let near = allowed.min { editDistance($0, key) < editDistance($1, key) }
-            let hint = near.map { "; did you mean \"\($0)\"? Allowed: " } ?? "; allowed: "
-            problems.append("\(path).\(key): unknown gas pocket setting\(hint)\(allowed.sorted().joined(separator: ", "))")
-        }
-    }
-    for (index, raw) in parts.enumerated() {
-        guard let part = raw as? [String: Any], let pocket = part["gasPocket"] as? [String: Any] else { continue }
-        let path = "parts[\(index)] \"\(part["name"] as? String ?? "")\".gasPocket"
-        check(pocket, path, gasPocketKeys)
-        check(pocket["release"], path + ".release", gasReleaseKeys)
-        check(pocket["flow"], path + ".flow", gasFlowKeys)
-    }
-    return problems
-}
-
 /// A note (not an error) for a fill id that is not one of the five neutral categories: older saved scenes still open.
 func legacyFillNotes(_ data: Data) -> [String] {
     guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let parts = root["parts"] as? [Any] else { return [] }
@@ -166,22 +139,6 @@ func listMaterialsCommand(markdown: Bool = false) -> Never {
         print(String(format: "%@  |  %@  |  E %.3g GPa  |  %.0f kg/m3  |  nu %.2f  |  ", profile.id, profile.name, m.young / 1e9, m.density, m.poisson) + crackText)
     }
     exit(0)
-}
-
-/// Edit distance, for "did you mean" hints.
-private func editDistance(_ a: String, _ b: String) -> Int {
-    let a = Array(a), b = Array(b)
-    var row = Array(0...b.count)
-    for i in 0..<a.count {
-        var previous = row[0]
-        row[0] = i + 1
-        for j in 0..<b.count {
-            let current = row[j + 1]
-            row[j + 1] = min(row[j + 1] + 1, row[j] + 1, previous + (a[i] == b[j] ? 0 : 1))
-            previous = current
-        }
-    }
-    return row[b.count]
 }
 
 /// The materials table of docs/SCENE_AI_MATERIALS.md, from the live library (`--list-materials --markdown`). `--ai-showcases`

@@ -215,5 +215,30 @@ func sceneDocumentsCheck(examples directory: URL) throws {
         require(simulation.failure == nil, "iron slab example runs: \(simulation.failure ?? "")")
         print("Iron slab example: in range, builds, 200 steps without failure")
     }
+    // Scenes pasted as text (the app's "Paste a Scene from Text…") use the same reader as files.
+    do {
+        let kit = try String(contentsOf: URL(fileURLWithPath: "docs/scene-ai-examples/rubber-ball-drop.json"), encoding: .utf8)
+        let fromFile = try AssemblyScene.document(Data(kit.utf8))
+        // Bodies get fresh ids on every read, so compare what the scene says rather than the whole value.
+        func same(_ a: AssemblyScene, _ b: AssemblyScene) -> Bool {
+            a.parts.count == b.parts.count && a.duration == b.duration && a.gravity == b.gravity
+                && zip(a.parts, b.parts).allSatisfy { $0.name == $1.name && $0.size == $1.size && $0.center == $1.center && $0.material == $1.material }
+        }
+        require(same(try AssemblyScene.pasted(kit), fromFile), "pasted kit example equals the same scene opened as a file")
+        require(same(try AssemblyScene.pasted("```json\n" + kit + "\n```\n"), fromFile), "a chat-style fenced paste opens too")
+        require(same(try AssemblyScene.pasted("Here is the scene:\n" + kit + "\nEnjoy!"), fromFile), "text around the braces is ignored")
+        func refused(_ text: String, _ expect: String, _ label: String) {
+            do { _ = try AssemblyScene.pasted(text); require(false, "\(label) must be refused") }
+            catch let error as SceneDocumentError {
+                require(error.errorDescription?.contains(expect) == true, "\(label) says why (wanted \"\(expect)\"): \(error.errorDescription ?? "")")
+            } catch { require(false, "\(label) threw a non-plain error: \(error)") }
+        }
+        refused("", "Nothing was pasted", "empty paste")
+        refused("not a scene at all", "valid JSON", "plain words")
+        refused(String(kit.dropLast(40)), "valid JSON", "truncated paste")
+        refused(kit.replacingOccurrences(of: "\"parts\"", with: "\"partz\""), "•", "misspelled top-level key")
+        refused(try String(contentsOf: URL(fileURLWithPath: directory.appendingPathComponent("invalid-example.json").path), encoding: .utf8), "•", "out-of-range example")
+        print("Pasted scenes: kit example (plain and fenced) opens identical to the file; empty, prose, truncated, misspelled and out-of-range text are refused in plain words")
+    }
     print("\nScene document checks passed")
 }
