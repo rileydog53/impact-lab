@@ -47,7 +47,28 @@ a pass says the solver reproduces the textbook answer, not that a scene matches 
 - First run of 5b printed FAIL: an error in the audit's own measure (it divided by the grip work done so far, near zero at the
   start), fixed to the table's "share of the stroke work" before any judgement. Not a solver result.
 
-## Next (queued in AUDIT_PLAN.md Part A)
+## Checks 6 to 10 (PR 226; Linux runner, same pinned compiler; numerical results, plane strain)
 
-6 Taylor-style upsetting, 7 cohesive crack onset, 8 gas-filled vessel rupture, 9 bending fragmentation, 10 thickness trend in
-bending. 7 to 9 are where the earlier real-experiment gaps (Part B) live, so they are the likeliest to show quiet errors.
+| Check | Result | Numbers | Tolerance |
+|---|---|---|---|
+| 6 Taylor bar, 30 x 6 mm copper at 227 m/s, 60 us | **INFO, not scored** | x4: length 21.23 mm, foot 14.80 mm; x6: 21.12 mm, foot 13.81 mm (0.53% apart in length). Energy ledger off by 1e-5 of start energy (PASS, 2%). | Reference outline is a figure (Wu et al. 2024, Fig. 28); its numbers could not be read here (publisher blocked from the sandbox, text gives none). The 1D Taylor estimate (16.9 mm) is not a plane-strain number. |
+| 7 Slit crack onset vs Griffith | **NOT COMPLETED** (hit the 1200 s cap) | 2 mm mesh, 102,421 elements: remote stress reached 1.935 MPa at 2.68 ms, 85% of the Griffith 2.267 MPa, with no crack seam yet. Nothing to compare. | 15% |
+| 8 Brittle ring burst pressure (t/R 0.05) | PASS (one mesh) | 0.35 mm mesh: 4.931 MPa vs thin-wall 4.878 MPa (Lame 4.875), +1.1%; first seam at 4.927 MPa. Finer 0.25 mm mesh: STOP at the 900 s cap (earlier 0.25 mm run, 849 s, gave 4.849 MPa, -0.6%). | 15% |
+| 9 Bending breakup curvature wave | **NOT BUILT** | The app cannot start a strip pre-bent or release a grip. | 10% |
+| 10 Thickness doubled, bending stiffness | PASS | 7.69 (x4) and 7.76 (x6) vs 8; Timoshenko with the small shear share is 7.83. Each strip within +3.1% to +0.8% of Timoshenko. | 10% |
+
+### What these say
+
+- **No quiet error found in 6, 8, 10.** The ring opens at the textbook pressure to about 1%; thickness scales like h^3 to within the beam theory's own shear correction; the bar upsets with a closed energy ledger and a mesh change of 0.5% in length.
+- **Cost finding (crash-adjacent, not a wrong answer): the time step is set by "fracture crack-face stiffness".** In every cracking run the step was 12.6 ns (slit plate, 2 mm mesh) and 0.4 to 0.8 ns (ring, 0.25 to 0.35 mm mesh), about 100x smaller than the wave-crossing step an element of that size would need. That is why check 7 cannot finish on a CI runner (1.5 ms of simulated time in 600 s) and why the finer ring mesh stops. Nothing is wrong in the answers; thin or finely meshed cracking bodies are just very slow. This is worth a speed job (the crack-face stiffness limit may be stricter than needed).
+- **Check 7 (Griffith) is not answered.** The plan's tolerance stays untested. The 20-minute run reached 85% of the Griffith stress with no seam started, so no answer either way. A fair test needs the crack-face stiffness limit relaxed or a multi-hour run, not a looser tolerance.
+
+### Differences from the table (plane strain and set-up)
+
+- **6:** full bar, not a symmetry half; plane strain, so not comparable with round-bar Taylor tests; no pass/fail because the published outline is only a figure.
+- **7:** central slit drawn as a hole 2 mm wide (a diamond-tipped slot, not a mathematically sharp crack); fixed-grip loading (clamp and grip hold the ends); Griffith with the finite-width secant factor; process zone only 2 elements across on the 2 mm mesh, so the comparison would be loose even if it finished.
+- **8:** no radial seam; the ring is uniform, so the mesh picks the first crack; pressure rises about 5 MPa per ms (ring period 37 us), so dynamic overshoot is small but not zero; gauge pressure subtracts 1 atm and assumes the outside is unloaded. Plane strain = axially restrained tube; hoop stress itself is unaffected.
+- **10:** the app has no pinned support, so the strips are clamped at one end and moved by a grip at the other (fixed-guided), not three-point bending. Ballistic-limit comparison stays deferred as in the plan.
+- **9:** see above; the plan item stays queued until the app can start a body pre-bent or release a grip (a core change that needs Joseph's OK).
+
+Tolerances were not loosened and nothing in the solver was changed.

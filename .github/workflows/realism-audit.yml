@@ -2,14 +2,13 @@
 # summary; they never fail this workflow, and this workflow is not part of the "build and checks" status that merges wait
 # for. Only a build failure or the tool crashing shows red. Joseph decides later whether any audit check becomes blocking.
 name: realism audit (report only)
+# Runs weekly on main and on manual request only (Joseph, 2026-12-10: not on physics PRs, to spare the CI queue).
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'Sources/ImpactPhysics/**'
-      - 'Sources/ImpactCheck/RealismAudit.swift'
-      - 'research/realism-audit/**'
-      - '.github/workflows/realism-audit.yml'
+    inputs:
+      checks:
+        description: 'Checks to run, space separated (default all)'
+        required: false
   schedule:
     - cron: '47 9 * * 1'   # weekly on main, Monday
 permissions:
@@ -19,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   audit:
-    name: realism audit checks 1-5 (report only)
+    name: realism audit checks 1-10 (report only)
     runs-on: ubuntu-24.04
     container: swift:6.2.4-noble   # same pinned compiler as CI
     timeout-minutes: 75
@@ -37,12 +36,14 @@ jobs:
           swift build -c release --static-swift-stdlib --product ImpactCheck 2>&1 | grep -v '^\[' | tail -80
       - name: Run checks (each separately, so one crash does not hide the others)
         shell: bash
+        env:
+          CHECKS: ${{ github.event.inputs.checks }}
         run: |
           set +e   # a failed or crashed check is a result here, not a reason to stop the loop
           mkdir -p audit-out
-          for n in 1 2 4 5; do
+          for n in ${CHECKS:-1 2 4 5 6 8 9 10 7}; do
             start=$SECONDS
-            .build/release/ImpactCheck --realism-audit only=$n > audit-out/check-$n.log 2>&1
+            timeout 1500 .build/release/ImpactCheck --realism-audit only=$n > audit-out/check-$n.log 2>&1
             status=$?
             echo "check $n: exit $status, $(( SECONDS - start )) s" | tee -a audit-out/exits.txt
             [ $status -ne 0 ] && echo "AUDIT $n | tool | - | crashed or stopped with exit $status | - | - | STOP (crash)" >> audit-out/check-$n.log
