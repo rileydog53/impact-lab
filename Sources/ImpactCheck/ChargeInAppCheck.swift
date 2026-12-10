@@ -112,9 +112,14 @@ func chargeInAppCheck(_ args: [String]) throws {
     func require(_ ok: Bool, _ message: String) { print("    [\(ok ? "PASS" : "FAIL")] \(message)"); if !ok { failures.append(message) } }
     // The app's embedded copies match the files.
     for example in ChargeExample.allCases {
-        let file = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: "docs/charge-examples/" + example.fileName))) as? NSDictionary
-        let embedded = try JSONSerialization.jsonObject(with: Data(example.json.utf8)) as? NSDictionary
-        require(file != nil && file == embedded, "the app's copy of \(example.fileName) matches the file")
+        // Same parser and writer on both sides (sorted keys), so the comparison does not depend on how a platform's
+        // Foundation compares parsed numbers.
+        func canonical(_ data: Data) throws -> Data {
+            try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: data), options: [.sortedKeys])
+        }
+        let file = try canonical(Data(contentsOf: URL(fileURLWithPath: "docs/charge-examples/" + example.fileName)))
+        let embedded = try canonical(Data(example.json.utf8))
+        require(file == embedded, "the app's copy of \(example.fileName) matches the file")
     }
 
     let plate = try AssemblyScene.document(Data(contentsOf: URL(fileURLWithPath: "docs/charge-examples/charge-pushes-free-plate.json")))
