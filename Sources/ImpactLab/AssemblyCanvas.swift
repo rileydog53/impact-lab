@@ -986,8 +986,6 @@ struct AssemblyCanvas: View {
             solid.move(to: shrink(a)); solid.addLine(to: shrink(b)); solid.addLine(to: shrink(c)); solid.closeSubpath()
         }
         context.fill(solid, with: .color(color.opacity(0.55)))
-        context.stroke(edgePath(body.mesh.boundary, nodes: nodes), with: .color(color.opacity(0.25)),
-                       style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
     }
 
     private func drawBody(_ i: Int, context: GraphicsContext, projection: AssemblyProjection, preview: AssemblyPart?, labels: LabelPlacer) {
@@ -998,8 +996,8 @@ struct AssemblyCanvas: View {
         let values = experiment.frame.map { field.values($0.bodies[i]) } ?? []
         let color = assemblyColor(i)
         let displayScale = context.environment.displayScale
-        if let remaining = experiment.frame?.bodies[i].chargeRemaining, remaining.count == body.mesh.elements.count,
-           remaining.contains(where: { $0 < 1 }) {
+        let remaining = experiment.displayedChargeRemaining(i)
+        if remaining.count == body.mesh.elements.count, remaining.contains(where: { $0 < 1 }) {
             drawBurningCharge(body: body, remaining: remaining, nodes: nodes, color: color, context: context)
             return
         }
