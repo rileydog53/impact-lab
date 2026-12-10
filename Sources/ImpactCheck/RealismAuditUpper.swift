@@ -53,16 +53,16 @@ func realismAuditUpper(wanted: (String) -> Bool, quick: Bool, report: AuditRepor
 
 private func check6(quick: Bool, report: AuditReport) {
     print("Check 6: plane-strain copper bar 30 x 6 mm hits a rigid frictionless wall end-on at 227 m/s; E 117 GPa, nu 0.35, 8930 kg/m3,")
-    print("  yield 0.4 GPa, linear hardening 0.1 GPa (the reference's numbers). Full bar, not a symmetry half. Read at 60 us.")
+    print("  yield 0.4 GPa, linear hardening 0.1 GPa (the reference's numbers). Full bar, not a symmetry half. Read at 60 us (the file format's shortest run is 100 us, so the run stops at 60).")
     print("  The reference's final outline is a figure; its numbers could not be read here, so length and foot width are reported, not scored.")
     var lengths: [Double] = []
     for resolution in quick ? ["x4"] : ["x4", "x6"] {
         let document: [String: Any] = [
-            "duration": 6e-5, "meshResolution": resolution,
+            "duration": 1e-4, "meshResolution": resolution,
             "parts": [
                 ["name": "Bar", "size": [0.03, 0.006], "center": [0.0155, 0], "velocity": [-227.0, 0.0], "friction": 0.0,
                  "material": ["young": 117e9, "density": 8930, "poisson": 0.35],
-                 "plasticity": ["response": "Elastoplastic", "table": ["points": [[0.0, 4e8], [3.0, 7e8]]]]],
+                 "plasticity": ["response": "Elastoplastic", "table": ["points": [[0.0, 4e8], [1.0, 5e8]]]]],
                 ["name": "Rigid wall", "size": [0.02, 0.06], "center": [-0.0105, 0], "support": "fixed", "friction": 0.0,
                  "material": ["profile": "structural-steel-a36", "elasticOnly": true]]
             ]
@@ -71,7 +71,7 @@ private func check6(quick: Bool, report: AuditReport) {
         do {
             let scene = try auditScene(document)
             var sim = try AssemblySimulation(scene)
-            let problem = advance(&sim, clock: clock, cap: 1200) { _ in false }
+            let problem = advance(&sim, clock: clock, cap: 900) { $0.time >= 6e-5 }
             let run = String(format: "%@, %.0f s", resolution, Date().timeIntervalSince(clock))
             if let problem { report("6", "Taylor bar", run, problem, nil, "info", nil, "stop"); continue }
             let xs = sim.body(0).position.map(\.x), ys = sim.body(0).position.map(\.y)
@@ -105,29 +105,29 @@ private func check6(quick: Bool, report: AuditReport) {
 // MARK: 7. Central slit: remote stress at crack growth vs Griffith.
 
 private func check7(quick: Bool, report: AuditReport) {
-    let young = 1e9, poisson = 0.2, strength = 1e7, energy = 100.0
-    let width = 0.05, height = 0.1, halfSlit = 0.006
+    let young = 1e9, poisson = 0.2, strength = 1e7, energy = 400.0
+    let width = 0.2, height = 0.4, halfSlit = 0.024
     let planeStrainModulus = young / (1 - poisson * poisson)
     // Finite-width correction for a central crack (Feddersen secant): K = sigma sqrt(pi a) sqrt(sec(pi a / W)).
     let secant = 1 / cos(Double.pi * halfSlit / width)
     let griffith = (planeStrainModulus * energy / (Double.pi * halfSlit * secant)).squareRoot()
     let zone = planeStrainModulus * energy / (strength * strength)
     print("Check 7: plate \(Int(1000 * width)) x \(Int(1000 * height)) mm, central slit 2a = \(Int(2000 * halfSlit)) mm, E \(young / 1e9) GPa, nu \(poisson), plane strain,")
-    print(String(format: "  cracking strength %.0f MPa, energy %.0f J/m2. Bottom clamped, top pulled at 0.05 m/s (slow: waves cross the plate ~20 times before the crack goes).", strength / 1e6, energy))
+    print(String(format: "  cracking strength %.0f MPa, energy %.0f J/m2. Bottom clamped, top pulled at 0.2 m/s after a 2 ms ramp (slow: the load rises over ~10 wave crossings of the plate).", strength / 1e6, energy))
     print(String(format: "  Griffith stress with the finite-width factor: %.3f MPa. Process-zone length E' Gc / strength^2 = %.2f mm (slit half-length %.0f mm).", griffith / 1e6, 1000 * zone, 1000 * halfSlit))
-    let slitHalfWidth = 0.00025
+    let slitHalfWidth = 0.001
     let a = halfSlit, w = slitHalfWidth
     let slit = polygon([(-a, 0), (-a + w, -w), (a - w, -w), (a, 0), (a - w, w), (-a + w, w)])
     let outer = polygon([(-width / 2, -height / 2), (width / 2, -height / 2), (width / 2, height / 2), (-width / 2, height / 2)])
-    for mesh in quick ? [0.0005] : [0.0005, 0.0003] {
+    for mesh in quick ? [0.002] : [0.002, 0.0012] {
         let document: [String: Any] = [
-            "duration": 0.008,
+            "duration": 0.012,
             "parts": [
                 ["name": "Plate", "shape": "outline", "center": [0, 0], "support": "clampBottom",
                  "outline": ["outer": outer, "holes": [slit], "meshSize": mesh],
                  "material": ["young": young, "density": 1000, "poisson": poisson],
                  "fracture": ["strength": strength, "energy": energy],
-                 "grip": ["edge": "top", "velocity": [0.0, 0.05], "ramp": 0.001]]
+                 "grip": ["edge": "top", "velocity": [0.0, 0.2], "ramp": 0.002]]
             ]
         ]
         let label = String(format: "mesh %.1f mm (%.1f elements across the process zone)", 1000 * mesh, zone / mesh)
@@ -137,7 +137,8 @@ private func check7(quick: Bool, report: AuditReport) {
             var onset: (time: Double, stress: Double)?
             var growth: (time: Double, stress: Double, length: Double)?
             var peak = 0.0
-            let problem = advance(&sim, clock: clock, cap: 1500) { s in
+            print(String(format: "  [%@: %d elements, dt %.3g us]", label, sim.body(0).mesh.elements.count, 1e6 * sim.dt))
+            let problem = advance(&sim, clock: clock, cap: 600) { s in
                 let stress = abs(s.gripReaction(0).y) / width
                 peak = max(peak, stress)
                 guard let r = s.fractureReading(0) else { return false }
@@ -192,7 +193,7 @@ private func check8(quick: Bool, report: AuditReport) {
             var sim = try AssemblySimulation(try auditScene(document))
             var firstCrack: Double?
             var peak = 0.0
-            let problem = advance(&sim, clock: clock, cap: 1500) { s in
+            let problem = advance(&sim, clock: clock, cap: 900) { s in
                 let p = s.gasPocketReading(0)?.pressure ?? 0
                 peak = max(peak, p)
                 if firstCrack == nil, (s.fractureReading(0)?.insertedEdges ?? 0) > 0 { firstCrack = p }
@@ -246,7 +247,7 @@ private func check10(quick: Bool, report: AuditReport) {
             do {
                 var sim = try AssemblySimulation(try auditScene(document))
                 var points: [(Double, Double)] = []
-                let problem = advance(&sim, clock: clock, cap: 1500) { s in
+                let problem = advance(&sim, clock: clock, cap: 900) { s in
                     if s.time > 0.2 { points.append((-s.gripDisplacement(0).y, -s.gripReaction(0).y)) }
                     return false
                 }
