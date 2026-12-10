@@ -138,6 +138,7 @@ extension AssemblyScene {
         if part.charge != nil { notes.append(ChargeBody.appRunNote) }
         if let bending = bendingAdvisory(for: part) { notes.append(bending) }
         if let crack = fractureResolutionAdvisory(for: part) { notes.append(crack) }
+        if let capped = part.thinBlockCapNote(refinement: mesh.rawValue) { notes.append("Note: " + capped) }
         if part.shape != .outline, part.support != .fixed {
             let resolved = AssemblyPart.minimumSize(resolution: mesh)
             let small = min(part.size.x, part.size.y)

@@ -340,6 +340,56 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
                 && (fracture != nil || !$0.hasFractureSettings) } ?? true)
     }
 
+    /// Largest cell count a thin block may grow to when the mesh makes its cells near-square (see `blockCellCounts`).
+    public static let thinBlockCellCap = 6000
+    /// A block cell longer than this many times its height (or the reverse) counts as a sliver.
+    public static let sliverAspect = 2.0
+    /// Cells across the short side below which a sliver counts as thin; and the length-to-height ratio past which a sliver counts however fine.
+    public static let acrossForBending = 8
+    public static let hardSliverAspect = 4.0
+
+    /// Test hook for before/after reports only: when set, blocks are meshed with the earlier counts (no near-square rule).
+    package nonisolated(unsafe) static var legacyBlockCells = false
+
+    /// Cells along x and y of a block. The base rule is about 9 mm cells, at least 3 across (times the mesh
+    /// refinement). That rule gives a thin plate very long flat cells: a 40 × 2 mm plate got cells 15 times longer
+    /// than tall, which came out about 27 times too stiff in bending (research/thin-plate-elements, 2026-12-10).
+    /// So when a thin block (fewer than `acrossForBending` cells across its short side) would get cells more than
+    /// `sliverAspect` times longer than tall, or any block would get cells more than `hardSliverAspect` times, the long
+    /// direction gets more cells until they are near square, at most `thinBlockCellCap` cells in all. Every other block
+    /// keeps exactly the old counts. Counts only ever go up.
+    func blockCellCounts(refinement: Int) -> (x: Int, y: Int) {
+        let nx0 = max(3, Int((size.x / 0.009).rounded())) * refinement
+        let ny0 = max(3, Int((size.y / 0.009).rounded())) * refinement
+        guard size.x > 0, size.y > 0, !Self.legacyBlockCells else { return (nx0, ny0) }
+        let hx = size.x / Double(nx0), hy = size.y / Double(ny0)
+        var nx = nx0, ny = ny0
+        // Thin = fewer than 8 cells across the short side (the "about 8 across" the bending note already uses), or a
+        // really long sliver (more than 4 to 1). A body with 8 or more cells across and a mild sliver is left alone.
+        let fewAcross = min(nx0, ny0) < Self.acrossForBending
+        let aspect = max(hx / hy, hy / hx)
+        guard (fewAcross && aspect > Self.sliverAspect) || aspect > Self.hardSliverAspect else { return (nx0, ny0) }
+        if hx > hy {
+            nx = max(nx0, min(Int((size.x / hy).rounded()), Self.thinBlockCellCap / ny0))
+        } else {
+            ny = max(ny0, min(Int((size.y / hx).rounded()), Self.thinBlockCellCap / nx0))
+        }
+        return (nx, ny)
+    }
+
+    /// Plain-words note when the cell cap stopped a thin block's cells from being near-square, else nil.
+    func thinBlockCapNote(refinement: Int) -> String? {
+        guard shape == .block else { return nil }
+        let (nx, ny) = blockCellCounts(refinement: refinement)
+        let base = (x: max(3, Int((size.x / 0.009).rounded())) * refinement, y: max(3, Int((size.y / 0.009).rounded())) * refinement)
+        guard (nx, ny) != (base.x, base.y) else { return nil }
+        let hx = size.x / Double(nx), hy = size.y / Double(ny)
+        let aspect = max(hx / hy, hy / hx)
+        guard aspect > Self.sliverAspect else { return nil }
+        return String(format: "%@ is thin, and its mesh cells are still about %.0f times longer than they are thick (the mesh is capped at %d cells for a body to keep runs short). Long flat cells make bending come out too stiff. Not a limit: a finer mesh size for this body helps.",
+                      name, aspect, Self.thinBlockCellCap)
+    }
+
     func makeBody(refinement: Int, notchDepth: Double = 0) throws -> Body {
         try makeLayeredBody(refinement: refinement, notchDepth: notchDepth).body
     }
@@ -355,8 +405,7 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
             mesh = try outlineMesh(resolution: AssemblyScene.Resolution(rawValue: refinement) ?? .standard)
         case .block:
             let columns = max(3, Int((size.x / 0.009).rounded()))
-            let nx = columns * refinement
-            let ny = max(3, Int((size.y / 0.009).rounded())) * refinement
+            let (nx, ny) = blockCellCounts(refinement: refinement)
             let staggered = fracture?.pattern == .staggered
             if notch != nil || bondedLayer != nil {
                 (mesh, elementMaterials, layers) = partitionedBlock(rows: ny, refinement: refinement, staggered: staggered)
@@ -425,6 +474,8 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func partitionedBlock(rows: Int, refinement: Int, staggered: Bool) -> (Mesh, [Material]?, [Int]?) {
+        // Same near-square-cell rule as a plain block: more columns per 9 mm when the strip is thin.
+        let stretch = Double(blockCellCounts(refinement: refinement).x) / Double(max(3, Int((size.x / 0.009).rounded())) * refinement)
         var cuts = [0.0, 1.0]
         let center = 0.5 + (notch?.centerFraction ?? 0)
         let halfWidth = (notch?.widthFraction ?? 0) / 2
@@ -436,7 +487,7 @@ public struct AssemblyPart: Codable, Equatable, Identifiable, Sendable {
         cuts.sort()
         var stations = [0.0]
         for (left, right) in zip(cuts, cuts.dropFirst()) {
-            let count = max(1, Int(((right - left) * size.x / 0.009).rounded())) * refinement
+            let count = max(1, Int(((right - left) * size.x * stretch / 0.009).rounded())) * refinement
             for i in 1..<count {
                 stations.append(left + (right - left) * Double(i) / Double(count))
             }
