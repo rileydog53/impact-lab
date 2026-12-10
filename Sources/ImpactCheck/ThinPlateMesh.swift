@@ -17,11 +17,12 @@ import simd
 
 func thinPlateMeshCheck(_ args: [String]) throws {
     setvbuf(stdout, nil, _IOLBF, 0)
-    let chosen = Set(args).intersection(["bend", "cost", "tear"])
+    let chosen = Set(args).intersection(["bend", "cost", "tear", "stack"])
     print("Thin plate mesh: near-square cells in thin blocks, before and after. Numerical checks, not physical validation.")
     if chosen.isEmpty || chosen.contains("bend") { try plateBend() }
     if chosen.isEmpty || chosen.contains("cost") { try plateCost() }
     if chosen.contains("tear") { try plateTear() }
+    if chosen.contains("stack") { try plateStack() }
 }
 
 private func plateFit(_ points: [(Double, Double)]) -> Double {
@@ -151,5 +152,25 @@ private func plateTear() throws {
             if let report = s.stopReport { print(report.split(separator: "\n").map { "      " + $0 }.joined(separator: "\n")) }
             if let reading = s.fractureReading(0) { print("      pieces \(reading.pieces)") }
         }
+    }
+}
+
+/// Diagnosis only: the saved 40-plate stack run to 70 us with the earlier and the near-square meshing: where it stops and how long it takes.
+private func plateStack() throws {
+    let url = URL(fileURLWithPath: "research/multilayer-stack/stop-a-steel-ball-with-40-thin-plates.impact-assembly.json")
+    for legacy in [true, false] {
+        AssemblyPart.legacyBlockCells = legacy
+        defer { AssemblyPart.legacyBlockCells = false }
+        let scene = try AssemblyScene.document(try Data(contentsOf: url))
+        var sim = try AssemblySimulation(scene)
+        let started = Date()
+        var worst = 0.0
+        while sim.time < 70e-6 {
+            guard sim.step() else { break }
+            let e = sim.energies
+            worst = max(worst, abs(e.total - sim.initialEnergy) / sim.initialEnergy)
+        }
+        print(String(format: "  stack %@: ran to %.2f us in %.0f s, dt %@, worst ledger %.2e; stop: %@",
+                     legacy ? "earlier" : "near-square", sim.time * 1e6, Date().timeIntervalSince(started), TimestepDiagnosis.format(sim.dt), worst, sim.failure ?? "none"))
     }
 }

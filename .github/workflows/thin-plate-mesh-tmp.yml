@@ -31,7 +31,7 @@ jobs:
         run: |
           set +e
           mkdir -p out
-          for part in "bend" "tear" "cost"; do
+          for part in "bend" "tear" "cost" "stack"; do
             start=$SECONDS
             .build/release/ImpactCheck --thin-plate-mesh $part > out/$part.log 2>&1
             echo "thin-plate-mesh $part: exit $?, $(( SECONDS - start )) s" | tee -a out/exits.txt
