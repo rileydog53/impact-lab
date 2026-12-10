@@ -376,10 +376,21 @@ public struct PocketFill: Sendable {
     /// materials sheet (public handbook figures, not re-sourced against Wikipedia or a textbook); the gas generator is an
     /// order-of-magnitude guess (azide-type airbag fuels make a lot of gas and store little energy). The knobs stay editable.
     ///
-    /// Front speed (J7), each a TYPICAL VALUE, not checked against a source page:
-    /// - Fast high-pressure pulse: 4,000 m/s. Civilian mining-engineering texts give roughly 3,000 to 6,000 m/s for
-    ///   commercial rock-blasting agents (for example Persson, Holmberg and Lee, "Rock Blasting and Explosives
-    ///   Engineering", CRC Press 1994); 4,000 m/s is a round middle value, from memory, not re-checked against the book.
+    /// Front speed (J7):
+    /// - Fast high-pressure pulse: 4,000 m/s, a LARGE CHARGE's speed. Checked 2026-12-10 against V. Bohanek,
+    ///   B. Štimac Tumara, C. H. Y. Serene and M. Sućeska, "Shock Initiation and Propagation of Detonation in ANFO",
+    ///   Energies 16 (2023) 1744, https://doi.org/10.3390/en16041744 (open access, CC BY), a civilian mining-engineering
+    ///   study of a commercial rock-blasting agent at 0.8 g/cm³:
+    ///     * ideal (calculated, no size limit) speed 4.78 to 4.94 km/s (introduction; Table 1, D = 4.78 km/s);
+    ///     * measured steady speed (Table 2) 2.85 km/s at 104 mm diameter, 3.15 at 119 mm, 3.68 at 154 mm;
+    ///     * calculated steady speed (Table 2) 4.01 to 4.59 km/s at 250 mm and 4.56 to 4.85 at 1000 mm.
+    ///   So 4,000 m/s sits between the widest measured charge and the ideal value: it stands for a charge about a
+    ///   quarter of a metre or more across. Real small charges run slower: the paper's speed falls steeply as the charge
+    ///   gets narrower, and at 71 mm the calculated front had still not reached a steady speed after 550 mm of travel
+    ///   (the paper cites a failure diameter of about 63 to 75 mm, below which it does not sustain a front at all). This
+    ///   model keeps one speed whatever the charge's size, so a centimetre-sized charge here sweeps faster than a real one
+    ///   would. The older note (roughly 3,000 to 6,000 m/s in mining texts such as Persson, Holmberg and Lee, "Rock
+    ///   Blasting and Explosives Engineering", CRC Press 1994) was from memory and is not re-checked.
     /// - The four slower fills: ILLUSTRATIVE, SPED UP. Real surface burn rates of gas-making fills are of the order of
     ///   millimetres to a few centimetres per second and rise with pressure (general combustion texts; not checked here).
     ///   At real speed a centimetre-sized charge would take seconds to burn, far beyond what a run can step through, so
