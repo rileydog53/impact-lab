@@ -601,6 +601,17 @@ if CommandLine.arguments.dropFirst().contains("--playback-blend") {
     exit(EXIT_SUCCESS)
 }
 
+// Check-only switch for the crack-step prototype (research/crack-step): `--crack-face-factor N` with any check.
+if let i = CommandLine.arguments.firstIndex(of: "--crack-face-factor"), i + 1 < CommandLine.arguments.count,
+   let factor = Double(CommandLine.arguments[i + 1]), factor > 0 {
+    CrackFaceStiffness.factor = factor == CrackFaceStiffness.standardFactor ? nil : factor
+    print(String(format: "Crack-face stiffness factor %g (today's is %g).", factor, CrackFaceStiffness.standardFactor))
+}
+if CommandLine.arguments.dropFirst().contains("--crack-step") {
+    try crackStepCheck(arguments: Array(CommandLine.arguments.dropFirst()))
+    exit(EXIT_SUCCESS)
+}
+
 if CommandLine.arguments.dropFirst().contains("--realism-audit") {
     // Audit-only: missed tolerances are printed as results and the command still exits 0.
     try realismAudit(arguments: Array(CommandLine.arguments.dropFirst()))

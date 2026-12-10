@@ -319,14 +319,15 @@ package struct MaterialFracture: Sendable {
                                             layers.materials[layers.elementLayer[left.a / 3]].young)
                         let law = layers.law(left.a / 3, i)
                         let faceStrength = law?.strength ?? 0, faceToughness = law?.toughness ?? 1
-                        let stiffness = max(30 * faceYoung / altitude, 2 * faceStrength * faceStrength / faceToughness)
+                        let stiffness = max(CrackFaceStiffness.current * faceYoung / altitude, 2 * faceStrength * faceStrength / faceToughness)
                         faces.append(Face(left: left, right: right, normal: normal, length: length, stiffness: stiffness,
                                           strength: faceStrength, toughness: faceToughness, canOpen: law != nil,
                                           isBond: layers.elementLayer[i] != layers.elementLayer[left.a / 3]))
                         // A face that can never open never adds crack stiffness to a node.
                         if law != nil { for corner in [left.a, left.b, right.a, right.b] { stiffnesses[corner] += 4 * length * stiffness } }
                     } else {
-                        let stiffness = ductileOnly ? 30 * young / altitude : max(30 * young / altitude, 2 * strength * strength / toughness)
+                        let factor = CrackFaceStiffness.current
+                        let stiffness = ductileOnly ? factor * young / altitude : max(factor * young / altitude, 2 * strength * strength / toughness)
                         faces.append(Face(left: left, right: right, normal: normal, length: length, stiffness: stiffness,
                                           strength: strength, toughness: toughness, canOpen: true, isBond: false))
                         for corner in [left.a, left.b, right.a, right.b] { stiffnesses[corner] += 4 * length * stiffness }
