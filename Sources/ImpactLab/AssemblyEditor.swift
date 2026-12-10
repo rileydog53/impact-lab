@@ -19,6 +19,7 @@ struct AssemblyEditor: View {
     @State private var outlinePoints = false
     @State private var crackSettings = false
     @State private var layerSettings = false
+    @State private var chargeBodySettings = false
     @AppStorage(RuntimeWarnings.showKey) private var showEstimateAbove = RuntimeWarnings.defaultShow
     @AppStorage(RuntimeWarnings.confirmKey) private var confirmAbove = RuntimeWarnings.defaultConfirm
     @AppStorage(RuntimeWarnings.longKey) private var warnAbove = RuntimeWarnings.defaultLong
@@ -500,6 +501,11 @@ struct AssemblyEditor: View {
                 crackSection(part).padding(.top, 7)
             } label: {
                 Text("Cracking · " + (part.fracture == nil ? (part.fractureUnavailableReason == nil ? "off" : "not available") : "on"))
+            }
+            DisclosureGroup(isExpanded: $chargeBodySettings) {
+                chargeBodyControls(part).padding(.top, 7)
+            } label: {
+                Text("Burns away as a charge · " + (part.charge.flatMap { PocketFill(id: $0.fill)?.displayName } ?? "off"))
             }
             if part.shape == .block {
                 DisclosureGroup(isExpanded: $layerSettings) {
@@ -1008,6 +1014,99 @@ struct AssemblyEditor: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// A body made of an energetic fill: once set off it burns away into flowing gas that pushes every body.
+    @ViewBuilder private func chargeBodyControls(_ part: AssemblyPart) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("This body is a charge", isOn: Binding(get: { part.charge != nil }, set: { on in
+                experiment.updatePart(part.id, action: on ? "Make Charge" : "Remove Charge") { p in
+                    if on {
+                        let charge = ChargeBody(fill: "slow-propellant", trigger: .time, triggerValue: 0)
+                        p.charge = charge
+                        p.fracture = nil
+                        p.gasPocket = nil
+                        Self.setChargeMaterial(&p, fill: charge.fill)
+                    } else {
+                        p.charge = nil
+                    }
+                }
+            }))
+            .toggleStyle(.checkbox)
+            .disabled(!experiment.canEdit || part.support?.isFixture == true || part.bondedLayer != nil)
+            .hoverHelp("The whole body is made of a reactive fill. Once set off it burns away like candle wax (slow kinds eat in from every surface, the fast kind sweeps straight across) and turns into hot gas that flows around and pushes every other body, which can crack and bend as usual. For engineering jobs: splitting rock or ice, pushing a plate. Its stiffness is a typical guess.")
+            if let charge = part.charge {
+                Picker("Kind", selection: Binding(get: { charge.fill }, set: { id in
+                    experiment.updatePart(part.id, action: "Change Charge Kind") { p in
+                        guard var c = p.charge else { return }
+                        c.fill = id
+                        c.frontSpeed = nil
+                        if c.trigger != .time, let v = GasPocket.Release.typicalTriggerValue(c.trigger, fill: id) { c.triggerValue = v }
+                        p.charge = c
+                        Self.setChargeMaterial(&p, fill: id)
+                    }
+                })) {
+                    ForEach(PocketFill.categories, id: \.record.id) { Text($0.displayName).tag($0.record.id) }
+                }
+                .disabled(!experiment.canEdit)
+                .hoverHelp("What the charge is made of. Each kind sets the energy it stores, the gas it makes, its density and how fast it burns. Picking a kind resets the burn speed and density to that kind's typical values.")
+                Picker("Set off", selection: Binding(get: { charge.trigger }, set: { trigger in
+                    experiment.updatePart(part.id, action: "Change Trigger") { p in
+                        guard var c = p.charge else { return }
+                        c.trigger = trigger
+                        c.triggerValue = GasPocket.Release.typicalTriggerValue(trigger, fill: c.fill) ?? 0
+                        p.charge = c
+                    }
+                })) {
+                    Text("At a set time").tag(GasPocket.Trigger.time)
+                    Text("When hot gas reaches it").tag(GasPocket.Trigger.temperature)
+                    Text("When hit hard").tag(GasPocket.Trigger.shock)
+                    Text("When a nearby charge goes off").tag(GasPocket.Trigger.neighbor)
+                }
+                .disabled(!experiment.canEdit)
+                .hoverHelp("At a set time: starts after the delay (0 starts it at once). When hot gas reaches it: starts once gas touching it reaches the temperature (heat from rubbing or from a hot body is not passed in yet). When hit hard: starts once the pressure inside it reaches the number. When a nearby charge goes off: starts once another charge or cavity fill within the distance has gone off and the signal (about 3 km/s, typical) has crossed the gap.")
+                Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 7) {
+                    GridRow {
+                        switch charge.trigger {
+                        case .time, .wallStress:
+                            numeric("Delay (µs)", value: charge.triggerValue, range: 0...1000, scale: 1e6) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.charge?.triggerValue = v }
+                            }
+                        case .temperature:
+                            celsiusField("Sets off at (°C)", kelvin: charge.triggerValue) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.charge?.triggerValue = v }
+                            }
+                        case .shock:
+                            numeric("Sets off at pressure (GPa)", value: charge.triggerValue, range: 1e6...1e11, scale: 1e-9) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.charge?.triggerValue = v }
+                            }
+                        case .neighbor:
+                            numeric("Reaches charges within (cm)", value: charge.triggerValue, range: 0.001...1, scale: 100) { v in
+                                experiment.updatePart(part.id, action: "Change Trigger Value") { $0.charge?.triggerValue = v }
+                            }
+                        }
+                        numeric("Burn speed (m/s)", value: charge.speed ?? 10, range: 0.01...10_000, scale: 1) { v in
+                            experiment.updatePart(part.id, action: "Change Burn Speed") { $0.charge?.frontSpeed = v }
+                        }
+                        .hoverHelp("How fast the burning edge moves into the charge. The fast kind's 4,000 m/s is a large charge's typical speed; the slower kinds are sped up on purpose so a centimetre-sized charge burns within a run (real ones take seconds). Slow kinds also burn faster under gas pressure, up to 10 times (a typical rule, unchecked).")
+                    }
+                }
+                if let fill = PocketFill(id: charge.fill) {
+                    Text(String(format: "%@: %.1f MJ per kg stored, %.0f%% of it into the gas, %.0f kg/m³. Typical values for the kind, not checked against a source.",
+                                fill.displayName, (fill.energyPerKilogram ?? 0) / 1e6, 100 * fill.gasShare, fill.density ?? part.material.density))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Text("How it is worked out: the burning edge follows the burn speed; what it passes leaves the solid as hot gas (its mass, motion and energy go into the gas), and the gas flows and pushes every body. Simplified: a flat slice, so gas cannot escape out of the page and stays at pressure longer than in a real block; an ideal gas, which is softer than real burnt gas at the charge's own density. Once set off the charge no longer touches other bodies.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// A charge body's material: the kind's density and a typical stiffness for a firm polymer-bound solid (5 GPa, a guess).
+    private static func setChargeMaterial(_ p: inout AssemblyPart, fill: String) {
+        var m = ImpactPhysics.Material(young: 5e9, density: PocketFill(id: fill)?.density ?? 1600, poisson: 0.3)
+        m.provenance = nil
+        p.material = m
     }
 
     private func pointField(_ label: String, _ value: Double, set: @escaping (Double) -> Void) -> some View {

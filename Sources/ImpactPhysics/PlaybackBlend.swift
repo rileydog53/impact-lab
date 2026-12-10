@@ -68,6 +68,7 @@ extension AssemblyReplayFrame {
         out.temperature = lerp(a.temperature, b.temperature, w)
         out.pocketHeat = lerp(a.pocketHeat, b.pocketHeat, w)
         out.elementPieces = nearer.elementPieces
+        out.chargeRemaining = lerp(a.chargeRemaining, b.chargeRemaining, w)
         return out
     }
 }

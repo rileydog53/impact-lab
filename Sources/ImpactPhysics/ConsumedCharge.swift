@@ -22,7 +22,8 @@ import simd
 //   surface with almost no mass left is not crushed by its own gas. The gas is charged exactly the work those forces do.
 // - The burnt gas and the outside air are one kind of gas (as in the existing flowing-gas model).
 // - Bodies do not touch each other here (no contact): scenes keep gaps.
-// - This engine is not yet wired into `AssemblySimulation`, scene files or the app; it runs headless from ImpactCheck.
+// - This engine is the headless reference; the app's own run uses `ChargeGasField` (ChargeGasField.swift), which shares
+//   the burn and deposit rules and adds cracking and contact for the pushed bodies.
 
 /// Scene-file settings of a body that is a charge (J7): the body is made of an energetic fill and burns away into gas.
 /// Saved as the part's `charge` field; nil on every body saved before J7.
@@ -84,9 +85,8 @@ public struct ChargeBody: Codable, Equatable, Sendable {
     /// The front speed it burns at (m/s).
     public var speed: Double? { frontSpeed ?? pocketFill?.typicalFrontSpeed }
 
-    /// Plain-words note shown with a charge body. The app's own runs do not burn charges yet (J7): the body runs as a
-    /// plain solid there, so this says so rather than let the numbers pass as a charge's.
-    public static let appRunNote = "Note: this body is set as a charge. In this version the app's own runs still treat it as a plain solid: it does not burn, make gas or push anything yet. The burning charge runs in the headless check (ImpactCheck --charge-scene). Its numbers in an app run are not a charge's."
+    /// Plain-words note shown with a charge body (since 2026-12-10 the app's own run burns it).
+    public static let appRunNote = "Charge: once set off, this body burns away into hot gas that flows around and pushes every body. Qualitative: per metre of depth with the gas sealed out of plane, an ideal gas, typical category numbers."
 }
 
 /// A charge body: which energetic category it is made of and when it starts burning.
@@ -902,11 +902,9 @@ extension OpenGasScene {
                 var cc = ConsumedCharge(fill: fill, triggerTime: c.trigger == .time ? max(0, c.triggerValue) : 0)
                 if c.trigger != .time { notes.append("\(part.name): set off at the start (its \(c.trigger.rawValue) trigger is not in this engine)") }
                 cc.frontSpeed = c.frontSpeed
-                if let d = c.sweepDirection {
-                    // Body frame to scene frame.
-                    let (s, co) = (sin(part.angle), cos(part.angle))
-                    cc.sweepDirection = Point(co * d.x - s * d.y, s * d.x + co * d.y)
-                }
+                // The front runs in material coordinates, which are the body frame: no rotation (the J7 version
+                // rotated it by the part's angle read as radians, though the angle is in degrees).
+                if let d = c.sweepDirection { cc.sweepDirection = d }
                 charge = cc
             }
             var body = OpenGasBody(key: i, mesh: made.mesh, material: part.material, fixed: part.support?.isFixture == true,

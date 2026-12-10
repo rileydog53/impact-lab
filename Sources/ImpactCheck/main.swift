@@ -471,6 +471,11 @@ if CommandLine.arguments.dropFirst().contains("--multibody-gas") {
     try multiBodyGasCheck()
     exit(0)
 }
+if let index = CommandLine.arguments.firstIndex(of: "--charge-in-app") {
+    do { try chargeInAppCheck(Array(CommandLine.arguments.dropFirst(index + 1))) }
+    catch { print("Charge in the app FAILED: \(error.localizedDescription)"); exit(EXIT_FAILURE) }
+    exit(EXIT_SUCCESS)
+}
 if let index = CommandLine.arguments.firstIndex(of: "--charge-scene") {
     do { try chargeSceneCommand(Array(CommandLine.arguments.dropFirst(index + 1))) }
     catch { print("Charge scene FAILED: \(error.localizedDescription)"); exit(EXIT_FAILURE) }
