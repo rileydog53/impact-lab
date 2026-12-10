@@ -61,13 +61,31 @@ CHECKS=(
   "linked-chain|ImpactCheck run docs/scene-examples/linked-chain.json --out ci-out/headless/linked-chain --timeout 600"
   "metal-plate-vtk|ImpactCheck run docs/scene-examples/metal-plate-impact.json --out ci-out/headless/vtk-metal-plate-impact --timeout 600 --vtk && python3 tests/vtk/check_vtk.py ci-out/headless/vtk-metal-plate-impact"
 )
+# Known-failing checks (Joseph's decision per check, with the reason and date). They still run and print their log, and a
+# failure is reported loudly as KNOWN-FAILING (warning + job summary), but it does not turn the run red. Nothing here is
+# deleted or loosened: the check's own pass criteria are unchanged. Take a check off this list as soon as it passes again
+# (the run says so when it does). Tracked in PLAN.md backlog.
+#   multilayer-stack: 40-plate stack now stops at 17.7 us (expects 40 us) since near-square thin-plate cells (PR 231),
+#     because the overlap stop scales with the smaller face edges. Joseph chose known-failing 2026-12-10.
+KNOWN_FAILING=" multilayer-stack "
+mkdir -p ci-out/known-failing
 run_one() {
   local name="${1%%|*}" cmd="${1#*|}"
   local start=$SECONDS status=0
   bash -c "$cmd" > "ci-out/$name.log" 2>&1 || status=$?
   local took=$(( SECONDS - start ))
   echo "$cmd: $took s (exit $status)" >> ci-out/timings.txt
-  echo "$status" > "ci-out/status/$name"
+  case "$KNOWN_FAILING" in
+    *" $name "*)
+      echo "$status" > "ci-out/known-failing/$name"
+      if [ "$status" -ne 0 ]; then
+        echo "::warning title=KNOWN-FAILING $name::$name failed (exit $status) and is on the known-failing list in scripts/ci-checks.sh; not counted as a failure. See PLAN.md backlog."
+      else
+        echo "::notice title=$name passes again::$name is on the known-failing list but passed; take it off KNOWN_FAILING in scripts/ci-checks.sh."
+      fi
+      echo "0" > "ci-out/status/$name";;
+    *) echo "$status" > "ci-out/status/$name";;
+  esac
   echo "::group::$cmd (exit $status, $took s)"; tail -40 "ci-out/$name.log"; echo "::endgroup::"
 }
 # CI_TIER=quick (app-UI-only PRs): only the fast checks, a few minutes in all.
@@ -169,6 +187,11 @@ if [ -s ci-out/timings.txt ]; then
     | sort -rn -s > ci-out/timings-sorted.txt
   echo "Check time, slowest first (sum of checks $total s, wall-clock with $N at a time is shorter if N > 1):"
   head -8 ci-out/timings-sorted.txt
+fi
+known=$(grep -lv '^0$' ci-out/known-failing/* 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')
+if [ -n "$known" ]; then
+  echo "KNOWN-FAILING (still failing, not counted): $known"
+  [ -n "${GITHUB_STEP_SUMMARY:-}" ] && echo "**Known-failing checks still failing (not counted, see PLAN.md backlog):** $known" >> "$GITHUB_STEP_SUMMARY"
 fi
 fail=$(grep -lv '^0$' ci-out/status/* 2>/dev/null | wc -l | tr -d ' ')
 echo "$fail check(s) failed"; [ "$fail" -eq 0 ]

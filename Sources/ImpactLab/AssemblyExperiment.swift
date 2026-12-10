@@ -174,6 +174,12 @@ final class AssemblyExperiment {
     var canSlowDown: Bool { rewind != nil && frames.count > 1 && !solving && !slowing }
     var displayTime: Double { frame?.time ?? 0 }
     func displayedBody(_ index: Int) -> Body { frame?.bodies[index].body ?? simulation.body(index) }
+    /// Remaining share of each triangle of a burning charge, from the frame shown or, with no frame (a finished run
+    /// shown without playback, or a run with the live preview off), from the run itself. Empty for other bodies.
+    func displayedChargeRemaining(_ index: Int) -> [Double] {
+        if let frame { return frame.bodies[index].chargeRemaining }
+        return simulation.chargeFraction(index) ?? []
+    }
     func displayedGauge(_ index: Int) -> AssemblyGaugeReading { frame?.gauges[index] ?? simulation.gaugeReading(index) }
     var displayedLinks: [AssemblyLinkReading] { frame?.links ?? simulation.linkReadings }
     var canRun: Bool { !solving && simulation.initialIssue == nil && simulation.failure == nil && !scene.parts.isEmpty && !run.finished }

@@ -46,6 +46,7 @@ Shape mode, smooth playback, drag and drop, quick parts, construction shortcuts 
 - Friction limits: review findings 5, 6, 8, 11b (docs/FRICTION_REVIEW.md).
 - Feedback leftovers: findings 44, 46, rest of 41 (docs/FEEDBACK.md).
 - Antigravity's Experimental-section work, only if it exists and does not duplicate Duet's.
+- 40-plate stack stops at 17.7 us instead of 40 us since near-square thin-plate cells (PR 231): the overlap stop (10% of a face edge) shrinks with the smaller edges. The `multilayer-stack` check is marked known-failing in scripts/ci-checks.sh (Joseph, 2026-12-10): it still runs and reports. Fix later with a two-limit overlap rule; first log the deepest overlap in mm and which interface it is on, old mesh vs new mesh. Remove it from KNOWN_FAILING once it passes.
 
 ## Done 2026-12-08 to 12-09
 - Scene kit for any AI (PR 193), energetic fills and categories (PRs 194, 199), crack speed cap and five showcase scenes (PR 201), speed profile and gas speedup (PRs 198, 203), multi-body gas (PR 204), Repeat Body tool (PR 205), tank run fix (PR 209), usability fixes (PR 211), hollow-body and layer tools (PR 212), 40-plate stack early-stop fix (PR 213).
