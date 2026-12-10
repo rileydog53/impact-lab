@@ -976,7 +976,7 @@ struct AssemblyCanvas: View {
     /// A charge that has started burning: each triangle drawn shrunk about its middle to its remaining share (area), so
     /// the solid visibly wastes away; burnt triangles (hidden ash) are not drawn. Display only: the solver tracks the
     /// share per triangle, not a sharp burning edge inside it.
-    private func drawBurningCharge(body: Body, remaining: [Double], nodes: [CGPoint], color: Color, context: GraphicsContext) {
+    private func drawBurningCharge(body: ImpactPhysics.Body, remaining: [Double], nodes: [CGPoint], color: Color, context: GraphicsContext) {
         var solid = Path()
         for (e, t) in body.mesh.elements.enumerated() where remaining[e] > 0.0011 {
             let a = nodes[t.a], b = nodes[t.b], c = nodes[t.c]
