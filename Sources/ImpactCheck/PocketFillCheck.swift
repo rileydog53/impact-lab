@@ -13,10 +13,9 @@ import ImpactPhysics
 /// 4. Gas actuator (as shipped, flowing gas): the ram is driven upward, the gas cools as it expands once the burn has ended, and the ledger closes.
 /// Numerical correctness only: none of this says a real cartridge or bumper behaves this way.
 ///
-/// Optional `mesh=1.5` multiplies the granite block split's mesh size (default 1, as shipped).
 /// Optional `only=split`, `only=bumper` (uniform gas), `only=bumper-flow` (as shipped) or `only=actuator` runs just that one of the slow runs (the fast checks in 1 always run),
 /// so CI can run them side by side. With no `only=`, all of them run, as before. Every assertion is the same either way.
-func pocketFillCheck(quick: Bool = false, only: String? = nil, splitMesh: Double = 1) throws {
+func pocketFillCheck(quick: Bool = false, only: String? = nil) throws {
     func wanted(_ name: String) -> Bool { only == nil || only == name }
     // 1. Fills resolve from the sheet.
     require(PocketFill.all.count == MaterialProfile.energeticData.count, "pocket fills: not every energetic sheet row resolves")
@@ -52,6 +51,23 @@ func pocketFillCheck(quick: Bool = false, only: String? = nil, splitMesh: Double
         return v.reduce(0) { $0 + $1.y } / Double(max(v.count, 1))
     }
 
+    // 2. Release with a named fill: the granite block split uses smokeless powder at 4.7% of the pocket (full suite only:
+    //    the fine granite mesh makes it the slowest run here).
+    if !quick && wanted("split") {
+        let clock = Date()
+        let scene = try VesselExample.blockSplit.scene()
+        let release = scene.parts[0].gasPocket!.release!
+        var worst = 0.0
+        let s = try run(scene) { worst = max(worst, ledger($0)) }
+        let p = s.gasPocketReading(0)!
+        let expected = 4.0e6 * 1600 * 0.047 * p.startVolume
+        require(abs(p.released / expected - 1) < 1e-9, "pocket fills: released \(p.released) J/m, expected \(expected) from the sheet")
+        require(abs(p.releasedToGas - release.gasShare * p.released) < 1e-9 * expected, "pocket fills: gas/heat split wrong")
+        require(worst < 0.02, "pocket fills: block split ledger off by \(100 * worst)%")
+        print(String(format: "Block split with smokeless powder: %.0f J/m released (= sheet 4.0 MJ/kg x 1600 kg/m³ x 4.7%% x pocket area), %.0f%% into gas; breach %@; worst ledger error %.1e (%.0f s).",
+                     p.released, 100 * release.gasShare, p.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", worst, Date().timeIntervalSince(clock)))
+    }
+
     /// Quick mode (PR check) multiplies every outline's mesh size by `factor`; run time falls about as factor^3. The full suite
     /// runs the examples as shipped (factor 1).
     func coarsened(_ document: [String: Any], by factor: Double) -> [String: Any] {
@@ -65,26 +81,6 @@ func pocketFillCheck(quick: Bool = false, only: String? = nil, splitMesh: Double
         }
         document["parts"] = parts
         return document
-    }
-
-    // 2. Release with a named fill: the granite block split uses smokeless powder at 4.7% of the pocket (full suite only:
-    //    the fine granite mesh makes it the slowest run here).
-    if !quick && wanted("split") {
-        let clock = Date()
-        // `mesh=` (splitMesh) multiplies the granite mesh size: the full suite on pull-request merges runs it x1.5 coarser,
-        // the nightly run as shipped (factor 1). Every assertion below is the same either way.
-        var scene = try AssemblyScene.document(try JSONSerialization.data(withJSONObject: coarsened(VesselExample.blockSplit.documentObject(), by: splitMesh)))
-        scene.averagedCracking = true   // as VesselExample.scene() sets it for the granite block
-        let release = scene.parts[0].gasPocket!.release!
-        var worst = 0.0
-        let s = try run(scene) { worst = max(worst, ledger($0)) }
-        let p = s.gasPocketReading(0)!
-        let expected = 4.0e6 * 1600 * 0.047 * p.startVolume
-        require(abs(p.released / expected - 1) < 1e-9, "pocket fills: released \(p.released) J/m, expected \(expected) from the sheet")
-        require(abs(p.releasedToGas - release.gasShare * p.released) < 1e-9 * expected, "pocket fills: gas/heat split wrong")
-        require(worst < 0.02, "pocket fills: block split ledger off by \(100 * worst)%")
-        print(String(format: "Block split with smokeless powder (mesh x%.2g): %.0f J/m released (= sheet 4.0 MJ/kg x 1600 kg/m³ x 4.7%% x pocket area), %.0f%% into gas; breach %@; worst ledger error %.1e (%.0f s).",
-                     splitMesh, p.released, 100 * release.gasShare, p.breachTime.map { String(format: "at %.1f µs", $0 * 1e6) } ?? "none", worst, Date().timeIntervalSince(clock)))
     }
 
     // 3. Air bumper: adiabatic gas spring. Run twice: with the uniform gas, which must follow its adiabat exactly, and as
