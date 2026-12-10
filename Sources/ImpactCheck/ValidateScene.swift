@@ -63,13 +63,18 @@ private func validateOneScene(_ path: String) -> [String: Any] {
     if let issue = run.simulation.initialIssue { report["errors"] = [issue]; return report }
 
     var notes: [String] = scene.sceneAdvisories
-    for part in scene.parts where part.fracture == nil && part.fractureUnavailableReason == nil {
-        notes.append("\(part.name): cracking is OFF because the file has no \"fracture\" setting for it (the app switches cracking on for new bodies; a file must say so). Add \"fracture\": { \"strength\": Pa, \"energy\": J/m2 } if this body should crack; see docs/SCENE_AI_MATERIALS.md for starting numbers.")
+    let uncracked = scene.parts.filter { $0.fracture == nil && $0.fractureUnavailableReason == nil }.map(\.name)
+    if !uncracked.isEmpty {
+        let shown = uncracked.prefix(5).joined(separator: ", ") + (uncracked.count > 5 ? ", and \(uncracked.count - 5) more" : "")
+        notes.append("Cracking is OFF for \(uncracked.count) bod\(uncracked.count == 1 ? "y" : "ies") (\(shown)) because the file has no \"fracture\" setting for \(uncracked.count == 1 ? "it" : "them") (the app switches cracking on for new bodies; a file must say so). Add \"fracture\": { \"strength\": Pa, \"energy\": J/m2 } to any that should crack; see docs/SCENE_AI_MATERIALS.md for starting numbers.")
     }
     for part in scene.parts {
         for note in scene.advisories(for: part) { notes.append("\(part.name): \(note)") }
     }
     notes += legacyFillNotes(data)
+    if scene.parts.contains(where: { $0.gasPocket != nil }) {
+        notes.append("Run time: this scene has a gas pocket. The estimate above is a rough guess for plain contact scenes; runs with gas have taken 1 to 15 times longer than it, and flowing gas with cracking longer still. Plan for the long end, and shorten the simulated time if you need quick answers.")
+    }
     var bodies: [[String: Any]] = []
     var fastest = 0.0
     for part in scene.parts {
@@ -182,13 +187,17 @@ private func editDistance(_ a: String, _ b: String) -> Int {
 /// The materials table of docs/SCENE_AI_MATERIALS.md, from the live library (`--list-materials --markdown`). `--ai-showcases`
 /// fails when the committed file differs, so the table an AI reads cannot go stale.
 func materialsMarkdown() -> String {
-    var lines = ["| Material id | Name | E (GPa) | Density (kg/m3) | Poisson | Crack start strength (Pa) | Crack start energy (J/m2) |",
-                 "|---|---|---|---|---|---|---|"]
+    var lines = ["| Material id | Name | E (GPa) | Density (kg/m3) | Poisson | Crack start strength (Pa) | Crack start energy (J/m2) | What the app does with it | Heating and rate data |",
+                 "|---|---|---|---|---|---|---|---|---|"]
     for profile in MaterialProfile.library {
         let m = profile.material
         let crack = AssemblyPart.startingFracture(for: profile)
         let strength = crack.strength.map { String(format: "%.4g", $0) } ?? "none"
-        lines.append(String(format: "| `%@` | %@ | %.3g | %.0f | %.2f | %@ | %.4g |", profile.id, profile.name, m.young / 1e9, m.density, m.poisson, strength, crack.energy))
+        let behaviour: String
+        if profile.springsBackOnly { behaviour = "springs back, cracks; never bends for good" }
+        else { behaviour = String(format: "bends for good; flow stress %.0f MPa at start, %.0f MPa at %.0f%% strain", (profile.hardening.points.first?.stress ?? 0) / 1e6, (profile.hardening.points.last?.stress ?? 0) / 1e6, (profile.hardening.points.last?.strain ?? 0) * 100) }
+        let heat = profile.heat == nil ? "none" : "yes, when heatSoftening is true (warms, softens, strengthens at speed)"
+        lines.append(String(format: "| `%@` | %@ | %.3g | %.0f | %.2f | %@ | %.4g | %@ | %@ |", profile.id, profile.name, m.young / 1e9, m.density, m.poisson, strength, crack.energy, behaviour, heat))
     }
     return lines.joined(separator: "\n") + "\n"
 }
