@@ -902,11 +902,9 @@ extension OpenGasScene {
                 var cc = ConsumedCharge(fill: fill, triggerTime: c.trigger == .time ? max(0, c.triggerValue) : 0)
                 if c.trigger != .time { notes.append("\(part.name): set off at the start (its \(c.trigger.rawValue) trigger is not in this engine)") }
                 cc.frontSpeed = c.frontSpeed
-                if let d = c.sweepDirection {
-                    // Body frame to scene frame.
-                    let (s, co) = (sin(part.angle), cos(part.angle))
-                    cc.sweepDirection = Point(co * d.x - s * d.y, s * d.x + co * d.y)
-                }
+                // The front runs in material coordinates, which are the body frame: no rotation (the J7 version
+                // rotated it by the part's angle read as radians, though the angle is in degrees).
+                if let d = c.sweepDirection { cc.sweepDirection = d }
                 charge = cc
             }
             var body = OpenGasBody(key: i, mesh: made.mesh, material: part.material, fixed: part.support?.isFixture == true,

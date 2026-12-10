@@ -382,11 +382,13 @@ public struct AssemblySimulation: Sendable {
     private var pockets: [GasPocketState] = []
     /// Gas pockets solved with the experimental 2D gas flow model (`GasPocket.flow`); empty unless a scene asks for it.
     private var flows: [GasFlowState] = []
+    /// Charge bodies and the open gas they burn into (nil unless the scene has a charge body: then nothing below runs).
+    private var chargeGas: ChargeGasField?
     public let initialEnergy: Double
     /// Downward acceleration (m/s²) applied to every free body, or 0.
     public let gravity: Double
     /// Σ m·y of each body at the start, the zero of gravitational potential.
-    private let initialHeightMoments: [Double]
+    private var initialHeightMoments: [Double]
 
     var recordedNormalLoads: [SIMD2<Int>: Double] { normalLoads }
     var recordedContactPositions: [SIMD2<Int>: ContactLocation] = [:]
@@ -702,10 +704,12 @@ public struct AssemblySimulation: Sendable {
         }
         AveragedCracking.on = scene.averagedCrackingOn
         func tears(_ part: AssemblyPart) -> Bool {
-            tearing && part.plasticity.response == .elastoplastic && part.bondedLayer == nil && part.shape != .round
+            tearing && part.charge == nil && part.plasticity.response == .elastoplastic && part.bondedLayer == nil && part.shape != .round
                 && DuctileDamage.law(for: part.material) != nil && HeatSoftening.law(for: part.material) != nil
         }
         let fractures = zip(made, scene.parts).map { made, part -> MaterialFracture? in
+            // A charge body burns into gas instead of cracking.
+            if part.charge != nil { return nil }
             if let settings = part.fracture {
                 return MaterialFracture(body: made.body, settings: settings, layers: part.fractureLayers(layers: made.layers),
                                         tears: tears(part), tearEnergy: DuctileDamage.law(for: part.material)?.resolvedTearEnergy,
@@ -742,9 +746,11 @@ public struct AssemblySimulation: Sendable {
             }
             elementJ2 = elementJ2 ?? (perElementPlasticity && part.plasticity.response == .elastoplastic
                     ? Array(repeating: model(body.material), count: body.mesh.elements.count) : nil)
-            var step = BodyStep(body, j2: elementJ2 == nil && part.plasticity.response == .elastoplastic
+            // A charge body stays elastic (its stiffness is a guess; it burns rather than bends).
+            if part.charge != nil { elementJ2 = nil }
+            var step = BodyStep(body, j2: elementJ2 == nil && part.plasticity.response == .elastoplastic && part.charge == nil
                                     ? model(body.material) : nil,
-                                recordsTraction: part.fracture != nil || tears(part), elementJ2: elementJ2)
+                                recordsTraction: part.charge == nil && (part.fracture != nil || tears(part)), elementJ2: elementJ2)
             if let support = part.support {
                 step.fixture = support.isFixture
                 if !support.isFixture { step.clamped = part.clampedNodes(body, edges: part.clampEdges) }
@@ -906,6 +912,7 @@ public struct AssemblySimulation: Sendable {
             pockets.append(try GasPocketState(part: i, settings: pocket, mesh: bodies[i].mesh, reference: hole,
                                               position: bodies[i].position))
         }
+        chargeGas = ChargeGasField(scene: scene, bodies: bodies)
         let pocketStored = flows.isEmpty ? pockets.reduce(0) { $0 + $1.storedEnergy }
             : pockets.reduce(0) { $0 + $1.storedEnergy } + flows.reduce(0) { $0 + $1.storedEnergy }
         initialEnergy = pockets.isEmpty && flows.isEmpty ? kinetic + stored : kinetic + stored + pocketStored
@@ -913,9 +920,10 @@ public struct AssemblySimulation: Sendable {
         energy.pocketGas = pocketStored
         thinSections = steps.map { $0.fixture ? nil : $0.body.mesh.thinnestSection() }
         if !pockets.isEmpty || !flows.isEmpty { checkPocketTriggers() }
+        if chargeGas != nil { checkChargeTriggers() }
         // Start the velocity-Verlet sequence with the loads already present at t = 0
         // (gravity and spring preload), so the first half kick is not missing them.
-        if gravity > 0 || stored > 0 || !pockets.isEmpty || !flows.isEmpty {
+        if gravity > 0 || stored > 0 || !pockets.isEmpty || !flows.isEmpty || chargeGas != nil {
             for i in steps.indices where !steps[i].fixture {
                 steps[i].appliedForce = gravityForces(i)
             }
@@ -925,6 +933,11 @@ public struct AssemblySimulation: Sendable {
             for flow in flows {
                 flow.applyForces(to: &steps[flow.part].appliedForce)
                 for (r, part) in flow.neighbourParts.enumerated() { flow.applyForces(toNeighbour: r, &steps[part].appliedForce) }
+            }
+            if let gas = chargeGas {
+                for (i, force) in gas.held.enumerated() where !steps[i].fixture {
+                    for k in force.indices { steps[i].appliedForce[k] += force[k] }
+                }
             }
             for link in links {
                 let a = link.firstBody, b = link.secondBody
@@ -1097,7 +1110,8 @@ public struct AssemblySimulation: Sendable {
             }
             nextContactNodes[i] = (signature, nodes)
         }
-        for i in steps.indices {
+        let off = chargeGas?.burningParts ?? []
+        for i in steps.indices where !off.contains(i) {
             let position = steps[i].nextPosition
             if let fracture = fractures[i] {
                 for proxy in fracture.surfaces {
@@ -1354,7 +1368,8 @@ public struct AssemblySimulation: Sendable {
     private mutating func intactContact(energy: inout AssemblyEnergy, penetration: inout Double, depth: inout Double,
                                         active: inout [SIMD2<Int>], normal: inout [SIMD2<Int>: Double], locations: inout [SIMD2<Int>: ContactLocation]) {
         let bounds = steps.indices.map { ContactBounds(surface: surfaces[$0], position: steps[$0].nextPosition) }
-        let contacts = pairs
+        let off = chargeGas?.burningParts ?? []
+        let contacts = off.isEmpty ? pairs : pairs.filter { !off.contains($0.a) && !off.contains($0.b) }
         var motions: [Int: ContactMotion] = [:]
         for pair in contacts where bounds[pair.a].intersects(bounds[pair.b]) && dissipates(pair.a, pair.b) {
             for i in [pair.a, pair.b] where motions[i] == nil { motions[i] = contactMotion(i) }
@@ -1525,7 +1540,7 @@ public struct AssemblySimulation: Sendable {
                     beforeSplit.append((i, steps[i]))
                     contactWorkspaces[i].origin.removeAll()
                     let balance = steps[i].splitNodes(mesh: split.mesh, sources: split.sources, dt: dt)
-                    if !flows.isEmpty { splitSources[i] = split.sources }
+                    if !flows.isEmpty || chargeGas != nil { splitSources[i] = split.sources }
                     nextFractures[i]!.record(balance)
                     if frictionForce.indices.contains(i), !frictionForce[i].isEmpty {
                         // Same move as the integrator's applied force, so the friction work stays booked.
@@ -1695,6 +1710,26 @@ public struct AssemblySimulation: Sendable {
             }
         }
 
+        var nextCharge = chargeGas
+        var chargeForces: [[Point]] = []
+        if nextCharge != nil {
+            if pockets.isEmpty && flows.isEmpty { trial.pocketReleased = energy.pocketReleased }
+            let forces = nextCharge!.heldForces(masses: steps.map(\.body.mass), sources: splitSources)
+            chargeForces = forces
+            for i in steps.indices where !steps[i].fixture {
+                for k in forces[i].indices { steps[i].nextApplied[k] += forces[i][k] }
+            }
+            guard nextCharge!.advance(x0: steps.map(\.body.position), x1: steps.map(\.nextPosition),
+                                      forces: steps.indices.map { steps[$0].fixture ? [] : forces[$0] }, sources: splitSources, dt: dt) else {
+                failure = "The gas from a burning charge became non-finite or needed too many gas steps (\(nextCharge!.failure))."
+                return false
+            }
+            trial.pocketGas += nextCharge!.storedEnergy
+            trial.pocketReleased += nextCharge!.released - nextCharge!.releasedBooked
+            nextCharge!.releasedBooked = nextCharge!.released
+            trial.pocketVented += nextCharge!.vented
+        }
+
         work?.end(\.gas)
         var readings: [AssemblyLinkReading] = []
         for (i, link) in links.enumerated() {
@@ -1765,6 +1800,7 @@ public struct AssemblySimulation: Sendable {
         if !stepHeat.isEmpty { lastStepHeat = stepHeat }
         if !pockets.isEmpty { pockets = nextPockets }
         if !flows.isEmpty { flows = nextFlows }
+        if chargeGas != nil { chargeGas = nextCharge }
         fractures = nextFractures
         maxima = nextMaxima
         peakGravitationalRelease = max(peakGravitationalRelease, -trial.gravitational)
@@ -1786,6 +1822,7 @@ public struct AssemblySimulation: Sendable {
         peakPenetrationDepth = max(peakPenetrationDepth, penetrationDepth)
         accepted = true
         if !pockets.isEmpty || !flows.isEmpty { checkPocketTriggers() }
+        if chargeGas != nil { burnCharges(used: chargeForces) }
         work?.end(\.commit)
         work?.noteStep(at: time)
         work?.steps += 1
@@ -1923,5 +1960,168 @@ extension AssemblySimulation {
                             e.contact, share(e.contact), lost, share(lost),
                             gas != 0 ? String(format: "; gas %.4g (%@)", gas, share(gas)) : "", residual, share(residual)))
         stopReport = lines.joined(separator: "\n")
+    }
+}
+
+// MARK: - Charge bodies burning in the run (2026-12-10). Nothing here runs unless the scene has a charge body.
+extension AssemblySimulation {
+    /// One line per charge body: what it is, whether it has gone off, how much has burnt and the energy let out.
+    public struct ChargeReading: Sendable {
+        public let part: Int
+        public let name: String
+        /// Time it was set off (s), nil while waiting.
+        public let start: Double?
+        /// Share of the charge's mass turned into gas so far (0 to 1).
+        public let burnt: Double
+        /// Chemical energy let out into the gas so far (J per metre of depth).
+        public let released: Double
+        /// How much faster than its open-air speed the front ran on the last step (1 = open air; slow fills only).
+        public let pressureFactor: Double
+    }
+
+    public var chargeReadings: [ChargeReading] {
+        chargeGas?.charges.map { c in
+            ChargeReading(part: c.part, name: scene.parts[c.part].name, start: c.start,
+                          burnt: c.originalMass > 0 ? c.burntMass / c.originalMass : 0, released: c.released,
+                          pressureFactor: c.pressureFactor)
+        } ?? []
+    }
+
+    /// Remaining share of each triangle of a charge body (1 whole, 0.001 burnt ash), nil for any other body.
+    public func chargeFraction(_ index: Int) -> [Double]? { chargeGas?.charge(part: index)?.fraction }
+
+    /// The charge gas around every body, for the gas view; nil without a charge body.
+    public func chargeGasSnapshot() -> GasFieldSnapshot? {
+        guard let gas = chargeGas, let part = gas.chargeParts.first else { return nil }
+        return gas.fieldSnapshot(part: part)
+    }
+
+    /// Mass books of the charge gas (kg per metre of depth): in the grid, out of the grid, waiting, lost by cell
+    /// bookkeeping. For the checks.
+    package var chargeGasMass: (inGrid: Double, out: Double, pending: Double, lost: Double)? { chargeGas?.gasMassBooks }
+    package var chargeGasSubsteps: Int { chargeGas?.substeps ?? 0 }
+
+    /// Sets off any waiting charge whose trigger has been reached, using the state just accepted.
+    mutating func checkChargeTriggers() {
+        guard var gas = chargeGas else { return }
+        // Charges and cavity fills that have gone off, for "a nearby charge" triggers.
+        var started: [(center: Point, start: Double)] = []
+        if gas.charges.contains(where: { $0.trigger == .neighbor && $0.start == nil }) {
+            for c in gas.charges { if let t = c.start { started.append((centroid(c.part), t)) } }
+            for k in pockets.indices { if let t = pockets[k].releaseStart, let c = wallCenter(pockets[k].part, pockets[k].wallElements) { started.append((c, t)) } }
+            for k in flows.indices { if let t = flows[k].base.releaseStart, let c = wallCenter(flows[k].part, flows[k].wallElements) { started.append((c, t)) } }
+        }
+        for k in gas.charges.indices where gas.charges[k].start == nil {
+            let c = gas.charges[k]
+            let step = steps[c.part]
+            var go: Double?
+            switch c.trigger {
+            case .time:
+                if time + dt > c.triggerValue || c.triggerValue <= 0 { go = max(time, c.triggerValue) }
+            case .shock:
+                if step.body.mesh.elements.indices.contains(where: { step.cauchyFields($0, includePressure: true, includeEquivalent: false).pressure >= c.triggerValue }) { go = time }
+            case .temperature:
+                // Hot gas touching the charge (from another charge or a cavity fill). Heat from rubbing or from a hot
+                // neighbouring body is not passed into a charge yet.
+                if gas.gasTemperatureAround(k) >= c.triggerValue { go = time }
+            case .neighbor:
+                let own = centroid(c.part)
+                for other in started {
+                    let d = simd_distance(own, other.center)
+                    if d <= c.triggerValue, time >= other.start + d / GasPocket.Release.neighborSignalSpeed { go = time; break }
+                }
+            case .wallStress:
+                break
+            }
+            if let go { gas.setOff(k, at: go) }
+        }
+        chargeGas = gas
+    }
+
+    private func centroid(_ part: Int) -> Point {
+        let b = steps[part].body
+        return zip(b.mass, b.position).reduce(Point.zero) { $0 + $1.0 * $1.1 } / max(b.totalMass, .leastNonzeroMagnitude)
+    }
+
+    /// After an accepted step: set off charges, burn what the front has passed, put it into the gas, and work out the
+    /// gas push for the next step. The burnt share of each triangle leaves the solid (its mass and stiffness scale
+    /// together, so the stable step does not change), carrying its momentum, kinetic and elastic energy and the chemical
+    /// energy its gas share releases into the gas next to it.
+    /// `used`: the gas push each body's nodes got over the step just accepted (now in their applied force).
+    mutating func burnCharges(used: [[Point]]) {
+        checkChargeTriggers()
+        guard var gas = chargeGas else { return }
+        var removedAll: [(charge: Int, removed: RemovedMaterial, site: Point)] = []
+        for k in gas.charges.indices {
+            let part = gas.charges[k].part
+            let mesh = steps[part].body.mesh
+            guard let next = gas.burnFractions(k, mesh: mesh, time: time, dt: dt) else { continue }
+            let previous = gas.charges[k].fraction
+            guard next != previous else { continue }
+            let old = steps[part].body
+            let base = old.material
+            let materials = next.map { f -> Material in
+                var m = base
+                m.young = base.young * f
+                m.density = base.density * f
+                return m
+            }
+            let new = Body(mesh: mesh, material: base, position: old.position, velocity: .zero,
+                           elementMaterials: materials, velocityPerturbation: old.velocity)
+            var strain = steps[part].strain, history: ElementHistory? = nil
+            var before = [Point](repeating: .zero, count: old.position.count), after = before
+            var scratch = strain
+            let e0 = Simulation.assemble(body: old, position: old.position, forces: &before, strain: &scratch, history: &history)?.elastic ?? 0
+            let e1 = Simulation.assemble(body: new, position: new.position, forces: &after, strain: &strain, history: &history)?.elastic ?? 0
+            var removedMass = 0.0
+            var moment = 0.0
+            for e in mesh.elements.indices where previous[e] != next[e] {
+                let el = mesh.elements[e]
+                let dm = base.density * el.area * (previous[e] - next[e])
+                removedMass += dm
+                moment += dm / 3 * (old.position[el.a].y + old.position[el.b].y + old.position[el.c].y)
+            }
+            let fill = gas.charges[k].consumed.fill
+            let chemical = (fill.energyPerKilogram ?? 0) * fill.gasShare
+            let elasticPerMass = removedMass > 0 ? max(0, e0 - e1) / removedMass : 0
+            var released = 0.0
+            var site: Point?
+            for e in mesh.elements.indices where previous[e] != next[e] {
+                let el = mesh.elements[e]
+                let share = base.density * el.area * (previous[e] - next[e]) / 3
+                let v = old.velocity
+                let removed = RemovedMaterial(nodeMass: [share, share, share], nodeVelocity: [v[el.a], v[el.b], v[el.c]],
+                                              internalEnergyPerMass: elasticPerMass, releasedChemicalEnergy: 3 * share * chemical)
+                released += 3 * share * chemical
+                let p = (old.position[el.a] + old.position[el.b] + old.position[el.c]) / 3
+                site = p
+                removedAll.append((k, removed, p))
+            }
+            // The rest of the applied push (gravity, gas) keeps its acceleration on the lighter nodes; the gas part is
+            // replaced below anyway.
+            let heldNow = used[part]
+            for n in new.mass.indices {
+                let gasPart = heldNow.indices.contains(n) ? heldNow[n] : .zero
+                steps[part].appliedForce[n] = (steps[part].appliedForce[n] - gasPart) * (new.mass[n] / old.mass[n]) + gasPart
+            }
+            steps[part].body = new
+            steps[part].internalForce = after
+            steps[part].strain = strain
+            steps[part].nextPosition = new.position
+            steps[part].nextVelocity = new.velocity
+            if gravity > 0 { initialHeightMoments[part] -= moment }
+            gas.commitBurn(k, fraction: next, released: released, burntMass: removedMass, pendingSite: site)
+        }
+        let meshes = steps.map(\.body.mesh)
+        gas.rebuildGeometry(positions: steps.map(\.body.position), meshes: meshes, versions: meshVersion, remap: true)
+        if !removedAll.isEmpty || gas.charges.contains(where: { $0.pendingMass > 0 }) { gas.place(removedAll) }
+        let old = used
+        gas.computeForces(positions: steps.map(\.body.position), velocities: steps.map(\.body.velocity), masses: steps.map(\.body.mass))
+        // The push used over the next step replaces the one used over this step (each step holds one push throughout).
+        for i in steps.indices where !steps[i].fixture {
+            for n in steps[i].appliedForce.indices { steps[i].appliedForce[n] += gas.held[i][n] - (old[i].isEmpty ? .zero : old[i][n]) }
+        }
+        if gas.grid.hasNaN() { failure = "The gas from a burning charge became non-finite." }
+        chargeGas = gas
     }
 }

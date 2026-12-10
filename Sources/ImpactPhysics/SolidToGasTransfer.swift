@@ -68,7 +68,7 @@ public func deposit(_ r: RemovedMaterial, recipientVolumes: [Double], weights: [
     })
 }
 
-public struct PendingInventory {
+public struct PendingInventory: Sendable {
     public private(set) var mass = 0.0
     public private(set) var momentum = SIMD2<Double>.zero
     public private(set) var totalEnergy = 0.0
