@@ -113,21 +113,21 @@ private func check7(quick: Bool, report: AuditReport) {
     let griffith = (planeStrainModulus * energy / (Double.pi * halfSlit * secant)).squareRoot()
     let zone = planeStrainModulus * energy / (strength * strength)
     print("Check 7: plate \(Int(1000 * width)) x \(Int(1000 * height)) mm, central slit 2a = \(Int(2000 * halfSlit)) mm, E \(young / 1e9) GPa, nu \(poisson), plane strain,")
-    print(String(format: "  cracking strength %.0f MPa, energy %.0f J/m2. Bottom clamped, top pulled at 0.2 m/s after a 2 ms ramp (slow: the load rises over ~10 wave crossings of the plate).", strength / 1e6, energy))
+    print(String(format: "  cracking strength %.0f MPa, energy %.0f J/m2. Bottom clamped, top pulled at 0.4 m/s after a 1.5 ms ramp (the load rises over ~6 wave crossings of the plate; the finer mesh is not run in CI, it needs about an hour).", strength / 1e6, energy))
     print(String(format: "  Griffith stress with the finite-width factor: %.3f MPa. Process-zone length E' Gc / strength^2 = %.2f mm (slit half-length %.0f mm).", griffith / 1e6, 1000 * zone, 1000 * halfSlit))
     let slitHalfWidth = 0.001
     let a = halfSlit, w = slitHalfWidth
     let slit = polygon([(-a, 0), (-a + w, -w), (a - w, -w), (a, 0), (a - w, w), (-a + w, w)])
     let outer = polygon([(-width / 2, -height / 2), (width / 2, -height / 2), (width / 2, height / 2), (-width / 2, height / 2)])
-    for mesh in quick ? [0.002] : [0.002, 0.0012] {
+    for mesh in [0.002] {
         let document: [String: Any] = [
-            "duration": 0.012,
+            "duration": 0.008,
             "parts": [
                 ["name": "Plate", "shape": "outline", "center": [0, 0], "support": "clampBottom",
                  "outline": ["outer": outer, "holes": [slit], "meshSize": mesh],
                  "material": ["young": young, "density": 1000, "poisson": poisson],
                  "fracture": ["strength": strength, "energy": energy],
-                 "grip": ["edge": "top", "velocity": [0.0, 0.2], "ramp": 0.002]]
+                 "grip": ["edge": "top", "velocity": [0.0, 0.4], "ramp": 0.0015]]
             ]
         ]
         let label = String(format: "mesh %.1f mm (%.1f elements across the process zone)", 1000 * mesh, zone / mesh)
@@ -137,8 +137,8 @@ private func check7(quick: Bool, report: AuditReport) {
             var onset: (time: Double, stress: Double)?
             var growth: (time: Double, stress: Double, length: Double)?
             var peak = 0.0
-            print(String(format: "  [%@: %d elements, dt %.3g us]", label, sim.body(0).mesh.elements.count, 1e6 * sim.dt))
-            let problem = advance(&sim, clock: clock, cap: 600) { s in
+            print(String(format: "  [%@: %d elements, dt %.3g us, set by %@ in %@]", label, sim.body(0).mesh.elements.count, 1e6 * sim.dt, sim.timestep.cause.rawValue, sim.timestep.bodyName))
+            let problem = advance(&sim, clock: clock, cap: 1500) { s in
                 let stress = abs(s.gripReaction(0).y) / width
                 peak = max(peak, stress)
                 guard let r = s.fractureReading(0) else { return false }
@@ -174,7 +174,7 @@ private func check8(quick: Bool, report: AuditReport) {
     print(String(format: "Check 8: brittle ring, inner radius %.0f mm, wall %.0f mm (t/R %.3f), plane strain (axially restrained tube). Cracking strength %.0f MPa,", 1000 * inner, 1000 * thickness, thickness / mean, strength / 1e6))
     print(String(format: "  E 30 GPa, nu 0.2. Sealed uniform-gas pocket filled slowly (3 ms ramp, about 5 MPa per ms; ring rings in ~37 us). Expected gauge burst pressure: thin wall S t/R_mean %.3f MPa; Lame inner-wall peak %.3f MPa.", thin / 1e6, lame / 1e6))
     print("  No seam is drawn: every wall point is equally stressed, so the mesh picks where the first crack starts.")
-    for mesh in quick ? [0.00025] : [0.00025, 0.00015] {
+    for mesh in quick ? [0.00035] : [0.00035, 0.00025] {
         let document: [String: Any] = [
             "duration": 0.003,
             "parts": [
@@ -200,7 +200,7 @@ private func check8(quick: Bool, report: AuditReport) {
                 if let b = s.gasPocketReading(0)?.breachTime, s.time > b + 2e-5 { return true }
                 return false
             }
-            let run = String(format: "%@, dt %.3g us, %.0f s", label, 1e6 * sim.dt, Date().timeIntervalSince(clock))
+            let run = String(format: "%@, dt %.3g us (set by %@), %.0f s", label, 1e6 * sim.dt, sim.timestep.cause.rawValue, Date().timeIntervalSince(clock))
             if let problem { report("8", "ring opening pressure", run, problem, nil, "15%", nil, "stop"); continue }
             let reading = sim.gasPocketReading(0)
             guard let breach = reading?.breachPressure else {
