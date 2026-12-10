@@ -869,7 +869,8 @@ public struct AssemblySimulation: Sendable {
             // A fixture is never integrated, so it places no limit on the timestep.
             if scene.parts[i].support?.isFixture == true { return 0.0 }
             if let fracture = fractures[i] {
-                let ownContact = 8 * (surfaces[i].stiffness.max() ?? 0)
+                let ownContact = CrackFaceStiffness.ownContactReserve(surfaceStiffness: surfaces[i].stiffness.max() ?? 0,
+                    contactYoung: fracture.contactYoung, penalty: Self.trianglePenalty)
                 return fracture.squaredFrequencyBound(body: bodies[i], contactAllowance: allowance[i] + ownContact,
                                                       springs: springs[i])
             }
@@ -894,7 +895,8 @@ public struct AssemblySimulation: Sendable {
             stages: bodies.indices.map { i in
                 guard scene.parts[i].support?.isFixture != true else { return (0, 0, 0) }
                 let material = Simulation.squaredFrequency(of: bodies[i], contact: nil, allowance: 0, springs: [])
-                let ownContact = fractures[i] == nil ? 0 : 8 * (surfaces[i].stiffness.max() ?? 0)
+                let ownContact = fractures[i].map { CrackFaceStiffness.ownContactReserve(
+                    surfaceStiffness: surfaces[i].stiffness.max() ?? 0, contactYoung: $0.contactYoung, penalty: Self.trianglePenalty) } ?? 0
                 let contact = Simulation.squaredFrequency(of: bodies[i], contact: surfaces[i], allowance: allowance[i] + ownContact, springs: [])
                 let linked = Simulation.squaredFrequency(of: bodies[i], contact: surfaces[i], allowance: allowance[i] + ownContact, springs: springs[i])
                 return (material, contact, linked)
@@ -977,7 +979,8 @@ public struct AssemblySimulation: Sendable {
         body.mass.indices.reduce(0) { $0 + 0.5 * body.mass[$1] * simd_length_squared(body.velocity[$1]) }
     }
 
-    private static let trianglePenalty = 120.0
+    /// The spring between touching pieces (× contact Young's modulus); 120 unless the check-only switch sets it.
+    private static var trianglePenalty: Double { CrackFaceStiffness.selfContactPenalty ?? CrackFaceStiffness.standardSelfContactPenalty }
 
     /// Fast hits (2026-12-06): how much stiffer the contact between bodies must be so that a hit at the starting
     /// closing speed overlaps by at most `fastHitOverlapTarget` of an edge. Slow scenes get 1 or less, so the old

@@ -25,7 +25,7 @@ func crackStepCheck(arguments: [String]) throws {
         ("glass", { try ShowcasePreset.glassWindow.scene() }),
         ("ice", { try JobExample.iceBreakup.scene() }),
     ]
-    print("Crack-face time step (numerical results only; factor 30 = today's code path).")
+    print("Crack-face time step (numerical results only; factor 30 = today's code path)." + (CrackFaceStiffness.sizedSelfContact ? " Own-piece contact reservation: sized (experimental)." : ""))
     for (name, make) in examples where only?.contains(name) ?? true {
         for factor in factors {
             CrackFaceStiffness.factor = factor == CrackFaceStiffness.standardFactor ? nil : factor
@@ -60,10 +60,10 @@ func crackStepCheck(arguments: [String]) throws {
             let onset = firstOpen.map { o in
                 String(format: "first crack %.3f µs%@", 1e6 * o.time, o.pressure.map { String(format: " at pocket %.3f MPa", $0 / 1e6) } ?? "")
             } ?? "no crack"
-            print(String(format: "RESULT %@ factor %g: %@t %.1f of %.1f µs, %d steps, %.1f s wall (%.3g ms per step); %@; pieces %d, crack faces %d; worst books %.2e; fracture %.4g J/m, kinetic %.4g J/m",
+            print(String(format: "RESULT %@ factor %g: %@t %.1f of %.1f µs, %d steps, %.1f s wall (%.3g ms per step); %@; pieces %d, crack faces %d; worst books %.2e; fracture %.4g J/m, kinetic %.4g J/m; deepest overlap %.3g%% of an edge",
                          name, factor, s.failure.map { "FAILED: \($0); " } ?? (stopped ? "STOPPED at time limit; " : ""),
                          1e6 * s.time, 1e6 * end, steps, seconds, 1e3 * seconds / Double(max(1, steps)), onset, pieces, faces, ledger,
-                         e.fracture, e.kinetic))
+                         e.fracture, e.kinetic, 100 * s.peakRelativePenetration))
             print(String(format: "EXACT %@ factor %g: kinetic %.17g, elastic %.17g, fracture %.17g, steps %d",
                          name, factor, e.kinetic, e.elastic, e.fracture, steps))
         }

@@ -612,6 +612,15 @@ if let i = CommandLine.arguments.firstIndex(of: "--crack-face-factor"), i + 1 < 
     CrackFaceStiffness.factor = factor == CrackFaceStiffness.standardFactor ? nil : factor
     print(String(format: "Crack-face stiffness factor %g (today's is %g).", factor, CrackFaceStiffness.standardFactor))
 }
+if let i = CommandLine.arguments.firstIndex(of: "--self-contact-penalty"), i + 1 < CommandLine.arguments.count,
+   let penalty = Double(CommandLine.arguments[i + 1]), penalty > 0 {
+    CrackFaceStiffness.selfContactPenalty = penalty == CrackFaceStiffness.standardSelfContactPenalty ? nil : penalty
+    print(String(format: "Piece-to-piece contact spring %g × E (today's is %g; experimental).", penalty, CrackFaceStiffness.standardSelfContactPenalty))
+}
+if CommandLine.arguments.dropFirst().contains("--sized-self-contact") {
+    CrackFaceStiffness.sizedSelfContact = true
+    print("Own-piece contact reservation sized to the piece-to-piece spring (experimental; off by default).")
+}
 if CommandLine.arguments.dropFirst().contains("--crack-step") {
     try crackStepCheck(arguments: Array(CommandLine.arguments.dropFirst()))
     exit(EXIT_SUCCESS)
