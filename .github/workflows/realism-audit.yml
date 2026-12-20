@@ -9,8 +9,9 @@ on:
       checks:
         description: 'Checks to run, space separated (default all)'
         required: false
-  schedule:
-    - cron: '47 9 * * 1'   # weekly on main, Monday
+  # Timer turned off Dec 20, 2026 at Joey's request. Uncomment the two lines below to turn it back on.
+  # schedule:
+  #   - cron: '47 9 * * 1'   # weekly on main, Monday
 permissions:
   contents: read
 concurrency:
