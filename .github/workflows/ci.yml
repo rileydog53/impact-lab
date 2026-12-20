@@ -14,8 +14,9 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: '17 9 * * *'   # nightly full suite on main (non-blocking)
+  # Timer turned off Dec 20, 2026 at Joey's request. Uncomment the two lines below to turn it back on.
+  # schedule:
+  #   - cron: '17 9 * * *'   # nightly full suite on main (non-blocking)
 
 permissions:
   contents: read

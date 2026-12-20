@@ -10,8 +10,9 @@ on:
     types: [completed]
   # Catches PRs that were already green when labelled or marked ready. (A pull_request_target trigger here ended
   # in startup_failure on PR 182, with no job and no log, so a schedule does this job instead.)
-  schedule:
-    - cron: '*/15 * * * *'
+  # Timer turned off Dec 20, 2026 at Joey's request. Uncomment the two lines below to turn it back on.
+  # schedule:
+  #   - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
